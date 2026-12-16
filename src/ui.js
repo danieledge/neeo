@@ -1,0 +1,2191 @@
+// Our own interface on the real remote (brain mode "ours"): every screen as native gui_xml, its live content for
+// guidata_xml, and the zz… actions. docs/KNOWLEDGE.md section 8g describes the design; the short version:
+//
+//  - A screen is static in gui_xml: key bindings, a 70 px header, and one empty Custom area z<name>_live (480x700).
+//    The remote tells us which screen it is on (onLoad -> zzon.<name>), and guidata then carries that area's content
+//    as <screenContent>, only when it has changed.
+//  - Content is mostly image buttons: a native rounded button (background, pressed colour) with a transparent
+//    pre-rendered card on top (src/cards.js: our type, icons, art). Fast-changing bits are native text and bars.
+//  - Arrow keys: each focus stop is its own copy of the screen ("variant", z<name>-<k>) holding a Clone of the live
+//    area and a frame around that stop; arrows ChangeScreen(…,0) between variants on the remote itself, OK and the
+//    row arrows TriggerAction. Stops are fixed places (slots); the server maps a slot to what it shows now.
+//  - Nothing here acts on the house except through exec(): with the word `dryrun` in data/brain/ui-options (or
+//    NEEO_DRYRUN=1) actions are only logged.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { ha } from './ha.js';
+import { music, lrPlayer, libList, itemInfo, itemChildren, door, b64, tvAwake, run, bus } from './controller.js';
+import { maImage } from './ma.js';
+import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
+import { atvNow } from './screens.js';
+import { npState, npAction, clean, setRunner, npPending, npNext, canonArt } from './nowplaying.js';
+import { theme, themeByName, TYPE } from './theme.js';
+import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL } from './config.js';
+import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
+
+const W = 480, H = 700, P = 16, G = 12;
+// Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
+// reload (brain.js keeps which one it fetched).
+export let GUI_LAYOUT = 9; // 9: round 8 (camera stills: Refresh stops on Camera and Doorbell, BACK on the camera screens native)
+// Touch targets: nothing tappable in the live areas is under 72 px high or wide, with 8 px or more between targets.
+const TOUCH = 72;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const A = (hex) => '#FF' + hex.replace('#', '').slice(0, 6).toUpperCase();
+const mix = (hex, to, f) => '#' + [0, 2, 4].map((i) => Math.round(parseInt(hex.slice(1 + i, 3 + i), 16) * (1 - f) + parseInt(to.slice(1 + i, 3 + i), 16) * f).toString(16).padStart(2, '0')).join('');
+const press = (hex) => mix(hex, '#ffffff', 0.12);
+const fmtTime = (s) => (isFinite(s) && s >= 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
+// The doorbell screen has a numeric id: the brain's radio push (testpushaction) only accepts ChangeScreen('<digits>',1)
+export const DOOR_SCREEN = '9001';
+const TA = (id) => `TriggerAction('${id}')`;
+const GO = (id, dir = 1) => `ChangeScreen('${id}',${dir})`;
+const ago = (t) => {
+  if (!isFinite(t)) return 'never';
+  const d = new Date(t), now = new Date();
+  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86_400_000);
+  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' })} ${hm}`;
+};
+
+// ── options, log, dry run ─────────────────────────────────────────────
+// data/brain/ui-options, read when used (no restart): dryrun, focusmem (focus memory, see focusMemory), noquick (no half-detail first pictures, see quickPic), livecam (round 8: the old near-live camera instead of stills, see liveOn), flat (cards carry their own background), nofocus (no
+// arrow-key variants), nodoorpush (no Wi-Fi jump to the doorbell screen), noradio (no radio jump either). data/brain/np-options: nopoke (and the Now Playing words of test mode).
+// Round 12, each off unless written there, none changes gui_xml (no Reload): icons (the firmware's own icon font
+// instead of icon pictures, see "native icons"), shapes (the amber play circle and the - / + circles drawn by the
+// firmware), jpeg (camera stills, covers and programme art as baseline JPEG), rgb3 (other cards that hold a picture as
+// 4ZL with 3 bytes a pixel), and gfx (with shapes: the amber disc as a graphicElement under its button; unproven).
+const optFile = (name) => { try { return new Set(readFileSync(new URL(`../data/brain/${name}`, import.meta.url), 'utf8').split(/\s+/).filter(Boolean)); } catch { return new Set(); } };
+// NEEO_UI_OPTIONS adds words for one process (the local checks), without touching the file the running server reads
+export const uiOptions = () => { const o = optFile('ui-options'); for (const w of (process.env.NEEO_UI_OPTIONS ?? '').split(/\s+/).filter(Boolean)) o.add(w); return o; };
+// Round 15, option word `native` (needs the patched firmware, REMOTE-ASSETS 10): gui_xml then declares the new fonts and
+// its headers use them, so it is another layout: a remote that still has the other one is asked to Reload (Home's
+// foot). Read once, when the server starts: switch the word, then restart the server, then Reload on the remote.
+// with `native` gui_xml names our fonts (and which ones depends on the sub-words), so each set has its own number:
+// 11 = round 15b (the header's date and values in Geist 18), +1 with `applogos`, +2 with `overdisc fwv2`
+if (uiOptions().has('native')) GUI_LAYOUT = 11 + (uiOptions().has('applogos') ? 1 : 0) + (uiOptions().has('overdisc') && uiOptions().has('fwv2') ? 2 : 0);
+let logger = (l) => console.log('[ui]', l);
+export const setUiLog = (f) => { logger = f; };
+let dryHook = null; // tests: collects what would have run
+export const setDryHook = (f) => { dryHook = f; };
+const isDry = () => !!dryHook || process.env.NEEO_DRYRUN === '1' || uiOptions().has('dryrun');
+/** Run a controller action (the only way this file changes anything in the house). */
+const lastRun = new Map();
+function exec(a) {
+  // the same "play this" within 5 s is one press too many (each would start the queue again)
+  if (/^(play:(play|shuffle):|playfrom:)/.test(a)) {
+    if (Date.now() - (lastRun.get(a) ?? 0) < 5000) { logger(`ignored (same play within 5 s) ${a}`); return Promise.resolve(); }
+    lastRun.clear(); lastRun.set(a, Date.now());
+  }
+  if (isDry()) { logger(`dry-run ${a}`); dryHook?.(a); return Promise.resolve(); }
+  logger(`run ${a}`);
+  return run(a).catch((e) => logger(`run ${a} failed: ${e.message}`));
+}
+setRunner(exec); // Now Playing's transport and volume go the same way
+const lastAt = new Map();
+/** false when the same thing was let through less than ms ago (held keys repeat every 80 ms). */
+const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?? 0) < ms) return false; lastAt.set(k, now); return true; };
+
+// ── state ─────────────────────────────────────────────────────────────
+const S = {
+  theme: 'night', // locked when gui_xml is built: the native parts can't change until the next reload
+  cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
+  listKind: 'recent', page: { list: 0, item: 0, queue: 0, apps: 0 }, item: null, cam: 0,
+  optLight: new Map(), power: null,
+  toast: null, starting: null, scene: null, stack: [{ name: 'home', k: 0 }], backPush: null, stale: false, offered: new Map(),
+  vars: new Map(), // var name -> { v: value the remote has, at, pend: { url, at, got } } (in-place updates, see uiGuidata)
+  at: { cams: 0, list: 0, np: 0 }, mem: { lib: null, lights: null }, // focus memory: the stop to return to (option word focusmem)
+  warm: new Map(), // card URL -> when the remote last fetched it
+  live: { seq: 0, at: 0, flips: [], sc: 1, trial: null, choice: null, got: [] }, // near-live camera (option livecam): frame counter, flip times, detail
+  // round 9: entering = the remote has just opened S.cur (its content is set, not rebuilt); trackAt / npKey = when the
+  // track last changed; nearAt / nearPend = the screens one press away, kept current while the remote is idle
+  entering: false, trackAt: 0, npKey: '', nearAt: new Map(), nearPend: false, loop: new Map(), loopSaid: 0,
+  pics: new Map(), visitAt: 0, manual: null, lastGot: 0, // camera stills: what each picture place shows, when this screen was entered, a Refresh press, the last picture delivered
+  // round 11 (warm-up): has = the pictures the remote has fetched since its last reload (our guess at its cache, by
+  // slot class); flying = fetches under way; wu = the warm-up run; wake = the check after a sleep; off = the layouts
+  // of screens the remote is not on that went out in the last answer (taken back if that answer was lost)
+  has: new Map(), flying: new Map(), fetchEnd: 0, wu: null, wuWhy: 'server start', pollAt: 0, wake: null, off: []
+};
+const lib = new Map(); // kind -> items (loaded in the background; guidata never waits)
+const itemData = new Map(); // uri -> { it, tracks }
+const loading = new Set();
+const T = () => themeByName(S.theme);
+const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${name}_live2`); }; // send that screen's content again
+// The remote opens a screen (round 9). Its content from the last visit is still there (a screen keeps its live area:
+// that is how the focus copies work), so it is not built again: the next answer only sets what changed since
+// (syncVars `direct`). Before, every visit resent the layout: 3 to 5 kB, a blank flash and every picture drawn again.
+// The camera screens are still rebuilt (their first layout waits for the snapshots, planStills). `reenter` in
+// ui-options: the old way everywhere.
+const REBUILT = new Set(['cams', 'cam', 'door']);
+function enter(name) {
+  // insurance: a layout sent more than 15 minutes ago is sent again (one blink), in case the remote ever lost it
+  const old = [`z${name}_live`, `z${name}_live2`].some((id) => S.sent.has(id) && Date.now() - S.sent.get(id).at > 900_000);
+  if (REBUILT.has(name) || old || uiOptions().has('reenter')) forget(name); else S.entering = true;
+}
+/** A guidata answer did not reach the remote (brain.js: the connection broke before it was written out): whatever it
+ *  carried for the open screen is sent again, layout included. */
+export function uiLost() {
+  forget(S.cur); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) { st.v = null; st.pend = null; }
+  // round 11: a layout sent ahead for another screen was in that answer too
+  for (const id of S.off) { S.sent.delete(id); S.wu?.triedL.delete(id); for (const [k, st] of S.vars) if (k.startsWith(`k.${id}.`)) { st.v = null; st.pend = null; } }
+  logger(`a guidata answer was lost: ${[S.cur, ...S.off].join(', ')} is sent again`); S.off = [];
+}
+function ensure(key, load, store) {
+  if (loading.has(key)) return;
+  loading.add(key);
+  load().then(store).catch((e) => logger(`load ${key} failed: ${e.message}`)).finally(() => setTimeout(() => loading.delete(key), 30_000));
+}
+/** Covers for a Library tile: distinct pictures, small (the tile shows them at 42 px; 256 is the smallest size Music Assistant's proxy gives), without any picture that three
+ *  or more items of the list share (a provider's logo standing in for a cover). */
+function libCovers(items) {
+  const n = new Map();
+  for (const it of items ?? []) if (it.image) n.set(it.image, (n.get(it.image) ?? 0) + 1);
+  return [...n].filter(([, k]) => k < 3).map(([u]) => u.replace(/([?&]size=)\d+/, (m, a) => a + '256')).slice(0, 4);
+}
+const KINDS = [['recent', 'Recently played'], ['favourites', 'Favourites'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['radios', 'Radio']];
+const listItems = (kind) => { ensure('lib|' + kind, () => libList(kind), (items) => lib.set(kind, items)); return lib.get(kind); };
+function itemNow() {
+  const uri = S.item;
+  if (!uri) return null;
+  ensure('item|' + uri, async () => ({ it: await itemInfo(uri), tracks: (await itemChildren(uri)).tracks }), (d) => { itemData.set(uri, d); while (itemData.size > 30) itemData.delete(itemData.keys().next().value); });
+  return itemData.get(uri) ?? null;
+}
+
+// ── feedback ──────────────────────────────────────────────────────────
+// A line at the foot of every screen: the screen's hint, or for a few seconds what an action just did ("Added to
+// queue"). It is one text variable, so it changes without the screen being rebuilt.
+function say(text, ms = 3500) { S.toast = { text, until: Date.now() + ms }; }
+const toastNow = () => (S.toast && Date.now() < S.toast.until ? S.toast.text : null);
+bus.on('toast', (t) => say(String(t))); // the controller's own messages ("Music moved", "Playing next")
+export const uiStale = (v) => { S.stale = !!v; };
+
+// ── the way back ──────────────────────────────────────────────────────
+// Every screen (and focus stop) the remote loads is reported by its onLoad. From that the server keeps a stack:
+// a screen that is the one below the top means the remote went back; Home empties it; anything else goes on top.
+function stackOn(name, k) {
+  const st = S.stack, top = st[st.length - 1];
+  if (name === 'home') { S.stack = [{ name, k: Number.isInteger(k) ? k : top?.name === 'home' ? top.k : 0 }]; return; }
+  if (top?.name === name) { if (Number.isInteger(k)) top.k = k; return; }
+  if (st.length >= 2 && st[st.length - 2].name === name) { st.pop(); if (Number.isInteger(k)) st[st.length - 1].k = k; return; }
+  st.push({ name, k: Number.isInteger(k) ? k : SCREENS[name]?.start ?? 0 });
+  if (st.length > 16) st.splice(1, 1);
+}
+/** Round 15c: how long BACK took, in the log: from the key (zzback / zzbl / zzbk) to the onLoad of the screen it led to. */
+function backSeen(name, k) {
+  const b = S.back;
+  if (!b || Date.now() - b.at > 15_000) { S.back = null; return; }
+  if (name === b.from) return;
+  if (name === b.to) { logger(`back${b.local ? ' (local)' : ''}: ${b.from} -> ${name}.${k ?? 0} on the remote ${Date.now() - b.at} ms after the key`); S.back = null; if (S.backPush?.back && S.backPush.to === name && S.backPush.k == null) S.backPush = null; }
+  else if (b.local) logger(`back (local): ${b.from} -> ${name} first, ${Date.now() - b.at} ms after the key; the way back is ${b.to}`);
+}
+// Focus memory (option word `focusmem`, off until it is proven on the device): Library comes up on the category last
+// opened, Lights on the light last focused. A screen is always entered at its start stop (the tiles' ChangeScreen is
+// fixed in gui_xml), so the server follows with one ChangeScreen(<that stop's copy>,0) in the next poll: the same
+// jump the BACK route uses, without a slide. It is dropped if the focus has moved meanwhile or 2.5 s have passed.
+function focusMemory(name, k, entering) {
+  if (!(name in S.mem)) return;
+  const d = SCREENS[name], start = d.start ?? 0, want = S.mem[name];
+  if (entering && k === start) {
+    if (want != null && want !== start && d.stops?.[want] && uiOptions().has('focusmem') && !uiOptions().has('nofocus')) S.backPush = { id: vid(name, want), at: Date.now(), dir: 0, ms: 2500, only: name, k: start };
+  } else if (name === 'lights' && Number.isInteger(k)) S.mem.lights = k;
+}
+export const uiStack = () => S.stack.map((x) => x.name);
+
+// ── XML pieces ────────────────────────────────────────────────────────
+const DIRECT = new Set(); // card URLs to show at once (ib option `now`)
+/** Image button: a pre-rendered card over a native rounded background (which gives the pressed state). */
+function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = false } = {}) {
+  const c = T(), flat = uiOptions().has('flat');
+  // st = a card whose colour shows a state (a light that is on, the track that is playing): the native background
+  // stays the plain surface and the state's colour is drawn in the card, so a change of state is only a new picture,
+  // not a new layout (which would rebuild the screen)
+  if (st && bg && bg !== st) { ops = [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }, ...ops]; abg = undefined; }
+  if (st) bg = st;
+  // a hairline inside every surface card, so it has an edge on the dark page; pressed = the lit colour
+  const plain = bg === c.surface || bg === c.surface2;
+  if (plain || (st && bg)) ops = [...ops, { o: 'b', x: 0, y: 0, w, h, r, c: mix(c.surface2, '#ffffff', 0.06) }];
+  if (plain && !abg) abg = c.lit;
+  if (flat && bg) ops = [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }, ...ops];
+  // Round 12 (`jpeg`, `rgb3`): a card sent without transparency. The page behind it (the remote's two-colour gradient
+  // at this height, as mark() mixes it) and the card's own background are drawn into the picture, so its rounded
+  // corners look as before. The native background stays in the layout (it shows until the picture is there), but the
+  // pressed colour no longer shows through, as with `flat`.
+  const q = picFormat(ops, w, h, p);
+  if (q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...(bg && !flat ? [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }] : []), ...ops];
+  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(q ? { q } : {}) });
+  prewarm(url);
+  // now = shown at once, without the preload-then-switch of an in-place update (see syncVars): the place shows its
+  // placeholder until the picture is there. For a picture whose old content would be wrong meanwhile (the cover of the
+  // track before).
+  if (now) { DIRECT.add(url); if (DIRECT.size > 300) DIRECT.delete(DIRECT.values().next().value); }
+  // the firmware needs a non-empty placeholder (KNOWLEDGE 8e); in the background's own colour it never shows
+  return `<button image="${url}" placeholderText="${esc(asc(ph ?? '.') || '.')}" placeholderTextColor="${A(ph ? c.ink2 : bg ?? c.bg)}" onClick="${esc(click)}" x="${x}" y="${y}" width="${w}" height="${h}"`
+    + (bg && !flat ? ` backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? press(bg))}" edgeRadius="${r}"/>` : ' frameColor="#00000000"/>');
+}
+/** Native text is ASCII only (round 12; REMOTE-ASSETS 3): every text font of the remote holds 0x20 to 0x7E and nothing
+ *  else. Any other character draws nothing, takes the width of "_" and posts an error to the brain's guilogger (the
+ *  log had 20 x U+00B7 and 10 x U+2026 of ours). So every native text value goes through this, whatever the options:
+ *  middle dot and dashes to "-", the ellipsis to "...", curly quotes straight, accents folded, the rest dropped.
+ *  Text drawn into pictures (cards.js) is not touched. */
+export const asc = (s) => clean(s);
+/** How a card that holds a picture (p) is sent (round 12). 'j': baseline JPEG, with `jpeg`, when photographs cover
+ *  most of it (a camera still, a cover, programme art: 60 % or more; an App Store icon does not count, it is flat
+ *  artwork). '3': 4ZL with 3 bytes a pixel, with `rgb3`, for the other cards with a picture in them (rows, tiles, hero
+ *  cards). undefined: 4ZL with 4 bytes and transparency, as always; cards without a picture stay that way (small, and
+ *  they keep their pressed colour). */
+const JPEG_SHARE = 0.6;
+function picFormat(ops, w, h, p) {
+  if (!p) return undefined;
+  const o = uiOptions();
+  if (o.has('jpeg') && ops.reduce((n, op) => n + (op.o === 'im' && !op.ic ? Math.min(op.w, w) * Math.min(op.h, h) : 0), 0) >= JPEG_SHARE * w * h) return 'j';
+  return o.has('rgb3') ? '3' : undefined;
+}
+/** Is this card URL sent as a JPEG? Then it needs no coarse first picture: sharp, it is smaller than the coarse 4ZL. */
+const isJpeg = (url) => cardSpec(String(url ?? '').split('/').pop())?.q === 'j';
+const tx = (x, y, w, h, text, font, color, align = 'Left') => `<textView x="${x}" y="${y}" height="${h}" width="${w}" alignment="${align}" font="${font}" textColor="${A(color)}" text="${esc(asc(text))}"/>`;
+const bar = (x, y, w, h, pct, c) => `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(c.track)}" frameColor="${A(c.track)}" x="${x}" y="${y}" height="${h}" width="${w}" value="${Math.max(0, Math.min(100, Math.round(pct)))}"/>`;
+// our icon names (src/icons.js) -> the glyph names of ico28 (tools/fw/glyphs.mjs), for a pill with `native`
+const NATIVE_ICON = { queue: 'queue', library: 'library', rooms: 'speaker', apps: 'apps', scene: 'scene' };
+/** A button with an icon and a label, the label left of centre like the Car Thing's pills. */
+function pill(x, y, w, h, icon, label, click, { on = false, bg, fg, st = false } = {}) {
+  const c = T();
+  // round 12, `icons`: a button that is only an icon and a word becomes a native text button (no picture). At 72 px
+  // high the firmware's icon-over-label does not fit (a 58 px glyph), and the small font has no library or apps glyph,
+  // so the word stands alone, as on the scene buttons.
+  // round 15, `native`: the glyph of ours over the word (28 + 4 + 17 px fits 72), no picture; a button whose icon is
+  // not in the font (the camera screen's arrows) is the word alone
+  if (withNative() && !bg && !fg && !st) return NATIVE_ICON[icon] && !on ? gb(x, y, w, h, NATIVE_ICON[icon], click, { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }) : nb(x, y, w, h, label, click, { primary: on });
+  if (withIcons() && !bg && !fg && !st) return nb(x, y, w, h, label, click, { primary: on });
+  bg ??= on ? c.amber : c.surface2; fg ??= on ? c.amberInk : c.ink0;
+  // the label is body 18 with a 24 px icon; the four-up buttons (103 wide) have room only for small 15 and a 20 px icon
+  const z = w >= 140 ? TYPE.s : TYPE.xs, iz = w >= 140 ? 24 : 20, gap = iz + 8, wt = on ? 600 : 500;
+  const tw = Math.min(w - (icon ? gap + 12 : 12), textWidth(label, z, wt));
+  const x0 = Math.max(6, Math.round((w - tw - (icon ? gap : 0)) / 2));
+  const ops = [];
+  if (icon) ops.push({ o: 'i', n: icon, x: x0, y: (h - iz) / 2, z: iz, c: fg });
+  ops.push({ o: 't', x: icon ? x0 + gap : w / 2, y: h / 2 + z * 0.36, w: w - (icon ? x0 + gap + 4 : 12), s: label, z, wt, c: fg, a: icon ? 'start' : 'middle' });
+  return ib(x, y, w, h, ops, click, { bg, r: 14, ...(st ? { st: T().surface2 } : {}) });
+}
+/** A four-up button that starts an Apple TV app (round 10): the app's App Store icon (24 px, trimmed and rounded as on
+ *  the Apps screen) and a short name in the four-up label size. One picture of the 65 536 B slot class (103 x 72).
+ *  Without an icon yet (the lookup is still out): the name alone, same place and size. */
+function appPill(x, y, w, h, app, click) {
+  const c = T(), icon = iconFor(app.id), logo = appLogo(app);
+  // `applogos`: the logo is a glyph of logo28 in its own colour over the name: a native button, no picture
+  if (logo) return gb(x, y, w, h, null, click, { font: 'logo28', code: logo.code, fg: logo.color, afg: logo.color, bg: c.surface2, r: 14, text: app.label, tfont: 'geist15', vp: 4 });
+  if (!icon) return pill(x, y, w, h, null, app.label, click);
+  const z = TYPE.xs, iz = 24, gap = iz + 8, tw = Math.min(w - gap - 12, textWidth(app.label, z, 500));
+  const x0 = Math.max(6, Math.round((w - tw - gap) / 2));
+  return ib(x, y, w, h, [{ o: 'im', u: icon, x: x0, y: (h - iz) / 2, w: iz, h: iz, r: 6, ic: true }, { o: 't', x: x0 + gap, y: h / 2 + z * 0.36, w: w - x0 - gap - 4, s: app.label, z, wt: 500, c: c.ink0 }], click, { bg: c.surface2, r: 14, p: true });
+}
+// ── native icons (round 12, option word `icons`) ─────────────────────
+// The remote has two icon fonts of its own (REMOTE-ASSETS 4): `symbol` (58 px, 83 glyphs) and `smallsymbol` (30 px,
+// 21 glyphs). A button draws one with icoFont / icoChar / icoColor / activeIcoColor, exactly as the brain's own
+// screens do (its root screen, Settings, the power-off question), so an icon costs no picture. With a `text` as well
+// the firmware puts the label under the icon (the brain's "LIVING ROOM" button). Both are fixed when the element is
+// built: a different glyph or colour is a new layout (the area is built again), unlike a picture or a text.
+// A code point missing from the chosen font draws nothing and posts an error, so ico() refuses one that is not there.
+const SYMBOL = new Set('e003 e005 e006 e007 e008 e00a e00b e00c e00d e010 e011 e012 e014 e016 e018 e019 e01a e01b e01d e027 e028 e02a e02b e032 e033 e034 e035 e036 e037 e038 e039 e03a e03b e03c e03e e03f e040 e043 e046 e047 e048 e049 e04d e04e e04f e051 e056 e057 e059 e05b e05c e05d e05e e05f e064 e069 e06a e06b e06d e06f e071 e072 e073 e074 e076 e077 e079 e07a e084 e085 e088 e089 e08a e08b e08d e08e e091 e092 e093 e096 e099 e09a e09b'.split(' '));
+const SMALLSYMBOL = new Set('e005 e00d e010 e011 e012 e018 e01b e027 e032 e033 e034 e043 e05f e06d e071 e07a e086 e08c e08e e091 e092'.split(' '));
+export const GLYPHS = { symbol: SYMBOL, smallsymbol: SMALLSYMBOL };
+// our icon names -> code points (STYLE 6). ringed: the glyph carries its own circle (58 px), so it gets no disc.
+const GLYPH = {
+  play: 'e036', pause: 'e037', prev: 'e03b', next: 'e039', rew: 'e03e', fwd: 'e03a', // transport, each in a ring
+  power: 'e028', powerbig: 'e09a', shuffle: 'e072', repeat: 'e085', light: 'e071', rooms: 'e005', tv: 'e00d'
+};
+const RINGED = new Set(['play', 'pause', 'prev', 'next', 'rew', 'fwd']);
+/** A native button that shows a glyph of the icon font, and under it a label if `text` is given. With `bg` it has a
+ *  background, radius and pressed colour; without, only the glyph (pressed: the glyph's colour changes). */
+function ico(x, y, w, h, name, click, { font = 'symbol', fg, afg, bg, abg, r = 18, text, tfont = 'small', tfg } = {}) {
+  const c = T(), code = GLYPH[name] ?? name;
+  if (!GLYPHS[font]?.has(code)) throw new Error(`glyph ${name} (#${code}) is not in the font ${font}`);
+  fg ??= c.ink0;
+  return `<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}"`
+    + (bg ? ` backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
+    + ` icoFont="${font}" icoChar="#${code}" icoColor="${A(fg)}" activeIcoColor="${A(afg ?? (bg ? fg : c.ink2))}"`
+    + (text != null ? ` alignment="Center" font="${tfont}" text="${esc(clean(text, 24))}" textColor="${A(tfg ?? c.ink0)}" activeTextColor="${A(tfg ?? c.ink0)}"` : '') + '/>';
+}
+const withIcons = () => uiOptions().has('icons'), withShapes = () => uiOptions().has('shapes');
+
+// ── native text and icons in our own faces (round 15, option word `native`) ──────────────────────────────────────
+// The patched firmware has Geist 15 / 18 / 22, Bricolage 28 and our Lucide icons as fonts (src/fwfont.js), so a card
+// that held only words, icons and flat shapes needs no picture: its parts are textViews and glyph buttons, and its
+// words are variables, set in place. Pictures stay for real artwork only (covers, collages, app logos, programme
+// art, camera stills), each cut down to the artwork itself so it lands in a small slot class.
+// Nothing is drawn on top of anything (STYLE 9.3): text sits beside or under buttons. Two sub-words, both off and
+// both unproven on the device, add layering:
+//   `overtext`  a native surface button under the text of the hero, the TV row and the list rows (as the cards were);
+//   `overdisc`  round buttons as the `disc` glyph with an `ico40` / `ico28` glyph button on top of it (no picture).
+// Without `overdisc` the round buttons stay the pictures of round 13: the installed fonts have no single glyph that
+// is a disc with the sign cut out, and edgeRadius = half the size does not draw a circle.
+const withNative = () => uiOptions().has('native');
+const overText = () => withNative() && uiOptions().has('overtext');
+// The firmware draws a glyph only in an element at least as high as its font has rows (DrawIco, "Icon ... is not
+// high enough"; device, 15 Dec). In the first patched firmware both discs live in one font of 105 rows, so neither
+// can be drawn at its own size: `overdisc` is read only together with `fwv2`, the word for the second build
+// (disc = 72 rows, disc104 = 104 rows; src/fwfont.js fwDiscFont).
+const overDisc = () => withNative() && uiOptions().has('overdisc') && uiOptions().has('fwv2');
+// `applogos` (needs the second firmware build as well): an app whose logo is a glyph of logo58 / logo28 is drawn as a
+// native glyph button in the logo's colour: no picture, nothing to download. The Apps screen's first page then never
+// asks for a picture (an app without a glyph shows its first two letters there).
+const appLogos = () => withNative() && uiOptions().has('applogos');
+const APP_LOGO = { 'com.netflix.Netflix': 'netflix', 'com.google.ios.youtube': 'youtube', 'com.disney.disneyplus': 'disney', 'uk.co.bbc.iplayer': 'iplayer', 'com.itv.itvplayer': 'itvx', 'uk.co.channel4.ios.4od': 'channel4', 'com.channel5.demand5': 'channel5', 'com.amazon.aiv.AIVApp': 'prime',
+  Netflix: 'netflix', YouTube: 'youtube', 'Disney+': 'disney', 'BBC iPlayer': 'iplayer', ITVX: 'itvx', 'Channel 4': 'channel4', 'Channel 5': 'channel5', 'Prime Video': 'prime' };
+const appLogo = (app) => { const n = appLogos() ? APP_LOGO[app.id] ?? APP_LOGO[app.name] : null; return n && FW_LOGOS[n] ? fwLogo(n) : null; };
+/** The <font-style> names gui_xml must declare with `native`: only the faces the screens use (each one loaded stays
+ *  in the remote's memory for good). */
+export const nativeFonts = () => (withNative() ? ['geist15', 'geist18', 'geist22', 'brico28', 'ico28', ...(appLogos() ? ['logo28', 'logo58'] : []), ...(overDisc() ? ['ico40', 'disc', 'disc104'] : [])] : []);
+/** A stock face, or with `native` the face of ours that takes its role (STYLE 3.3). */
+const NATIVE_FACE = { small: 'geist15', normal: 'geist22', normallight: 'geist22', large: 'brico28' };
+const hf = (font) => (withNative() ? NATIVE_FACE[font] ?? font : font);
+/** The header's date, value and small button: stock `small`, with `native` Geist 18 (Geist 15 read too small there). */
+const hv = () => (withNative() ? 'geist18' : 'small');
+/** Native text in one of our faces, folded to ASCII and cut to its element's width with "..." (font-file widths). */
+const nt = (x, y, w, h, text, font, color, align = 'Left') => tx(x, y, w, h, fwCut(font, asc(text), w), font, color, align);
+/** A native button with one of our icons (ico28, or ico40 for the first twelve) and, with `text`, a label under it
+ *  (the firmware's icon-over-label button, as the brain's own Power off button). bg: background, radius and pressed
+ *  colour; without it only the glyph. No onClick when click is null.
+ *  The firmware's layout (0x08125934, read from the code and measured on the device, 15 Dec): glyph cell, then
+ *  `verticalPadding` (its default is 15), then the label's line; the three as one block, centred in the button. The
+ *  label's own box is the button's height less the padding and the glyph's cell, and a label lower than its font's
+ *  cell is not drawn at all: height - vp - 29 must be at least the label face's cell (17 / 20 / 24). */
+function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r = 18, text, tfont = 'geist15', tfg, vp = 4 } = {}) {
+  const c = T();
+  code ??= fwGlyph(name, font); fg ??= c.ink0;
+  return `<button x="${x}" y="${y}" height="${h}" width="${w}"` + (click ? ` onClick="${esc(click)}"` : '')
+    + (bg ? ` backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
+    + ` icoFont="${font}" icoChar="#${code}" icoColor="${A(fg)}" activeIcoColor="${A(afg ?? (bg ? fg : c.ink2))}"`
+    + (text != null ? ` alignment="Center" verticalPadding="${vp}" font="${tfont}" text="${esc(fwCut(tfont, asc(text), w - 12))}" textColor="${A(tfg ?? c.ink0)}" activeTextColor="${A(tfg ?? c.ink0)}"` : '') + '/>';
+}
+/** `overtext`: the surface under a group of native texts, a button of its own (so the whole card can be touched). */
+const under = (x, y, w, h, click, r = 14) => (overText() ? [`<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}" backgroundColor="${A(T().surface)}" activeBackgroundColor="${A(T().lit)}" edgeRadius="${r}"/>`] : []);
+/** A round button without a picture (`overdisc`): the solid disc glyph (72 or 104 px) and the sign as a second glyph
+ *  button on top of it, exactly the same place and size; the upper one is the touch target. */
+const discBtn = (x, y, d, icon, click, fill, ink, font = 'ico40') => gb(x, y, d, d, null, null, { font: fwDiscFont(d >= 104 ? 104 : 72), code: fwDisc(d >= 104 ? 104 : 72), fg: fill, afg: fill })
+  + gb(x, y, d, d, icon, click, { font, fg: ink, afg: mix(ink, fill, 0.4) });
+/** A thin amber bar beside a list row that marks it as the one playing, set in place (as mark()). */
+function vmark(x, y, h, on, behind) {
+  const c = T(), under = behind ?? mix(c.gradTop, c.gradBottom, (100 + y + h / 2) / 800);
+  return `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(under)}" frameColor="${A(under)}" x="${x}" y="${y}" height="${h}" width="4" value="${on ? 100 : 0}"/>`;
+}
+
+/** A native text button (round 6, STYLE 5 "Native button"): the firmware draws background, radius, pressed colour and
+ *  the label in its own bold face, so it costs no picture. The same element and attributes as the brain's own
+ *  REGULATORY and popup buttons. The label is static in the template: changing it rebuilds the area (so use it for
+ *  labels that change rarely). primary = the screen's one amber fill. */
+function nb(x, y, w, h, label, click, { primary = false, on = false, font = hf('normal'), r = 14 } = {}) {
+  const c = T(), bg = primary ? c.amber : on ? c.lit : c.surface2, fg = primary ? c.amberInk : on ? c.amber : c.ink0;
+  return `<button x="${x}" y="${y}" height="${h}" width="${w}" alignment="Center" edgeRadius="${r}" onClick="${esc(click)}" backgroundColor="${A(bg)}" activeBackgroundColor="${A(primary ? mix(c.amber, '#000000', 0.15) : c.lit)}" font="${font}" text="${esc(clean(label, 24))}" textColor="${A(fg)}" activeTextColor="${A(fg)}"/>`;
+}
+/** A short amber bar under a native button that marks it as on, set in place (its value is a variable: 100 shows it,
+ *  0 draws only the page colour behind it). Outside the button, so nothing is layered. */
+function mark(cx, y, on, behind) {
+  const c = T(), under = behind ?? mix(c.gradTop, c.gradBottom, (100 + y) / 800);
+  return `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(under)}" frameColor="${A(under)}" x="${Math.round(cx - 16)}" y="${y}" height="4" width="32" value="${on ? 100 : 0}"/>`;
+}
+/** A value row's live number (round 7, STYLE 5 "Live value"): the light's level or the speaker's volume as native
+ *  text with a native level bar under it, in their own column between the row's card and its − / + circles (nothing
+ *  over the card). Both are template variables (text, value), so a step sends two <element>s and no picture. Colours
+ *  are fixed, so the layout never changes with the state: the text is ink0 ("50%", "Off", "36", "Mute"); the bar is
+ *  amber on an invisible track (the page colour behind it, as mark()), and its value is 0 when the thing is off or not
+ *  playing, so nothing shows then. */
+const VALUE_X = 200, VALUE_W = 88;
+function liveValue(ry, rh, text, pct) {
+  const c = T(), ty = ry + Math.round(rh / 2) - 28, by = ry + Math.round(rh / 2) + 16, under = mix(c.gradTop, c.gradBottom, (100 + by) / 800);
+  return tx(VALUE_X, ty, VALUE_W, 36, clean(text, 6), hf('normal'), c.ink0, 'Center')
+    + `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(under)}" frameColor="${A(under)}" x="${VALUE_X + 8}" y="${by}" height="6" width="${VALUE_W - 16}" value="${Math.max(0, Math.min(100, Math.round(pct)))}"/>`;
+}
+/** TV programme art (our image server's Apple TV / HA pictures) uncropped, for a card that shows the whole picture. */
+const wholeArt = (u) => (u && /\/img\/[^/]+\/(atv\?|ent\/)/.test(u) ? { u: `${u}&fit=inside`, ct: 1 } : {});
+const art = (u, x, y, z, r, fallbackIcon, c, opt = {}) => [
+  { o: 'r', x, y, w: z, h: z, r, c: c.surface2 }, { o: 'i', n: fallbackIcon, x: x + z / 2 - z * 0.19, y: y + z / 2 - z * 0.19, z: z * 0.38, c: c.ink2 },
+  ...(u ? [{ o: 'im', u, x, y, w: z, h: z, r, ...opt }] : [])
+];
+
+/** The one empty / offline / loading block of a screen (STYLE 5): an icon, what is wrong, and the way out. It sits in
+ *  the first focus stop's rectangle, so the ring never frames nothing. Tall blocks are stacked, row-high ones run
+ *  left to right. */
+function block(x, y, w, h, icon, line, sub, click, { r = 18 } = {}) {
+  const c = T(), ops = [];
+  if (h >= 120) {
+    // a narrow, tall block (a cover's place) may wrap its line once
+    const two = w < 200 && h >= 160, top = Math.round(h / 2) - (two ? 68 : 50);
+    ops.push({ o: 'i', n: icon, x: w / 2 - 16, y: top, z: 32, c: c.ink2 },
+      { o: 't', x: w / 2, y: top + 60, w: w - 16, s: line, z: TYPE.s, wt: 600, c: c.ink0, a: 'middle', ...(two ? { l: 2, lh: 22 } : {}) },
+      { o: 't', x: w / 2, y: top + (two ? 110 : 84), w: w - 16, s: sub, z: TYPE.xs, c: c.ink2, a: 'middle' });
+  } else {
+    ops.push({ o: 'i', n: icon, x: 20, y: h / 2 - 16, z: 32, c: c.ink2 },
+      { o: 't', x: 68, y: h / 2 - 3, w: w - 84, s: line, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 68, y: h / 2 + 19, w: w - 84, s: sub, z: TYPE.xs, c: c.ink2 });
+  }
+  return ib(x, y, w, h, ops, click, { bg: c.surface, r });
+}
+// A quick first picture (STYLE 9.2, the byte budget of a first paint): for QUICK_MS after a screen is opened its
+// large photos are drawn at half detail (about a third of the bytes), then the sharp ones are preloaded and swapped
+// in place. Not when the remote fetched the sharp picture in the last ten minutes: then that is shown at once.
+// make(extra) returns the image button, with `extra` spread into its picture op. `noquick` in ui-options: off.
+const QUICK_MS = 2500;
+function quickPic(since, make) {
+  const full = make({});
+  if (Date.now() - since >= QUICK_MS || uiOptions().has('noquick')) return full;
+  const u = / image="([^"]+)"/.exec(full)?.[1];
+  if (isJpeg(u)) return full;
+  return u && Date.now() - (S.warm.get(u) ?? 0) < 600_000 ? full : make({ sc: 2 });
+}
+const MUSIC_OFF = ['offline', 'Music is offline', 'Reconnecting…'], HA_OFF = ['offline', 'Home Assistant is offline', 'Reconnecting…'];
+const NUM = { f: 'm' }; // numbers inside cards: Geist Mono (times, volume, %)
+const clock = (t, sec) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), timeZone: 'Europe/London' });
+/** A camera picture with the camera's own burned-in date and time cut off (the top 5 %: measured on the UniFi
+ *  snapshots, where it ends 3.1 to 3.5 % down), and our name band at its foot: name left, our time right. */
+const CAM_CROP = 0.05;
+const camPic = (src, w, h, r, name, time) => [
+  { o: 'im', ...src, x: 0, y: 0, w, h, r, cr: CAM_CROP },
+  { o: 'r', x: 0, y: h - 36, w, h: 36, r, c: '#000000', op: 0.55, bo: true },
+  { o: 't', x: 14, y: h - 13, w: w - 130, s: name, z: TYPE.xs, wt: 600, c: '#f5f1e8' }, { o: 't', x: w - 14, y: h - 13, w: 100, s: time, z: TYPE.xs, c: '#c9c5bc', a: 'end', ...NUM }
+];
+const LIVE_BADGE = (c) => [{ o: 'r', x: 12, y: 12, w: 64, h: 26, r: 13, c: '#000000', op: 0.6 }, { o: 'c', x: 26, y: 25, r: 4.5, c: c.bad ?? c.amber }, { o: 't', x: 36, y: 30, w: 40, s: 'LIVE', z: TYPE.label, wt: 600, c: '#f5f1e8' }];
+// ── camera stills (round 8) ──────────────────────────────────────────
+// The camera screens show still pictures, not a stream (STYLE 7.3, 9.3). Measured 2026-12-14 09:31–09:32: the near-live
+// view and the Cameras grid's 4 s refresh kept the remote's Wi-Fi busy with 130 kB frames that took 2–4 s each, and
+// BACK and MENU went unanswered for 25 s. Now:
+//  - a snapshot is fetched from HA first (shoot) and shown only once it is here, so a failed refresh keeps the old
+//    picture and says so ("Couldn't refresh · updated 2 min ago"); never a blank picture;
+//  - each picture place (slot) shows one snapshot (key s<ms>): half detail first, full detail once it has arrived;
+//  - auto refresh (planStills, once a poll): never while any picture is on its way to the remote, never within 5 s of a
+//    key or touch or while a jump is waiting (S.backPush), only while the remote is in use (90 s, as the poke), and only
+//    after the radio has been quiet for a while. Viewers every 5 s at half detail; the grid one picture at a time, each
+//    about every 30 s; Home's doorbell hero every 15 s;
+//  - OK / Refresh (zzcam.refresh, zzdoor.refresh): a new snapshot now, at full detail, still never on top of one in flight;
+//  - how old the picture is: native text under it ("Updated 15 s ago"), a variable, never in the picture.
+// `livecam` in ui-options brings back the near-live view on Camera and Doorbell (liveOn).
+const STILL = {
+  view: { every: 5000, quiet: 3000, reuse: 5000, autoSc: 2 }, // Camera, Doorbell alert (448 x 336: ~65 kB half, ~130 kB full)
+  grid0: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 2 }, // the Cameras grid's large picture (448 x 252)
+  grid: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 1 }, // its thumbnails (141 x 104, 12–30 kB)
+  hero: { every: 15_000, quiet: 5000, reuse: 15_000, autoSc: 2 } // Home's doorbell hero for a minute after a ring
+};
+const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500;
+// Round 12, `jpeg`: a camera picture is a JPEG of 15 to 35 kB at full detail, less than the half-detail 4ZL (50 to
+// 65 kB), so there is no half-detail step: every still is sent sharp, once.
+const camHalf = () => !uiOptions().has('jpeg');
+// full detail only while a camera's full picture stays under STYLE 9.2's hard limit (the renderer blurs a noisy one
+// until it fits; if it still does not, half detail)
+const FULL_MAX = 200_000;
+const fullBytes = new Map(); // slot|camera -> 4ZL bytes of its last full-detail picture
+const fullOk = (slot, ent) => !((fullBytes.get(`${slot}|${ent}`) ?? 0) > FULL_MAX);
+const fullKnown = (slot, ent) => fullBytes.has(`${slot}|${ent}`);
+const shots = new Map(); // entity -> { key: newest snapshot we have, busy, failAt }
+const shotAt = (key) => Number(String(key ?? '').slice(1)) || 0;
+let shotFn = camShot; // tests: a stand-in that fails or succeeds on demand
+export const setShotFn = (f) => { shotFn = f ?? camShot; };
+/** Fetch a new snapshot of a camera from HA (in the background; it is used from the next poll on). */
+function shoot(ent) {
+  let s = shots.get(ent);
+  if (!s) shots.set(ent, (s = { key: null, busy: false, failAt: 0 }));
+  if (s.busy) return;
+  s.busy = true;
+  const key = `s${Date.now()}`;
+  shotFn(ent, key).then(() => { if (shotAt(key) > shotAt(s.key)) s.key = key; s.failAt = 0; },
+    (e) => { s.failAt = Date.now(); logger(`snapshot ${ent} failed: ${e.message}`); }).finally(() => { s.busy = false; });
+}
+/** OK / Refresh on a camera: a new snapshot now (shown at full detail once nothing else is on its way, planStills). */
+function refreshNow(slot, ent) {
+  if (liveOn() || !throttle('refresh', 1000)) return;
+  S.manual = { slot, at: Date.now() };
+  shoot(ent);
+}
+/** Tests: a snapshot is being fetched from HA. */
+export const uiStillBusy = () => [...shots.values()].some((s) => s.busy);
+const urlOf = (xml) => / image="([^"]+)"/.exec(xml)?.[1] ?? null;
+/** The picture places of the screen the remote is on: [slot, camera, kind]. */
+function stillSlots() {
+  if (S.cur === 'cams') return CAMERAS.slice(0, 6).map((c, i) => [`cams.${i}`, c.id, i ? 'grid' : 'grid0']);
+  if (liveOn()) return [];
+  if (S.cur === 'cam') return [['cam', CAMERAS[S.cam].id, 'view']];
+  if (S.cur === 'door') return [['door', DOORBELL.camera, 'view']];
+  if (S.cur === 'home' && doorActive()) return [['home.door', DOORBELL.camera, 'hero']];
+  return [];
+}
+/** A picture is on its way to the remote (preloaded, not yet fetched): the radio is busy, nothing else is queued. */
+const inFlight = (t) => [...S.vars.values()].some((st) => st.pend && !st.pend.got && t - st.pend.at < 10_000 && (st.pend.started || t - st.pend.at < 1500));
+/** The remote has (or shows) the slot's current picture. */
+const delivered = (p) => !!p.url && (S.warm.has(p.url) || [...S.vars.values()].some((st) => st.v === p.url));
+/** Once a poll, before the content is built: which snapshot each picture place shows, and whether to take a new one. */
+function planStills(t) {
+  const slots = stillSlots();
+  if (!slots.length) return false;
+  let busy = inFlight(t);
+  const jump = S.backPush && t - S.backPush.at < (S.backPush.ms ?? 10_000) && (!S.backPush.from || S.backPush.from === S.cur);
+  const keyQuiet = t - S.lastUser >= KEY_QUIET && !jump, awake = t - S.lastUser < STILL_AWAKE;
+  let due = null, near = null;
+  for (const [slot, ent, kind] of slots) {
+    const K = STILL[kind], s = shots.get(ent);
+    let p = S.pics.get(slot);
+    // a new visit starts afresh unless its picture is recent (back from a camera to the grid: the grid as it was)
+    if (!p || p.ent !== ent || (p.visit !== S.visitAt && (!p.key || t - shotAt(p.key) > K.reuse))) S.pics.set(slot, (p = { ent, visit: S.visitAt, since: t, key: null, sc: 1, sharp: false, url: null }));
+    else p.visit = S.visitAt;
+    if (!p.key) {
+      // the first picture of this visit: a recent one, or a new one; if that fails, the last we have
+      if (s?.key && (t - shotAt(s.key) < K.reuse || s.failAt >= p.since)) { p.key = s.key; p.sc = uiOptions().has('noquick') || !camHalf() ? 1 : 2; p.sharp = p.sc === 1; }
+      else if (!(s?.failAt >= p.since)) shoot(ent);
+      continue;
+    }
+    const m = S.manual?.slot === slot ? S.manual : null;
+    if (m) {
+      if (t - m.at > 15_000 || (s?.failAt >= m.at && !s.busy)) S.manual = null; // gave up: the line says "Couldn't refresh"
+      else if (s?.key && shotAt(s.key) >= m.at) { if (!busy) { p.key = s.key; p.sc = !camHalf() || (fullKnown(slot, ent) && fullOk(slot, ent)) ? 1 : 2; p.sharp = true; S.manual = null; busy = true; } }
+      else shoot(ent);
+      continue;
+    }
+    // full detail once, after the quick picture has arrived
+    if (!p.sharp && p.sc > 1) {
+      // (its size is known once the full card has been rendered, in the background; not known after 6 s: stay at half)
+      if (!fullOk(slot, ent) || (!fullKnown(slot, ent) && t - p.since > 6000)) p.sharp = true;
+      else if (!busy && delivered(p) && t - S.lastUser >= SHARP_AFTER_KEY && fullKnown(slot, ent)) { p.sc = 1; p.sharp = true; busy = true; }
+      continue;
+    }
+    // auto refresh: the oldest picture first, one a poll
+    if (!awake || !keyQuiet || busy || !delivered(p)) continue;
+    // the radio must have been quiet for K.quiet, and on a slow link for three times as long as the last camera picture
+    // took, so it stays idle about three quarters of the time whatever the Wi-Fi does
+    const age = t - shotAt(p.key), quiet = t - S.lastGot, need = Math.max(K.quiet, 3 * (S.stillMs ?? 0));
+    if (age >= K.every && quiet >= need) { if (!due || shotAt(p.key) < shotAt(due.p.key)) due = { p, ent, K, s }; }
+    else if (age >= K.every - 800 && quiet >= need - 800) { if (!near || shotAt(p.key) < shotAt(near.p.key)) near = { p, ent, K, s }; }
+  }
+  if (due) {
+    const { p, ent, K, s } = due;
+    // a snapshot taken after the one shown (usually fetched just ahead, below): show it, else fetch one
+    if (s?.key && shotAt(s.key) > shotAt(p.key)) { p.key = s.key; p.sc = camHalf() ? K.autoSc : 1; p.sharp = true; }
+    else if (!(t - (s?.failAt ?? 0) < K.every)) shoot(ent);
+  } else if (near && !(near.s?.key && shotAt(near.s.key) > shotAt(near.p.key)) && !(t - (near.s?.failAt ?? 0) < near.K.every)) shoot(near.ent); // ahead, so the picture is ready when due
+  // true: hold the screen's new layout back a moment (at most 1.5 s), because its first snapshots are still coming from
+  // HA; sent now it would make the remote fetch "Getting a picture" cards only to replace them a second later
+  return slots.some(([slot]) => { const p = S.pics.get(slot); return p && !p.key && shots.get(p.ent)?.busy && t - p.since < 1500; });
+}
+/** What a picture place shows now: { op: picture op fields, at } or null while its first picture is being fetched. */
+function stillSrc(slot, ent) {
+  const p = S.pics.get(slot);
+  let key, sc = 1;
+  if (p && p.ent === ent) { if (!p.key) return null; key = p.key; sc = p.sc; } else {
+    // not planned (a peek, or Home's warm-up): the newest snapshot we have
+    const s = shots.get(ent);
+    if (!s?.key) { shoot(ent); return null; }
+    key = s.key; sc = !camHalf() || fullOk(slot, ent) ? 1 : 2;
+  }
+  return { op: { u: `cam:${ent}|${key}`, ...(sc > 1 ? { sc } : {}) }, at: shotAt(key) };
+}
+/** The image button of a picture place; make(src) builds it (src null: still loading). Keeps the URL for planStills,
+ *  and shows full detail at once when the remote already has it. */
+function stillPic(slot, ent, make) {
+  const src = stillSrc(slot, ent), p = S.pics.get(slot);
+  let xml = make(src);
+  // the full-detail card is made (and rendered in the background) either way: its size says whether full detail is
+  // worth sending for this camera (fullOk)
+  const full = src?.op.sc > 1 ? make({ ...src, op: { u: src.op.u } }) : xml, fb = src && cardBytes(urlOf(full));
+  if (fb) fullBytes.set(`${slot}|${ent}`, fb);
+  if (src?.op.sc > 1 && p && S.warm.has(urlOf(full))) { p.sc = 1; p.sharp = true; xml = full; }
+  if (p && p.ent === ent) p.url = urlOf(xml);
+  return xml;
+}
+/** "Updated 15 s ago": 5 s steps under a minute, minutes under an hour, then the time. */
+function updatedLine(at, failed, refreshing) {
+  if (refreshing) return 'Refreshing…';
+  if (!at) return failed ? 'Couldn\'t get a picture' : 'Getting a picture…';
+  const d = Math.max(0, Date.now() - at);
+  const when = d < 5000 ? 'just now' : d < 60_000 ? `${Math.floor(d / 5000) * 5} s ago` : d < 3600_000 ? `${Math.floor(d / 60_000)} min ago` : ago(at).replace('Today ', '').replace('Yesterday', 'yesterday');
+  return failed ? `Couldn't refresh · updated ${when}` : `Updated ${when}`;
+}
+/** The line for a picture place: its age, and whether the last try failed or HA is away. */
+function stillLine(slot, ent, src) {
+  const s = shots.get(ent), at = src?.at ?? 0;
+  const failed = !ha.connected || s?.failAt > at;
+  return updatedLine(at, failed, S.manual?.slot === slot);
+}
+/** A fact said once: "TV off" needs no "Screen off" under it. What the Frame shows instead is a second fact. */
+const tvOffSub = (tv) => (/^(Screen off|Off)$/.test(tv.sub ?? '') ? '' : tv.sub ?? '');
+
+// ── what is on ────────────────────────────────────────────────────────
+const lightPct = (l) => {
+  const o = S.optLight.get(l.id);
+  if (o && Date.now() < o.until) return o.pct;
+  if (ha.state(l.id) !== 'on') return 0;
+  const b = ha.attr(l.id, 'brightness');
+  return b == null ? 100 : Math.round((b / 255) * 100);
+};
+function tvNow() {
+  const t = atvNow();
+  // a power press shows at once ("Turning on…"), until the socket's watts agree or 20 s pass
+  if (S.power && (Date.now() > S.power.until || t.on === S.power.on)) S.power = null;
+  const icon = t.appId ? iconFor(t.appId) : undefined;
+  const a = t.artAt(512);
+  return { ...t, pending: S.power, art: a, isIcon: !!icon && !!a && a.includes(encodeURIComponent(icon)) };
+}
+function rooms() {
+  // only the downstairs speakers (config MUSIC.downstairs), the living room first; four big rows fit
+  if (MUSIC.downstairs?.length) return [MUSIC.player, ...MUSIC.downstairs.filter((id) => id !== MUSIC.player)].map((id) => music.players.get(id)).filter((p) => p?.available).slice(0, ROOM_ROWS.length);
+  const ids = MUSIC.rooms.map((r) => r.id);
+  if (MUSIC.roomsFromMa) for (const p of music.players.values()) if (!ids.includes(p.player_id) && p.available && p.enabled !== false && !p.hide_in_ui && p.provider === 'sonos') ids.push(p.player_id);
+  return ids.map((id) => music.players.get(id)).filter((p) => p?.available).slice(0, 6);
+}
+function apps() {
+  const all = (atvb.apps.length ? atvb.apps : (ha.attr(APPLE_TV.media, 'source_list') ?? []).map((n) => ({ name: n, id: null }))).filter((x) => !APPLE_TV.hiddenApps.includes(x.name));
+  const rank = (x) => { const i = APPLE_TV.favouriteApps.indexOf(x.name); return (APPLE_TV.lastApps ?? []).includes(x.name) ? 9999 : i < 0 ? 999 : i; };
+  return [...all].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per)); S.page[name] = Math.max(0, Math.min(S.page[name] ?? 0, total - 1)); return { pg: S.page[name], total }; };
+const doorActive = () => Date.now() < door.popupUntil;
+const camBucket = (ms) => Math.floor(Date.now() / ms);
+
+// ── screens ───────────────────────────────────────────────────────────
+// stops: fixed focus places { x, y, w, h, ok, long, left, right } (callbacks); live(): the area's elements.
+const grid = (n, cols, x0, y0, w, h, gx = G, gy = G) => Array.from({ length: n }, (_, i) => ({ x: x0 + (i % cols) * (w + gx), y: y0 + Math.floor(i / cols) * (h + gy), w, h }));
+// Round 15b, `native` (Daniel's choice of 15 Dec, "Mix 1"): Home is the hero (132 high), then five full-width rows of
+// 72 px, 8 px apart (TV with its power button, Music, Library, Lights, Cameras), then the four scene buttons (72).
+// The stops keep their order (hero, TV, power, Music, Library, Lights, Cameras, scenes), so the way back from each
+// screen lands where it did. Without the word exactly as before (2 x 2 tiles).
+const HOME_MIX = withNative(), HERO_H = HOME_MIX ? 132 : 164;
+const HOME_TV = HOME_MIX ? { x: P, y: 152, w: 368, h: 72 } : { x: P, y: 184, w: 344, h: 76 };
+const HOME_POWER = HOME_MIX ? { x: 392, y: 152, w: 72, h: 72 } : { x: 368, y: 184, w: 96, h: 76 };
+const HOME_TILES = HOME_MIX ? grid(4, 1, P, 232, 448, 72, 8, 8) : grid(4, 2, P, 272, 218, 112);
+// Bright, Focus, Relax, All off: native buttons (round 6); the scene that is on has an amber bar under it (SCENE_MARK_Y)
+const HOME_SCENES = HOME_MIX ? grid(4, 4, P, 556, 103, 72) : grid(4, 4, P, 520, 103, 80);
+const SCENE_MARK_Y = HOME_MIX ? 634 : 610;
+// Apps: eight a page, 2 x 4 (round 6: one picture an app, so a page is 8 pictures)
+const APPS_PER = 8;
+const APP_CELLS = grid(APPS_PER, 2, P, 8, 218, 148);
+const LIB_CELLS = grid(6, 2, P, 8, 218, 150);
+// List: seven rows a page, each one picture (cover 56 + title + second line); round 6, was nine covers 3 x 3
+const LIST_PER = 7;
+const LIST_CELLS = grid(LIST_PER, 1, P, 8, 448, 80, 0, 8);
+const LIST_ROW_H = 76; // the row's picture: 448 x 76 x 4 = 136 192 B, inside a 139 000 B slot (forty of them; see the list screen)
+const ITEM_PILLS = grid(4, 4, P, 152, 103, TOUCH);
+const ITEM_PER = 5;
+const ITEM_ROWS = grid(ITEM_PER, 1, P, 236, 448, TOUCH, 0, 8);
+const QUEUE_PILLS = grid(3, 3, P, 8, 141, TOUCH, 12.5);
+const QUEUE_ROWS = grid(7, 1, P, 92, 448, TOUCH, 0, 8);
+const ROOM_ROWS = grid(Math.max(1, Math.min(4, MUSIC.downstairs.length)), 1, P, 8, 448, MUSIC.downstairs.length <= 2 ? 148 : 104, 0, 16);
+const LIGHT_ROWS = grid(Math.min(5, LIGHTS.length), 1, P, 8, 448, 104, 0, 12);
+const CAM_THUMBS = grid(5, 3, P, 272, 141, 104, 12.5);
+const round = (r) => ({ ...r, x: Math.round(r.x), y: Math.round(r.y) });
+/** The foot line: what an action just did, else the screen's hint. */
+const foot = (hint = '', y = 668) => (withNative() ? nt(P, y, 448, 28, toastNow() ?? hint, 'geist15', T().ink1, 'Center') : tx(P, y, 448, 28, toastNow() ?? hint, 'small', T().ink1, 'Center'));
+const pagerHint = (pg, total, other = '') => (total > 1 ? `${pg + 1} / ${total}` : other);
+/** Round 15b, `native`: the foot also names the key that matters most on the screen (short); without the word as before. */
+const keyHint = (line, key) => (withNative() ? [line, key].filter(Boolean).join(' - ') : line);
+/** A row's volume or level step: an icon-only button, the size of a touch target, the same picture everywhere. */
+const stepBtn = (x, y, h, kind, click) => {
+  const c = T(), cx = 40, cy = h / 2;
+  // round 12, `shapes`: the circle is the button's own background (edgeRadius = half its size) and the sign is its
+  // label in the firmware's large face ("+" and "-" are ASCII; the icon font has no plain plus or minus). No picture.
+  // Round 13: off. The firmware does not draw edgeRadius = half the size as a circle but as a barrel (photo, 15 Dec),
+  // so the step is the drawn circle picture again: one picture per sign, reused on every row and kept by warmup.
+  if (false && withShapes()) return `<button x="${x + 4}" y="${y + Math.round((h - 72) / 2)}" height="72" width="72" alignment="Center" edgeRadius="36" onClick="${esc(click)}" backgroundColor="${A(c.surface2)}" activeBackgroundColor="${A(c.lit)}" font="large" text="${kind === 'minus' ? '-' : '+'}" textColor="${A(c.ink0)}" activeTextColor="${A(c.ink0)}"/>`;
+  if (overDisc()) return discBtn(x + 4, y + Math.round((h - 72) / 2), 72, kind, click, c.surface2, c.ink0, 'ico28');
+  const ops = kind === 'minus' ? [{ o: 'r', x: cx - 9, y: cy - 1, w: 18, h: 2, r: 1, c: c.ink0 }] : [{ o: 'i', n: kind, x: cx - 12, y: cy - 12, z: 24, c: c.ink0 }];
+  // round = action: a 72 px circle, centred in the row (the row is the focus stop)
+  // Round 13: the disc is drawn in the picture (transparent corners) and the button has no native background: the
+  // firmware draws edgeRadius = half the size as a barrel or a square (photos, 15 Dec).
+  return ib(x + 4, y + Math.round((h - 72) / 2), 72, 72, [{ o: 'r', x: 0, y: 0, w: 72, h: 72, r: 36, c: c.surface2 }, ...ops.map((o) => ({ ...o, x: o.x - 4, y: o.y - (h - 72) / 2 }))], click);
+};
+/** Round buttons are for transport only: the main one amber and 104 px on every screen, the side ones 80 px. */
+const roundBtn = (x, y, d, icon, click, main, can = true) => {
+  const c = T(), z = 32;
+  // Round 12. `shapes`: the main (amber) circle is a native button, its background the disc (edgeRadius = half its
+  // size, the way every round button's background already is) and its glyph the firmware's ringed play / pause, or
+  // the large power sign: one element, nothing on top of anything, no picture. With `gfx` beside it (unproven, see
+  // KNOWLEDGE 8g round 12) the disc is a graphicElement under a button without a background instead: exactly the
+  // same place and size, the button is the touch target.
+  // Round 13: play / pause / previous / next stay pictures (the standard solid glyphs): the font's own transport
+  // glyphs carry a thin ring, which looked wrong inside the amber disc (Daniel, 15 Dec). Only power uses the glyph.
+  // Round 13: the native disc (edgeRadius = d / 2) draws as a barrel, not a circle, so power is a picture as well.
+  if (false && main && withShapes() && !RINGED.has(icon)) {
+    const fill = can ? c.amber : c.surface2, ink = can ? c.amberInk : c.ink3, g = icon === 'power' ? 'powerbig' : icon;
+    if (uiOptions().has('gfx')) return `<graphicElement type="Rectangle" x="${x}" y="${y}" width="${d}" height="${d}" edgeRadius="${d / 2}" elementColor="${A(fill)}"/>` + ico(x, y, d, d, g, click, { fg: ink, afg: can ? mix(c.amber, '#000000', 0.45) : ink });
+    return ico(x, y, d, d, g, click, { fg: ink, bg: fill, abg: can ? mix(c.amber, '#000000', 0.15) : c.lit, r: d / 2 });
+  }
+  // `icons`: the side buttons. Previous / next / skip are ringed glyphs, so the 58 px ring is the round button and
+  // there is no disc behind it; power keeps its disc.
+  if (false && !main && withIcons() && GLYPH[icon] && !RINGED.has(icon)) return ico(x, y, d, d, icon, click, { bg: c.surface2, r: d / 2 });
+  // Round 13: the disc is in the picture, no native background (edgeRadius = d / 2 draws as a square on the remote).
+  if (overDisc()) return discBtn(x, y, d, icon, click, main && can ? c.amber : c.surface2, main ? (can ? c.amberInk : c.ink3) : c.ink0);
+  return ib(x, y, d, d, [{ o: 'r', x: 0, y: 0, w: d, h: d, r: d / 2, c: main && can ? c.amber : c.surface2 }, { o: 'i', n: icon, x: (d - z) / 2, y: (d - z) / 2, z, c: main ? (can ? c.amberInk : c.ink3) : c.ink0 }], click);
+};
+/** The title card under a hero picture: the title in Bricolage 28, one quieter line under it (alone, the title is centred). */
+const heroTitle = (title, sub, c) => [
+  { o: 't', x: 224, y: sub ? 36 : 50, w: 432, s: title, z: TYPE.l, wt: 600, f: 'b', c: c.ink0, a: 'middle' },
+  ...(sub ? [{ o: 't', x: 224, y: 64, w: 432, s: sub, z: TYPE.xs, c: c.ink1, a: 'middle' }] : [])
+];
+/** Home's Music tile, for the state `np` and the number of tracks after this one. */
+const upNextNow = () => Math.max(0, (music.queue?.items ?? 0) - (music.queue?.current_index ?? 0) - 1);
+const musicTile = (np, upNext, c) => ['music', 'Music', !np.ok ? 'Player and queue' : upNext ? `${upNext} up next` : np.title ? 'Last track' : 'Nothing queued', np.playing ? c.amber : c.ink1, 'znp', np.playing ? c.lit : c.surface];
+const tileBtn = (r, [icon, name, sub, tint, to, bg], c) => ib(r.x, r.y, r.w, r.h, [{ o: 'i', n: icon, x: 16, y: 18, z: 28, c: tint }, { o: 't', x: 16, y: 74, w: 190, s: name, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 16, y: 96, w: 190, s: sub, z: TYPE.xs, c: bg === c.lit ? c.ink1 : c.ink2 }], GO(to), { bg, st: c.surface });
+/** Now playing's cover (300 x 300), for the state `s`. One function, so the cover of the track that comes next can be
+ *  named and sent to the remote ahead of a skip (aheadPics). */
+function npArtBtn(s, since) {
+  const c = T();
+  if (!s.title) return ib(90, 6, 300, 300, art(null, 0, 0, 300, 14, s.ok ? 'music' : 'offline', c), GO('zlib'), {});
+  return quickPic(since, (q) => ib(90, 6, 300, 300, art(s.art?.replace(/#appicon$/, ''), 0, 0, 300, 14, s.tv ? 'tv' : 'music', c, { ...(s.art?.endsWith('#appicon') ? { ic: true, r: 60 } : s.tv ? wholeArt(s.art) : {}), ...q }), TA('zzplay'), { p: true, now: !!q.sc }));
+}
+/** Home's hero card for music (336 x 164): cover, the room and whether it plays, title and artist. One function, so
+ *  the two cards a key can ask for next (the other play state, the next track) can be named and sent ahead (aheadPics). */
+function musicHero(np) {
+  const c = T();
+  const title = np.title || (np.ok ? 'Nothing playing' : 'Music is offline');
+  const sub = np.title ? np.artist : np.ok ? 'Pick something from the library' : 'Reconnecting…';
+  return ib(P, 8, 336, 164, [
+    ...art(np.art, 16, 26, 112, 10, np.ok ? 'music' : 'offline', c, {}),
+    { o: 't', x: 144, y: 44, w: 180, s: `${np.name}${np.playing ? ' · playing' : np.title ? ' · paused' : ''}`, z: TYPE.label, wt: 600, ls: 1, up: true, c: np.playing ? c.amber : c.ink2 },
+    { o: 't', x: 144, y: 76, w: 180, s: title, z: TYPE.m, wt: 600, ls: -0.2, c: c.ink0, l: 2, lh: 26 },
+    { o: 't', x: 144, y: 136, w: 180, s: sub, z: TYPE.xs, c: c.ink1 }
+  ], GO('znp'), { bg: c.surface, p: true });
+}
+/** Home's hero with `native` (round 15): the artwork alone as a picture (104 x 104: 32 448 B at 3 bytes a pixel, the
+ *  500-slot class; it was a 336 x 164 card of the 300 000 B class) and beside it, as native text set in place, the
+ *  room or app (ink2) with PLAYING in amber, the title on two lines (Geist 22, wrapped here by the font's widths) and
+ *  one line under it (Geist 15). Play / pause and a new track change only variables: nothing is built again, and only
+ *  a new cover is fetched. */
+// With `overtext` the hero is one card again (336 x 164, as the picture was): the surface is a native button and the
+// cover lies on it, its corners filled with the surface colour instead of the page's. Without the word the cover
+// stands alone at the left edge and the words have no surface.
+const heroArt = (u, icon, opt, to) => (overText()
+  ? ib(P + 16, 24, 100, 100, [{ o: 'r', x: 0, y: 0, w: 100, h: 100, r: 0, c: T().surface }, ...art(u, 0, 0, 100, 10, icon, T(), opt)], GO(to), { p: !!u })
+  : ib(P, 24, 100, 100, art(u, 0, 0, 100, 10, icon, T(), opt), GO(to), { p: !!u }));
+function heroNative({ u, icon, opt = {}, to, where, live, paused, title, sub, third }) {
+  // The card's lines, top to bottom: where (Geist 15) with the state at its right (PLAYING amber, PAUSED grey: two
+  // texts in one place, one of them empty, so the state is set in place and said once), the title (Bricolage 28 when
+  // it fits on one line, else Geist 22 on two), one line under it (artist or programme, Geist 15) and for music the
+  // album. The block is centred in the card, level with the cover and the round button; its places change only when
+  // the number of lines or the title's face does (then the area is built again), never with play / pause.
+  // Mix 1: the card is 336 x 132 with a 100 px cover; a two-line title leaves room for one line under it, a one-line
+  // title for two (artist and album).
+  const c = T(), x = overText() ? P + 132 : 132, w = 336 - x, big = fwTextWidth('brico28', asc(title)) <= w;
+  const [l1, l2] = big ? [asc(title), ''] : fwWrap('geist22', asc(title), w, 2), two = !!l2, has3 = !!third && !two, hT = big ? 34 : two ? 52 : 26;
+  const hBlock = 22 + 4 + hT + (sub != null ? 24 : 0) + (has3 ? 20 : 0), y0 = 8 + Math.round((HERO_H - hBlock) / 2), yt = y0 + 26, ys = yt + hT + 4;
+  return [...(overText() ? under(P, 8, 336, HERO_H, GO(to), 18) : []), heroArt(u, icon, opt, to),
+    nt(x, y0, w - 72, 22, asc(where).toUpperCase(), 'geist15', c.ink2), nt(x + w - 70, y0, 70, 22, live ? 'PLAYING' : '', 'geist15', c.amber, 'Right'), nt(x + w - 70, y0, 70, 22, paused ? 'PAUSED' : '', 'geist15', c.ink2, 'Right'),
+    ...(big ? [nt(x, yt, w, 34, l1, 'brico28', c.ink0)] : [nt(x, yt, w, 26, l1, 'geist22', c.ink0), ...(two ? [nt(x, yt + 26, w, 26, l2, 'geist22', c.ink0)] : [])]),
+    ...(sub != null ? [nt(x, ys, w, 20, sub, 'geist15', c.ink1)] : []), ...(has3 ? [nt(x, ys + 20, w, 20, third, 'geist15', c.ink2)] : [])];
+}
+/** A row of Home with `native` (Mix 1): a card 72 high with the glyph, the name (Geist 22), the state right-aligned
+ *  (Geist 15; amber while the thing is on: two texts in one place, one of them empty, so on / off is set in place),
+ *  a chevron, and an amber bar at the left edge while it is on. No picture. Without `overtext` there is no card:
+ *  the glyph is the button and the words stand on the page. */
+function homeRow(y, w, glyph, name, state, on, click, fg) {
+  const c = T(), ov = overText(), nx = ov ? 88 : 104, nw = Math.min(fwTextWidth('geist22', asc(name)) + 8, w - 150), sx = nx + nw + 12, sw = P + w - 46 - sx;
+  return [...under(P, y, w, 72, click, 14),
+    ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.lit, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
+    vmark(ov ? 26 : 94, y + 20, 32, on, ov ? c.surface : undefined),
+    nt(nx, y + 22, nw, 28, name, 'geist22', c.ink0),
+    nt(sx, y + 25, sw, 22, on ? state : '', 'geist15', c.amber, 'Right'), nt(sx, y + 25, sw, 22, on ? '' : state, 'geist15', c.ink2, 'Right'),
+    gb(P + w - 42, y + 20, 32, 32, 'right', ov ? click : null, { fg: c.ink2, ...(ov ? { bg: c.surface, abg: c.lit, r: 4 } : {}) })];
+}
+/** With `overtext`, artwork that lies on a surface card: its picture is opaque, so the corners outside its rounding
+ *  are filled with the card's colour instead of the page's. */
+const onCard = (ops) => (overText() ? [{ o: 'r', x: 0, y: 0, w: 480, h: 480, r: 0, c: T().surface }, ...ops] : ops);
+/** A list row's words with `native`: title (Geist 18) and one line under it (Geist 15), beside the row's button. */
+const rowText = (x, y, w, title, sub, c) => [nt(x, y + 10, w, 26, title, 'geist18', c.ink0), nt(x, y + 38, w, 22, sub, 'geist15', c.ink2)];
+const VOLKEYS = { VOLUP: { p: TA('zzvolup'), lr: TA('zzvolup') }, VOLDOWN: { p: TA('zzvoldn'), lr: TA('zzvoldn') }, MUTE: { p: TA('zzmute') } };
+const pageKeys = (s) => ({ CHUP: { p: TA(`zz${s}.pgn`) }, CHDOWN: { p: TA(`zz${s}.pgp`) } });
+// arrows only ever move the focus; past the last row of a paged list, DOWN (and UP at the top) scrolls to the next page
+const pageEdges = (s) => ({ down: TA(`zz${s}.pgn`), up: TA(`zz${s}.pgp`) });
+
+const SCREENS = {
+  home: {
+    poke: true, start: 0,
+    stops: [
+      { x: P, y: 8, w: 448, h: HERO_H, ok: TA('zzh.play') },
+      { ...HOME_TV, ok: GO('zatv') },
+      { ...HOME_POWER, ok: TA('zzpower') },
+      ...HOME_TILES.map((r, i) => ({ ...r, ok: GO(['znp', 'zlib', 'zlights', 'zcams'][i]) })),
+      ...HOME_SCENES.map((r, i) => ({ ...r, ok: TA(`zzh.sc.${i}`) }))
+    ],
+    // BACK: the Apple TV's back while the TV is on, else nothing (the server decides: zzbk.home)
+    keys: { ...VOLKEYS, CHUP: { p: TA('zzh.chu') }, CHDOWN: { p: TA('zzh.chd') }, MENU: { p: TA('zzmn.home') }, BACK: { p: TA('zzbk.home') } },
+    header: (c) => `<textView x="16" y="0" height="70" width="150" alignment="Left" font="${hf('large')}" textColor="${A(c.ink0)}" text="[[kclock]]"/>`
+      + `<textView x="166" y="0" height="70" width="210" alignment="Left" font="${hv()}" textColor="${A(withNative() ? c.ink1 : c.ink2)}" text="[[kdate]]"/>`
+      + `<button x="380" y="0" height="70" width="100" onClick="ChangeScreen('settings',1)" icoFont="smallsymbol" icoChar="#e06d" icoColor="${A(c.ink1)}" activeIcoColor="${A(c.ink2)}"/>`,
+    live() {
+      const c = T(), np = npState(), tv = tvNow(), els = [];
+      // hero: what the room is doing now. The doorbell for a minute after a ring, the TV while it is on, else music.
+      const tvHero = tv.on && (np.tv || !np.playing);
+      if (doorActive()) {
+        // a still, refreshed every 15 s while the remote is in use (planStills)
+        els.push(stillPic('home.door', DOORBELL.camera, (src) => ib(P, 8, 448, HERO_H, [
+          ...(src ? [{ o: 'im', ...src.op, x: 0, y: 0, w: 448, h: HERO_H, r: 18 }] : []),
+          { o: 'sc', x: 0, y: HERO_H - 100, w: 448, h: 100, r: 18, c: '#000000', a0: 0, a1: 0.85 },
+          { o: 'i', n: 'bell', x: 16, y: HERO_H - 54, z: 28, c: c.amber }, { o: 't', x: 52, y: HERO_H - 36, w: 380, s: 'Someone is at the door', z: TYPE.m, wt: 600, c: '#f5f1e8' },
+          { o: 't', x: 52, y: HERO_H - 14, w: 380, s: `Rang ${ago(door.ringAt).replace('Today', 'today')}  ·  OK to look`, z: TYPE.xs, c: '#c9c5bc' }
+        ], GO(DOOR_SCREEN), { bg: c.surface, p: true })));
+      } else {
+        const live = tvHero ? tv.playing : np.playing;
+        // round 15b: the state is said once (PLAYING / PAUSED beside the room or app), so the line under the title is
+        // the programme or artist and never "Playing" again; with nothing to say there the title is simply centred
+        if (withNative()) els.push(...heroNative(tvHero
+          ? { u: tv.art, icon: 'tv', opt: tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art), to: 'zatv', where: tv.app && tv.app !== tv.title && tv.app !== 'TV' ? tv.app : 'Apple TV', live, paused: !live && !tv.idle, title: tv.title, sub: tv.sub || (tv.idle ? 'Nothing playing' : null) }
+          : { u: np.art, icon: np.ok ? 'music' : 'offline', to: 'znp', where: np.name, live, paused: !live && !!np.title, title: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), sub: np.title ? np.artist : np.ok ? 'Pick from the library' : 'Reconnecting...', third: np.title ? np.album : '' }));
+        else if (!tvHero) els.push(musicHero(np));
+        else els.push(ib(P, 8, 336, 164, [
+          ...art(tv.art, 16, 26, 112, 10, 'tv', c, tv.isIcon ? { ic: true, r: 24 } : wholeArt(tv.art)),
+          { o: 't', x: 144, y: 44, w: 180, s: `Apple TV${tv.app && tv.app !== tv.title ? ' · ' + tv.app : ''}`, z: TYPE.label, wt: 600, ls: 1, up: true, c: live ? c.amber : c.ink2 },
+          { o: 't', x: 144, y: 76, w: 180, s: tv.title, z: TYPE.m, wt: 600, ls: -0.2, c: c.ink0, l: 2, lh: 26 },
+          { o: 't', x: 144, y: 136, w: 180, s: tv.sub || (tv.playing ? 'Playing' : 'Paused'), z: TYPE.xs, c: c.ink1 }
+        ], GO('zatv'), { bg: c.surface, p: true }));
+        const can = tvHero || np.ok;
+        els.push(roundBtn(360, 8 + (HERO_H - 104) / 2, 104, live ? 'pause' : 'play', TA('zzh.play'), true, can));
+      }
+      // the TV, always in the same place, with its power button
+      const pend = tv.pending;
+      // while the TV is the hero above, this row is the way into its remote rather than the same title twice
+      const tvLine = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !tv.on ? 'TV off' : tvHero && !doorActive() ? 'Apple TV remote' : tv.title;
+      // (round 10: a session left behind is "Nothing playing", not "paused"; and one word alone starts with a capital)
+      const tvWord = [tv.app !== tv.title ? tv.app : null, tv.playing ? 'playing' : 'paused'].filter(Boolean).join(' · ');
+      const tvSub = pend ? 'One moment' : !tv.on ? tvOffSub(tv) : tvHero && !doorActive() ? 'Arrows, apps, control centre' : tv.idle ? 'Nothing playing' : tvWord.charAt(0).toUpperCase() + tvWord.slice(1);
+      if (withNative()) {
+        // round 15: no picture. The TV glyph and the power glyph are buttons (ico28, amber while the TV is on); the two
+        // lines between them are native text, set in place
+        // round 15b, Mix 1: one row as the four under it. Off: "TV" and why ("Off - Frame showing art"); on: "Apple TV
+        // remote" with "On" (or "Playing" while music is the hero) in amber, amber glyphs and the bar at the left.
+        const st = pend ? (pend.on ? 'Turning on' : 'Turning off') : tv.on ? (!tvHero && tv.playing ? 'Playing' : 'On') : ['Off', tvOffSub(tv)].filter(Boolean).join(' - ');
+        els.push(...homeRow(HOME_TV.y, HOME_TV.w, 'tv', tv.on ? 'Apple TV remote' : 'TV', st, tv.on && !pend, GO('zatv'), tv.on ? c.amber : c.ink1),
+          gb(HOME_POWER.x, HOME_POWER.y, HOME_POWER.w, HOME_POWER.h, 'power', TA('zzpower'), { fg: tv.on ? c.amber : c.ink0, bg: c.surface2, r: 14 }));
+      } else if (withIcons()) {
+        // round 12: the TV glyph is a native button of its own (the small icon font), side by side with the card that
+        // holds the two lines; the power button is the firmware's power glyph. Same place, same focus stops, one
+        // picture instead of two; the glyphs are amber while the TV is on.
+        els.push(ico(P, 184, 76, 76, 'tv', GO('zatv'), { font: 'smallsymbol', fg: tv.on ? c.amber : c.ink1, bg: c.surface }));
+        els.push(ib(P + 84, 184, 260, 76, [
+          { o: 't', x: 16, y: tvSub ? 33 : 44, w: 232, s: tvLine, z: TYPE.s, wt: 600, c: c.ink0 },
+          ...(tvSub ? [{ o: 't', x: 16, y: 56, w: 232, s: tvSub, z: TYPE.xs, c: c.ink2 }] : [])
+        ], GO('zatv'), { bg: c.surface }));
+        els.push(ico(368, 184, 96, 76, 'power', TA('zzpower'), { fg: tv.on ? c.amber : c.ink1, bg: c.surface }));
+      } else {
+      els.push(ib(P, 184, 344, 76, [
+        { o: 'r', x: 12, y: 12, w: 52, h: 52, r: 10, c: c.surface2 }, { o: 'i', n: 'tv', x: 24, y: 24, z: 28, c: tv.on ? c.amber : c.ink1 },
+        { o: 't', x: 78, y: tvSub ? 33 : 44, w: 254, s: tvLine, z: TYPE.s, wt: 600, c: c.ink0 },
+        ...(tvSub ? [{ o: 't', x: 78, y: 56, w: 254, s: tvSub, z: TYPE.xs, c: c.ink2 }] : [])
+      ], GO('zatv'), { bg: c.surface }));
+      els.push(ib(368, 184, 96, 76, [{ o: 'i', n: 'power', x: 32, y: 22, z: 32, c: tv.on ? c.amber : c.ink1 }], TA('zzpower'), { bg: c.surface }));
+      }
+      // the four places to go
+      const lightsOn = LIGHTS.filter((l) => lightPct(l) > 0).length;
+      const upNext = upNextNow();
+      const tiles = [
+        // offline is said once a screen (the hero for music, the foot for Home Assistant): the tiles then only say what they are
+        musicTile(np, upNext, c), ['library', 'Library', 'Playlists, albums', c.ink1, 'zlib', c.surface],
+        ['light', 'Lights', !ha.connected ? 'Living room' : lightsOn ? `${lightsOn} on` : 'All off', lightsOn ? c.amber : c.ink1, 'zlights', lightsOn ? c.lit : c.surface], ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : `${CAMERAS.length} cameras`), c.ink1, 'zcams', c.surface]
+      ];
+      HOME_TILES.forEach((r, i) => {
+        // round 15, `native`: a tile is a glyph button with its name under the glyph (Geist 18), an amber on-bar under
+        // it (Music while it plays, Lights while one is on) and its state line (Geist 15), all inside the tile's focus
+        // stop. Glyph and colours never change, so the bar and the line are set in place: no picture, nothing rebuilt.
+        // round 15b, Mix 1: a row each (homeRow); glyph and colours never change, the bar and the state are set in place
+        if (withNative()) els.push(...homeRow(r.y, r.w, ['music', 'library', 'light', 'camera'][i], tiles[i][1], tiles[i][2], tiles[i][5] === c.lit, GO(tiles[i][4])));
+        else
+        els.push(tileBtn(r, tiles[i], c));
+      });
+// the three scenes and All off: the scene last switched on is marked (amber), at once when it is pressed here
+      const lounge = ha.state('light.living_room_ceiling') === 'on';
+      const pressed = S.scene && Date.now() < S.scene.until ? S.scene.id : null;
+      const latest = SCENES.map((x) => [x.id, Date.parse(ha.state(x.id)) || 0]).sort((a, b) => b[1] - a[1])[0];
+      const active = pressed ?? (lounge && latest?.[1] && Date.now() - latest[1] < 12 * 3600_000 ? latest[0] : null);
+      // native buttons (no pictures): the label in the firmware's bold face, the one that is on marked by an amber bar
+      // under it, set in place, so a scene change never rebuilds Home
+      HOME_SCENES.forEach((r, i) => {
+        const sc = SCENES[i], on = !!sc && sc.id === active;
+        // round 15b, `native`: glyph over the name (Geist 18), as the style sheet draws a scene button
+        if (withNative()) els.push(gb(r.x, r.y, r.w, r.h, ['sun', 'light', 'scene', 'power'][i], TA(`zzh.sc.${i}`), { fg: c.ink1, bg: c.surface2, r: 14, text: sc ? sc.name : 'All off', tfont: 'geist18', vp: 6 }), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
+        else
+        els.push(nb(r.x, r.y, r.w, r.h, sc ? sc.name : 'All off', TA(`zzh.sc.${i}`)), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
+      });
+      els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? 'Back and Menu: Apple TV' : 'Back = Apple TV back') : withNative() ? 'Menu: lights' : ''));
+      return els;
+    }
+  },
+
+  np: {
+    // Arrows move the focus like everywhere: previous / play / next, and under them Queue / Library / Speakers.
+    // OK presses the focused one. CH+ / CH- are next / previous track from any focus.
+    title: 'Now playing', parent: ['home', 3], backVia: 'server', poke: true, start: 1,
+    stops: [
+      { x: 84, y: 460, w: 80, h: 80, ok: TA('zzprev') }, { x: 188, y: 448, w: 104, h: 104, ok: TA('zzplay') }, { x: 316, y: 460, w: 80, h: 80, ok: TA('zznext') },
+      ...QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) }))
+    ],
+    // BACK key: the Apple TV's back while this shows the TV, else back a screen (zzbk.np); the header arrow always leaves
+    keys: { ...VOLKEYS, CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') }, BACK: { p: TA('zzbk.np') }, MENU: { p: TA('zzmn.np') } },
+    header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kvol]]"/>`,
+    live() {
+      const c = T(), s0 = npState(), els = [];
+      // just after Play on an item: say so at once, until Music Assistant reports the new track (or 8 s pass)
+      let st = S.starting && Date.now() < S.starting.until ? S.starting : null;
+      if (st && s0.title && s0.title !== st.was && s0.playing) st = S.starting = null;
+      const s = st ? { ...s0, title: st.name, artist: 'Starting…', album: '', art: st.art, duration: 0, playing: true, tv: false } : s0;
+      // Round 9. The layout is the same for every track (the cover's placeholder used to be the track's title, so each
+      // new track rebuilt the whole area: a blank flash and every picture drawn again). The cover: the quick one first
+      // when the screen is opened or the track changes (trackAt), shown at once (`now`), then the sharp one in place.
+      const key = `${s.title}|${s.art}`;
+      if (key !== S.npKey) { S.npKey = key; S.trackAt = Date.now(); }
+      // (after a track change the sharp cover follows 1.5 s later, a second sooner than after opening the screen)
+      els.push(npArtBtn(s, S.cur === 'np' ? Math.max(S.at.np, S.trackAt - 1000) : 0));
+      const title = s.title || (s.ok ? 'Nothing playing' : MUSIC_OFF[1]);
+      const sub = s.title ? [s.artist, s.album].filter(Boolean).join(' · ') : s.ok ? 'OK carries on, or pick from the library' : MUSIC_OFF[2];
+      // The title and the line under it are native text (STYLE 9.3: text that changes is native): a new track's name is
+      // on the screen with the first answer after the key, no picture to render, fetch and switch. Folded to ASCII like
+      // every native text. `pictitle` in ui-options brings the picture title (Bricolage 28) back.
+      // round 15, `native`: the title in Bricolage 28 (the face the title card had) and the line under it in Geist 15
+      if (withNative()) els.push(nt(P, 316, 448, 40, title, 'brico28', c.ink0, 'Center'), nt(P, 358, 448, 26, sub, 'geist15', c.ink1, 'Center'));
+      else if (uiOptions().has('pictitle')) els.push(ib(P, 314, 448, LIST_ROW_H, heroTitle(title, sub, c).map((o) => ({ ...o, y: o.y - 2 })), TA('zzplay'), {}));
+      else els.push(tx(P, 318, 448, 40, clean(title, 34), 'normal', c.ink0, 'Center'), tx(P, 360, 448, 28, clean(sub, 52), 'small', c.ink1, 'Center'));
+      // the bar and its times are always there (empty without a length), so a new track never rebuilds the screen
+      const has = !!s.title && s.duration > 0;
+      els.push(bar(40, 406, 400, 4, has ? (s.elapsed / s.duration) * 100 : 0, c));
+      els.push(tx(40, 416, 150, 24, has ? fmtTime(s.elapsed) : s.title && s.playing && !s.tv && !st ? 'LIVE' : '', hf('small'), c.ink2, 'Left'), tx(290, 416, 150, 24, has ? fmtTime(s.duration) : '', hf('small'), c.ink2, 'Right'));
+      els.push(roundBtn(84, 460, 80, 'prev', TA('zzprev')), roundBtn(188, 448, 104, s.playing ? 'pause' : 'play', TA('zzplay'), true, s.ok !== false), roundBtn(316, 460, 80, 'next', TA('zznext')));
+      QUEUE_PILLS.map(round).forEach((r, i) => els.push(pill(r.x, 572, r.w, TOUCH, ['queue', 'library', 'rooms'][i], ['Queue', 'Library', 'Speakers'][i], GO(['zqueue', 'zlib', 'zrooms'][i]))));
+      const nx = (music.queueItems ?? [])[(music.queue?.current_index ?? 0) + 1 - (music.queueStart ?? 0)];
+      els.push(foot(s.tv ? (withNative() ? 'Back and Menu: Apple TV' : 'Back = Apple TV back') : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? 'CH: next track - Menu: queue' : ''));
+      return els;
+    }
+  },
+
+  atv: {
+    // The one screen where the arrows do not move a focus: they are the Apple TV's own arrows, which is what this
+    // screen is for. The BACK key is the Apple TV's back here (and on Home / Now Playing while the TV is what is on);
+    // the header's back arrow and HOME leave the screen.
+    title: 'Apple TV', parent: ['home', 1], poke: true, direct: true,
+    keys: {
+      ...VOLKEYS,
+      UP: { p: TA('zza.up'), lr: TA('zza.up') }, DOWN: { p: TA('zza.down'), lr: TA('zza.down') }, LEFT: { p: TA('zza.left'), lr: TA('zza.left') }, RIGHT: { p: TA('zza.right'), lr: TA('zza.right') },
+      OK: { r: TA('zza.ok'), lp: TA('zzah.ok') }, BACK: { r: TA('zza.back'), lp: TA('zzah.back') }, MENU: { r: TA('zza.home'), lp: TA('zza.cc') },
+      CHUP: { p: TA('zza.fwd') }, CHDOWN: { p: TA('zza.rew') }
+    },
+    live() {
+      const c = T(), tv = tvNow(), els = [], pend = tv.pending;
+      if (tv.on) els.push(roundBtn(384, 6, 80, 'power', TA('zzpower'))); // TV power, drawn like Home's (off: the big button is the power)
+      els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV' }));
+      const sub = !ha.connected ? HA_OFF[2] : pend ? 'One moment' : tv.on ? [tv.app !== tv.title ? tv.app : null, tv.sub].filter(Boolean).join(' · ') : tvOffSub(tv);
+      const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || 'Apple TV' : 'Turn on the TV';
+      // round 15, `native`: the title card (a picture of two lines of text) is two native lines, set in place
+      if (withNative()) els.push(nt(P, 266, 448, 40, head, 'brico28', c.ink0, 'Center'), nt(P, 308, 448, 26, sub, 'geist15', c.ink1, 'Center'));
+      else els.push(ib(P, 262, 448, 80, heroTitle(head, sub, c), TA(tv.on ? 'zza.play' : 'zzpower'), {}));
+      // always there while something is on, empty when the app reports no position: so it coming and going never
+      // rebuilds the screen. Round 10: with nothing playing (tv.idle: a session left behind, dropped by atvNow) the bar,
+      // its times and the two skip buttons are not drawn at all; that is a new layout, once, when the state turns.
+      const has = tv.progress?.duration > 0, live = tv.on && !tv.idle;
+      const el = has ? Math.min(tv.progress.duration, tv.progress.elapsed + (tv.progress.playing ? Math.max(0, (Date.now() - tv.progress.at) / 1000) : 0)) : 0;
+      if (live) els.push(bar(40, 354, 400, 4, has ? (el / tv.progress.duration) * 100 : 0, c));
+      if (live) els.push(tx(40, 364, 150, 24, has ? fmtTime(el) : '', hf('small'), c.ink2, 'Left'), tx(290, 364, 150, 24, has ? fmtTime(tv.progress.duration) : '', hf('small'), c.ink2, 'Right'));
+      if (live) els.push(roundBtn(84, 412, 80, 'rew', TA('zza.rew')), roundBtn(316, 412, 80, 'fwd', TA('zza.fwd')));
+      els.push(roundBtn(188, 400, 104, tv.on ? (tv.playing ? 'pause' : 'play') : 'power', TA(tv.on ? 'zza.play' : 'zzpower'), true));
+      // Round 10: iPlayer, Netflix, Apps, Control. The Apple TV's Menu and Home are the BACK and MENU keys, so their
+      // two buttons are gone; the two apps start as they do from the Apps screen (zza.app.<key>).
+      if (tv.on) {
+        APPLE_TV.quickApps.forEach((app, i) => els.push(appPill(ITEM_PILLS[i].x, 524, ITEM_PILLS[i].w, TOUCH, app, TA(`zza.app.${app.key}`))));
+        els.push(pill(ITEM_PILLS[2].x, 524, ITEM_PILLS[2].w, TOUCH, 'apps', 'Apps', GO('zapps')), pill(ITEM_PILLS[3].x, 524, ITEM_PILLS[3].w, TOUCH, 'scene', 'Control', TA('zza.cc')));
+      }
+      els.push(foot(tv.on ? 'Arrows, OK and Back: Apple TV. Menu: its Home' : '', 624));
+      return els;
+    }
+  },
+
+  apps: {
+    title: 'Apps', parent: ['atv', 0], start: 0,
+    stops: APP_CELLS.map((r, i) => ({ ...round(r), ok: `${TA(`zzapps.ok.${i}`)};${GO('zatv', -1)}` })),
+    keys: { ...VOLKEYS, ...pageKeys('apps') }, edges: pageEdges('apps'),
+    live() {
+      const c = T(), list = apps(), { pg, total } = pageOf('apps', list.length, APPS_PER), els = [];
+      const cur = atvUsable() ? atvb.state.app?.name : ha.attr(APPLE_TV.media, 'app_name');
+      list.slice(pg * APPS_PER, pg * APPS_PER + APPS_PER).forEach((app, i) => {
+        // one picture a cell: the App Store icon (88, radius 24 %) and the name under it; without an icon the name and
+        // the app's colour bar (STYLE 7.2), never a block of brand colour
+        const r = round(APP_CELLS[i]), icon = app.id ? iconFor(app.id) : undefined, now = app.name === cur;
+        if (withNative()) {
+          // round 15: the logo alone is the picture (88 x 88: 23 232 B at 3 bytes a pixel, the 500-slot class; the tile
+          // was 218 x 148 of the 139 000 B class), the name is native text under it and the app that is open has an
+          // amber on-bar, set in place. Without a logo: a native button with the app's first two letters.
+          // Round 15b. With `overtext` the tile is a card again (a surface button; logo, name and bar on it). With
+          // `applogos` the logo is a glyph of logo58 in its own colour and the whole tile is one native button: no
+          // picture, and on the first page never one (an app without a glyph shows two letters there).
+          const click = `${TA(`zzapps.ok.${i}`)};${GO('zatv', -1)}`, logo = appLogo(app), card = overText(), noPic = appLogos() && pg === 0;
+          if (logo) els.push(gb(r.x, r.y, r.w, r.h - (card ? 0 : 16), null, click, { font: 'logo58', code: logo.code, fg: logo.color, afg: logo.color, ...(card ? { bg: c.surface, abg: c.lit } : {}), text: app.name, tfont: 'geist18', vp: 10 }));
+          else els.push(...(card ? under(r.x, r.y, r.w, r.h, click, 18) : []),
+            icon && !noPic ? ib(r.x + 65, r.y + 10, 88, 88, [...(card ? [{ o: 'r', x: 0, y: 0, w: 88, h: 88, r: 0, c: c.surface }] : []), { o: 'im', u: icon, x: 0, y: 0, w: 88, h: 88, r: 21, ic: true }], click, { p: true })
+              : nb(r.x + 65, r.y + 10, 88, 88, asc(app.name).slice(0, 2), click, { font: 'brico28', r: 21 }),
+            nt(r.x + 8, r.y + 102, r.w - 16, 26, app.name, 'geist18', c.ink0, 'Center'));
+          els.push(mark(r.x + r.w / 2, r.y + 134, now, card ? c.surface : undefined));
+          return;
+        }
+        const ops = icon ? [{ o: 'im', u: icon, x: 65, y: 14, w: 88, h: 88, r: 21, ic: true }] : [{ o: 'r', x: 65, y: 14, w: 88, h: 88, r: 21, c: c.surface2 }, { o: 't', x: 109, y: 68, w: 80, s: app.name.slice(0, 2), z: TYPE.l, wt: 600, f: 'b', c: c.ink1, a: 'middle' }];
+        ops.push({ o: 't', x: 109, y: 130, w: 194, s: app.name, z: TYPE.s, wt: now ? 600 : 500, c: now ? c.amber : c.ink0, a: 'middle' });
+        els.push(ib(r.x, r.y, r.w, r.h, ops, `${TA(`zzapps.ok.${i}`)};${GO('zatv', -1)}`, { bg: now ? c.lit : c.surface, st: c.surface, p: !!icon }));
+      });
+      if (!list.length) { const r = round(APP_CELLS[0]); els.push(block(r.x, r.y, r.w, r.h, 'apps', 'No apps yet', 'TV is asleep', TA('zzapps.ok.0'), { r: 14 })); }
+      return [...els, foot(keyHint(pagerHint(pg, total, ''), total > 1 ? 'CH: page' : ''))];
+    }
+  },
+
+  lib: {
+    title: 'Library', parent: ['home', 4], backVia: 'server', start: 0,
+    stops: [...LIB_CELLS.map((r, i) => ({ ...r, ok: `${TA(`zzlib.ok.${i}`)};${GO('zlist')}` })), { x: P, y: 500, w: 218, h: TOUCH, ok: GO('zqueue') }, { x: 246, y: 500, w: 218, h: TOUCH, ok: GO('zrooms') }],
+    keys: { ...VOLKEYS },
+    live() {
+      const c = T(), els = [], off = !npState().ok;
+      LIB_CELLS.forEach((r, i) => {
+        const [kind, name] = KINDS[i], items = listItems(kind), click = `${TA(`zzlib.ok.${i}`)};${GO('zlist')}`;
+        // offline is said once, in the first tile's place; the others keep only their names
+        if (off && i === 0) return els.push(block(r.x, r.y, r.w, r.h, ...MUSIC_OFF, click));
+        const covers = off ? [] : libCovers(items);
+        if (withNative()) {
+          // round 15: the collage alone is the picture (92 x 92: 25 392 B at 3 bytes a pixel, the 500-slot class; the
+          // tile was 218 x 150 of the 139 000 B class); the name and the count are native text under it, set in place
+          const pics = covers.length >= 4 ? covers.slice(0, 4).map((u, j) => art(u, (j % 2) * 48, Math.floor(j / 2) * 48, 44, 8, 'music', c)).flat() : art(covers[0] ?? null, 0, 0, 92, 10, 'music', c);
+          // round 15b, `overtext`: the tile is a card again (a surface button; collage, name and count on it)
+          els.push(...under(r.x, r.y, r.w, r.h, click, 18), ib(r.x + 14, r.y + 10, 92, 92, onCard(pics), click, { p: covers.length > 0 }),
+            nt(r.x + 14, r.y + 104, 190, 24, name, 'geist18', c.ink0), nt(r.x + 14, r.y + 126, 190, 22, off ? '' : !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', 'geist15', c.ink2));
+          return;
+        }
+        // real covers only, whole and square: four as a 2 x 2 mosaic, fewer as one cover, none as the plain icon. Never
+        // a wide crop of one cover, never a picture many items share (Music Assistant's own logo on its built-in lists)
+        const pics = covers.length >= 4 ? covers.slice(0, 4).map((u, j) => art(u, 14 + (j % 2) * 46, 12 + Math.floor(j / 2) * 46, 42, 8, 'music', c)).flat()
+          : covers.length ? art(covers[0], 14, 12, 88, 10, 'music', c) : [{ o: 'i', n: 'music', x: 16, y: 16, z: 28, c: c.ink2 }];
+        els.push(ib(r.x, r.y, r.w, r.h, [
+          ...pics,
+          { o: 't', x: 14, y: r.h - 28, w: 190, s: name, z: TYPE.s, wt: 600, c: off || (items && !items.length) ? c.ink1 : c.ink0 },
+          { o: 't', x: 14, y: r.h - 8, w: 190, s: off ? '' : !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', z: TYPE.xs, c: c.ink2 }
+        ], click, { bg: c.surface, p: covers.length > 0 }));
+      });
+      els.push(pill(P, 500, 218, TOUCH, 'queue', 'Queue', GO('zqueue')), pill(246, 500, 218, TOUCH, 'rooms', 'Speakers', GO('zrooms')), foot(withNative() && !off ? 'CH: next track - Menu: queue' : ''));
+      return els;
+    }
+  },
+
+  list: {
+    titleVar: 'klt', parent: ['lib', 0], start: 0,
+    stops: LIST_CELLS.map((r, i) => ({ ...round(r), ok: `${TA(`zzl.ok.${i}`)};${GO('zitem')}`, long: TA(`zzl.add.${i}`) })),
+    keys: { ...VOLKEYS, ...pageKeys('l') }, edges: pageEdges('l'), slide: 'l',
+    live() {
+      const c = T(), items = listItems(S.listKind), els = [];
+      const first = round(LIST_CELLS[0]), blk = (icon, line, sub) => [block(first.x, first.y + 2, first.w, LIST_ROW_H, icon, line, sub, GO('zlib', -1), { r: 14 }), foot()];
+      if (!items) return npState().ok ? blk('music', 'Loading', 'One moment') : blk(...MUSIC_OFF);
+      if (!items.length) return blk('music', 'Nothing here yet', 'OK goes back');
+      const { pg, total } = pageOf('list', items.length, LIST_PER);
+      items.slice(pg * LIST_PER, pg * LIST_PER + LIST_PER).forEach((it, i) => {
+        const r = round(LIST_CELLS[i]), kind = it.type ? it.type.charAt(0).toUpperCase() + it.type.slice(1) : '';
+        // a row: the cover (56, round for an artist), the name, and what it is under it. One picture a row, the quick
+        // one first when the page opens (quickPic)
+        // Round 9: the picture is 448 x 76 (LIST_ROW_H), centred in the 80 px stop. At 448 x 80 it decoded to 143 360 B,
+        // over the firmware's 139 000 B image slots, so every row took one of only sixteen 300 000 B slots: with seven
+        // rows on screen the remote ran out, dropped a row to load the next and fetched the same pictures in a loop
+        // (remote.log 2026-12-14 18:45:13-34, "Artists keeps jumping around").
+        const dy = (r.h - LIST_ROW_H) / 2;
+        if (withNative()) {
+          // round 15: the cover alone is the picture (72 x 72: 15 552 B at 3 bytes a pixel, the 500-slot class; the row
+          // was 448 x 76 of the 139 000 B class, forty slots) and the touch target; name and kind are native text
+          const click = `${TA(`zzl.ok.${i}`)};${GO('zitem')}`;
+          els.push(ib(r.x, r.y + 4, 72, 72, art(it.image, 0, 0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c), click, { p: !!it.image }),
+            ...under(r.x + 80, r.y + 4, 368, 72, click), ...rowText(r.x + 96, r.y + 4, 340, it.name, it.sub ?? kind, c));
+          return;
+        }
+        // No quick first picture here any more: a row is 7 to 13 kB either way, and the coarse rows doubled the fetches
+        // and the image slots in use (14 pictures for 7 rows).
+        els.push(((q) => ib(r.x, r.y + dy, r.w, LIST_ROW_H, [
+          ...art(it.image, 12, 10, 56, it.type === 'artist' ? 28 : 10, it.type === 'radio' ? 'radio' : 'music', c, q),
+          { o: 't', x: 84, y: 34, w: 348, s: it.name, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 84, y: 58, w: 348, s: it.sub ?? kind, z: TYPE.xs, c: c.ink2 }
+        ], `${TA(`zzl.ok.${i}`)};${GO('zitem')}`, { bg: c.surface, r: 14, p: !!it.image }))({}));
+      });
+      return [...els, foot(keyHint(pagerHint(pg, total, ''), 'Hold OK: add to queue'))];
+    }
+  },
+
+  item: {
+    titleVar: 'kit', parent: ['list', 0], start: 0,
+    // Play, Shuffle and a track go straight on to Now Playing, which says "Starting…" until the music has changed
+    stops: [...ITEM_PILLS.map((r, i) => ({ ...r, ok: i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`) })), ...ITEM_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzi.ok.${i}`)};${GO('znp')}`, long: TA(`zzi.add.${i}`) }))],
+    keys: { ...VOLKEYS, ...pageKeys('i') }, edges: { down: TA('zzi.pgn'), up: null },
+    live() {
+      const c = T(), d = itemNow(), els = [];
+      if (!d) return [block(P, 8, 448, 132, ...(!S.item ? ['music', 'Nothing chosen', 'Back returns to the list'] : npState().ok ? ['music', 'Loading', 'One moment'] : MUSIC_OFF), GO('zlist', -1)), foot()];
+      const { it, tracks } = d, single = !['album', 'playlist', 'artist'].includes(it.type);
+      const what = single ? (it.type === 'radio' ? 'Radio station' : 'Track') : it.type === 'artist' ? `${tracks.length} top tracks` : `${tracks.length} tracks`;
+      if (withNative()) {
+        // round 15: the cover alone is the picture (104 x 104, the 500-slot class at 3 bytes a pixel); the title in
+        // Bricolage 28 on two lines (wrapped here by the font's widths) and the two lines under it are native text
+        const tx0 = overText() ? 150 : 136, tw0 = overText() ? 298 : 316; // on the card: cover at 30, 16 px, the words, 16 px to the card's edge
+        const [l1, l2] = fwWrap('brico28', asc(it.name), tw0, 2);
+        // round 15b: with `overtext` the head is a card again; a title of one line is centred with its two lines
+        const hy = l2 ? 0 : 16;
+        els.push(...under(P, 8, 448, 132, `${TA('zzi.play')};${GO('znp')}`, 18), ib(P + (overText() ? 14 : 0), 22, 104, 104, onCard(art(it.image, 0, 0, 104, it.type === 'artist' ? 52 : 10, 'music', c)), `${TA('zzi.play')};${GO('znp')}`, { p: !!it.image }),
+          nt(tx0, 18 + hy, tw0, 34, l1, 'brico28', c.ink0), ...(l2 ? [nt(tx0, 50, tw0, 34, l2, 'brico28', c.ink0)] : []), nt(tx0, 88 - hy, tw0, 22, it.sub ?? '', 'geist15', c.ink1), nt(tx0, 110 - hy, tw0, 22, what, 'geist15', c.ink2));
+      } else
+      els.push(ib(P, 8, 448, 132, [
+        ...art(it.image, 12, 12, 108, it.type === 'artist' ? 54 : 10, 'music', c),
+        { o: 't', x: 136, y: 38, w: 298, s: it.name, z: TYPE.l, wt: 600, f: 'b', c: c.ink0, l: 2, lh: 32 }, { o: 't', x: 136, y: 98, w: 298, s: it.sub ?? '', z: TYPE.xs, c: c.ink1 },
+        { o: 't', x: 136, y: 119, w: 298, s: single ? (it.type === 'radio' ? 'Radio station' : 'Track') : it.type === 'artist' ? `${tracks.length} top tracks` : `${tracks.length} tracks`, z: TYPE.xs, c: c.ink2 }
+      ], `${TA('zzi.play')};${GO('znp')}`, { bg: c.surface, p: !!it.image }));
+      // native buttons (round 6): Play is the screen's one amber fill. "Up next" because "Play next" does not fit 103 px
+      // in the firmware's bold 23
+      const acts = ['Play', 'Shuffle', 'Up next', 'Add'];
+      ITEM_PILLS.forEach((r, i) => els.push(nb(r.x, r.y, r.w, r.h, acts[i], i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`), { primary: i === 0 })));
+      const { pg, total } = pageOf('item', tracks.length, ITEM_PER);
+      tracks.slice(pg * ITEM_PER, pg * ITEM_PER + ITEM_PER).forEach((tr, i) => {
+        const r = ITEM_ROWS[i];
+        // round 15, `native`: a track row was a picture of words. Now a play glyph button (the touch target; the same
+        // element on every row and page), the track's number, name, second line and length as native text
+        if (withNative()) {
+          const click = `${TA(`zzi.ok.${i}`)};${GO('znp')}`;
+          els.push(gb(r.x, r.y, 72, 72, 'play', click, { fg: c.ink0, bg: c.surface2, r: 14 }), ...under(r.x + 80, r.y, 368, 72, click),
+            nt(r.x + 88, r.y + 25, 30, 22, String(pg * ITEM_PER + i + 1), 'geist15', c.ink2, 'Right'), ...rowText(r.x + 130, r.y, 246, tr.name, tr.sub ?? '', c),
+            nt(r.x + 380, r.y + 25, 56, 22, fmtTime(tr.duration), 'geist15', c.ink2, 'Right'));
+          return;
+        }
+        els.push(ib(r.x, r.y, r.w, r.h, [
+          { o: 't', x: 28, y: 41, w: 36, s: String(pg * ITEM_PER + i + 1), z: TYPE.xs, c: c.ink2, a: 'middle', ...NUM },
+          { o: 't', x: 56, y: 31, w: 314, s: tr.name, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 56, y: 53, w: 314, s: tr.sub ?? '', z: TYPE.xs, c: c.ink2 },
+          { o: 't', x: 432, y: 41, w: 56, s: fmtTime(tr.duration), z: TYPE.xs, c: c.ink2, a: 'end', ...NUM }
+        ], `${TA(`zzi.ok.${i}`)};${GO('znp')}`, { bg: c.surface, r: 14 }));
+      });
+      return [...els, foot(keyHint(pagerHint(pg, total, ''), total > 1 ? 'CH: page' : ''))];
+    }
+  },
+
+  queue: {
+    title: 'Queue', parent: ['np', 3], backVia: 'server', start: 3, poke: true,
+    stops: [...QUEUE_PILLS.map((r, i) => ({ ...round(r), ok: TA(`zzq.${['shuffle', 'repeat', 'clear'][i]}`) })), ...QUEUE_ROWS.map((r, i) => ({ ...r, ok: TA(`zzq.ok.${i}`) }))],
+    keys: { ...VOLKEYS, ...pageKeys('q') }, edges: { down: TA('zzq.pgn'), up: null },
+    live() {
+      const c = T(), q = music.queue, items = music.queueItems ?? [], cur = q?.current_index ?? 0, els = [];
+      // native buttons (round 6): on = lit with amber ink and the word says so ("Shuffle on"); a toggle rebuilds this
+      // area once, which is rare and its row pictures are cached by then
+      const rep = q?.repeat_mode ?? 'off';
+      const ctl = [[q?.shuffle_enabled ? 'Shuffle on' : 'Shuffle', !!q?.shuffle_enabled], [rep === 'one' ? 'Repeat one' : rep === 'all' ? 'Repeat all' : 'Repeat', rep !== 'off'], ['Clear', false]];
+      // round 12, `icons`: Shuffle and Repeat are the firmware's glyphs (amber on lit when on); what is on is said in
+      // words in the foot ("Shuffle on - Repeat one"), because an icon never carries a state alone. Clear stays a word.
+      const icons = withIcons(), said = icons ? ctl.filter((x) => x[1]).map((x) => x[0]) : [];
+      // round 15, `native`: all three are a glyph of ours over the word (amber on lit when on)
+      if (withNative()) QUEUE_PILLS.map(round).forEach((r, i) => els.push(gb(r.x, r.y, r.w, r.h, ['shuffle', 'repeat', 'clear'][i], TA(`zzq.${['shuffle', 'repeat', 'clear'][i]}`), { fg: ctl[i][1] ? c.amber : c.ink0, bg: ctl[i][1] ? c.lit : c.surface2, r: 14, text: ctl[i][0], tfont: 'geist15', tfg: ctl[i][1] ? c.amber : c.ink0 })));
+      else
+      QUEUE_PILLS.map(round).forEach((r, i) => els.push(icons && i < 2
+        ? ico(r.x, r.y, r.w, r.h, ['shuffle', 'repeat'][i], TA(`zzq.${['shuffle', 'repeat'][i]}`), { fg: ctl[i][1] ? c.amber : c.ink0, bg: ctl[i][1] ? c.lit : c.surface2, r: 14 })
+        : nb(r.x, r.y, r.w, r.h, ctl[i][0], TA(`zzq.${['shuffle', 'repeat', 'clear'][i]}`), { on: ctl[i][1] })));
+      if (!items.length) { const r = QUEUE_ROWS[0]; return [...els, block(r.x, r.y, r.w, r.h, ...(npState().ok ? ['queue', 'The queue is empty', 'OK opens the library'] : MUSIC_OFF), TA('zzq.ok.0'), { r: 14 }), foot(said.join(' - '))]; }
+      const { pg, total } = pageOf('queue', items.length, 7);
+      items.slice(pg * 7, pg * 7 + 7).forEach((qi, i) => {
+        const r = QUEUE_ROWS[i], m = qi.media_item ?? qi, now = (music.queueStart ?? 0) + pg * 7 + i === cur, img = maImage(qi, 256);
+        const ink = now ? c.amber : c.ink0, ink2 = now ? c.ink1 : c.ink2;
+        if (withNative()) {
+          // round 15: the cover alone is the picture (72 x 72, the 500-slot class) and the touch target; name, artist
+          // and length are native text; the playing row is marked by an amber bar beside its cover and the words "Now
+          // playing", both set in place, so a new track builds nothing and fetches nothing
+          els.push(ib(r.x, r.y, 72, 72, art(img, 0, 0, 72, 10, 'music', c), TA(`zzq.ok.${i}`), { p: !!img }), ...under(r.x + 80, r.y, 368, 72, TA(`zzq.ok.${i}`)), vmark(overText() ? r.x + 88 : r.x + 78, r.y + 16, 40, now, overText() ? c.surface : undefined),
+            ...rowText(r.x + 102, r.y, 270, m.name ?? qi.name ?? '', now ? 'Now playing' : (m.artists ?? []).map((a) => a.name).join(', '), c),
+            nt(r.x + 380, r.y + 25, 56, 22, fmtTime(qi.duration), 'geist15', c.ink2, 'Right'));
+          return;
+        }
+        els.push(ib(r.x, r.y, r.w, r.h, [
+          ...art(img, 12, 12, 48, 10, 'music', c),
+          { o: 't', x: 72, y: 31, w: now ? 270 : 298, s: m.name ?? qi.name ?? '', z: TYPE.s, wt: 600, c: ink }, { o: 't', x: 72, y: 53, w: now ? 270 : 298, s: now ? 'Now playing' : (m.artists ?? []).map((a) => a.name).join(', '), z: TYPE.xs, c: ink2 },
+          ...(now ? [{ o: 'i', n: 'playing', x: 354, y: 26, z: 20, c: c.amber }] : []),
+          { o: 't', x: 432, y: 41, w: 56, s: fmtTime(qi.duration), z: TYPE.xs, c: ink2, a: 'end', ...NUM }
+        ], TA(`zzq.ok.${i}`), { bg: now ? c.lit : c.surface, st: c.surface, r: 14, p: !!img }));
+      });
+      return [...els, foot([...said, pagerHint(pg, total, '')].filter(Boolean).join(' - '))];
+    }
+  },
+
+  rooms: {
+    // One big row a speaker, one focus stop a row: OK joins or leaves the living room's group (play/pause on the
+    // living room itself), LEFT/RIGHT is that speaker's volume, holding OK moves the music there (or brings it here).
+    title: 'Speakers', parent: ['np', 5], backVia: 'server', start: 0, poke: true,
+    stops: ROOM_ROWS.map((r, i) => ({ ...r, ok: TA(`zzr.ok.${i}`), long: TA(`zzr.move.${i}`), left: TA(`zzr.vd.${i}`), right: TA(`zzr.vu.${i}`), repeat: true })),
+    keys: { ...VOLKEYS },
+    live() {
+      const c = T(), lr = lrPlayer(), members = new Set(lr?.group_members ?? []), els = [];
+      const list = rooms().slice(0, ROOM_ROWS.length);
+      if (!list.length) { const r = ROOM_ROWS[0]; return [block(r.x, r.y, r.w, r.h, ...(npState().ok ? ['rooms', 'No speakers found', 'They show here once they are on'] : MUSIC_OFF), TA('zzr.ok.0')), foot()]; }
+      list.forEach((p, i) => {
+        const r = ROOM_ROWS[i], isLr = p.player_id === MUSIC.player, inGroup = members.has(p.player_id) && !isLr;
+        const playing = p.playback_state === 'playing' || p.state === 'playing';
+        // round 7: the card holds only what changes rarely (name, state word, lit or not); the volume is native text and
+        // a native bar beside it (liveValue), so a volume step costs no picture. No track title in the card either: it
+        // would make a new picture on every track (Now playing shows it).
+        const active = (isLr && playing) || inGroup, big = r.h > 120 ? 1 : 0;
+        const status = isLr ? (playing ? 'Playing' : 'Paused') : inGroup ? 'With Living Room' : playing ? 'Own music' : 'Not playing';
+        const vol = Math.round(p.volume_level ?? 0);
+        // round 12, `icons`: the card is a native button, the firmware's speaker glyph over the name (no picture). The
+        // state word is native text under the card in a tall row (a variable, so "Playing" / "Paused" is set in place);
+        // a 104 px row has no room for it: the lit card and the amber glyph say it there.
+        if (withNative()) {
+          // round 15: the speaker glyph of ours over the name (Geist 18), colours fixed. What changes is set in place:
+          // the state word under a tall card, or the amber on-bar under a short one; never a picture, never a rebuild
+          // round 15b, `overtext`: the card is the whole row high and the state word or the on-bar lies in it
+          const card = overText();
+          els.push(gb(r.x, r.y, 176, card ? r.h : big ? 116 : 92, 'speaker', TA(`zzr.ok.${i}`), { fg: c.ink1, bg: c.surface, text: p.display_name ?? p.name, tfont: 'geist18', vp: 6 }));
+          els.push(big ? nt(r.x + 8, r.y + (card ? r.h - 34 : 120), 160, 22, status, 'geist15', c.ink1, 'Center') : mark(r.x + 88, r.y + (card ? r.h - 14 : 96), active, card ? c.surface : undefined));
+        } else if (withIcons()) {
+          els.push(ico(r.x, r.y, 176, big ? 116 : r.h, 'rooms', TA(`zzr.ok.${i}`), { fg: active ? c.amber : c.ink2, bg: active ? c.lit : c.surface, text: p.display_name ?? p.name }));
+          if (big) els.push(tx(r.x, r.y + 120, 176, 24, status, 'small', active ? c.amber : c.ink2, 'Center'));
+        } else
+        els.push(ib(r.x, r.y, 176, r.h, [
+          { o: 'i', n: 'rooms', x: 16, y: 18, z: 28, c: active ? c.amber : c.ink2 },
+          { o: 't', x: 16, y: big ? 82 : 72, w: 148, s: p.display_name ?? p.name, z: big ? TYPE.m : TYPE.s, wt: 600, c: c.ink0 },
+          { o: 't', x: 16, y: big ? 108 : 92, w: 148, s: status, z: TYPE.xs, c: active ? c.amber : c.ink2 }
+        ], TA(`zzr.ok.${i}`), { bg: active ? c.lit : c.surface, st: c.surface }));
+        els.push(liveValue(r.y, r.h, p.volume_muted ? 'Mute' : String(vol), active && !p.volume_muted ? vol : 0));
+        els.push(stepBtn(296, r.y, r.h, 'minus', TA(`zzr.vd.${i}`)), stepBtn(384, r.y, r.h, 'plus', TA(`zzr.vu.${i}`)));
+      });
+      els.push(foot(keyHint('Left and right: volume', 'Hold OK: music here')));
+      return els;
+    }
+  },
+
+  lights: {
+    // One row a light: the card toggles it, minus and plus step its level (Off, 25, 50, 100). Scenes are on Home.
+    title: 'Lights', parent: ['home', 5], start: 0,
+    stops: LIGHT_ROWS.map((r, i) => ({ ...r, ok: TA(`zzlt.ok.${i}`), left: TA(`zzlt.sd.${i}`), right: TA(`zzlt.su.${i}`), repeat: true })),
+    keys: { ...VOLKEYS },
+    header: (c) => `<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzlt.off')" backgroundColor="${A(c.surface2)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14" font="${hv()}" text="All off" textColor="${A(c.ink1)}" activeTextColor="${A(c.ink0)}"/>`,
+    live() {
+      const c = T(), els = [], off = !ha.connected;
+      LIGHTS.slice(0, LIGHT_ROWS.length).forEach((l, i) => {
+        const r = LIGHT_ROWS[i], pct = lightPct(l), avail = !off && ha.state(l.id) != null && ha.state(l.id) !== 'unavailable', on = avail && pct > 0;
+        // Home Assistant away: said once, in the first row's place; the other rows keep only their names
+        if (off && i === 0) return els.push(block(r.x, r.y, r.w, r.h, ...HA_OFF, TA('zzlt.ok.0')));
+        // round 7: the card is the icon and the name only, lit when on; its picture changes only with on/off and
+        // availability. The level is native text and a native bar beside it (liveValue): a step is two variables.
+        if (withNative()) {
+          // round 15: the bulb glyph of ours over the name (Geist 18), colours fixed, and an amber on-bar under the
+          // card, set in place: switching a light on or off sends three variables, no picture and no new layout
+          // round 15b, `overtext`: the card is the whole row high and the on-bar lies in it, under the name
+          els.push(gb(r.x, r.y, 176, overText() ? r.h : 92, 'light', TA(`zzlt.ok.${i}`), { fg: avail ? c.ink1 : c.ink2, bg: c.surface, text: l.name, tfont: 'geist18', vp: 6 }), mark(r.x + 88, r.y + (overText() ? r.h - 16 : 96), on, overText() ? c.surface : undefined));
+          if (avail) els.push(liveValue(r.y, r.h, on ? (l.onOff ? 'On' : `${pct}%`) : 'Off', on ? (l.onOff ? 100 : pct) : 0), stepBtn(296, r.y, r.h, 'minus', TA(`zzlt.sd.${i}`)), stepBtn(384, r.y, r.h, 'plus', TA(`zzlt.su.${i}`)));
+          else els.push(nt(VALUE_X, r.y + 40, 248, 24, off ? '' : 'Unavailable', 'geist15', c.ink2));
+          return;
+        }
+        if (avail) {
+          // round 12, `icons`: the card is a native button, the firmware's bulb glyph over the name in its small face
+          // (no picture). On / off changes its colours, which is a new layout: the area is built again, with nothing
+          // to fetch.
+          if (withIcons()) els.push(ico(r.x, r.y, 176, r.h, 'light', TA(`zzlt.ok.${i}`), { fg: on ? c.amber : c.ink2, bg: on ? c.lit : c.surface, text: l.name }));
+          else
+          els.push(ib(r.x, r.y, 176, r.h, [
+            { o: 'i', n: 'light', x: 16, y: 18, z: 28, c: on ? c.amber : c.ink2 },
+            { o: 't', x: 16, y: 80, w: 148, s: l.name, z: TYPE.s, wt: 600, c: c.ink0 }
+          ], TA(`zzlt.ok.${i}`), { bg: on ? c.lit : c.surface, st: c.surface, r: 18 }));
+          els.push(liveValue(r.y, r.h, on ? (l.onOff ? 'On' : `${pct}%`) : 'Off', on ? (l.onOff ? 100 : pct) : 0));
+          els.push(stepBtn(296, r.y, r.h, 'minus', TA(`zzlt.sd.${i}`)), stepBtn(384, r.y, r.h, 'plus', TA(`zzlt.su.${i}`)));
+        } else {
+          // a light that cannot be reached: one full-width card, no value, no - / + (the row stays a focus stop, so
+          // the ring does not jump). With Home Assistant away the other rows keep only their names.
+          els.push(ib(r.x, r.y, r.w, r.h, [
+            { o: 'i', n: 'light', x: 16, y: 24, z: 28, c: c.ink2 },
+            { o: 't', x: 58, y: 44, w: 230, s: l.name, z: TYPE.s, wt: 600, c: c.ink1 },
+            ...(off ? [] : [{ o: 't', x: r.w - 16, y: 44, w: 100, s: 'Unavailable', z: TYPE.xs, wt: 500, c: c.ink2, a: 'end' }])
+          ], TA(`zzlt.ok.${i}`), { bg: c.surface, st: c.surface, r: 18 }));
+        }
+      });
+      els.push(foot(off ? '' : 'Left and right: level'));
+      return els;
+    }
+  },
+
+  cams: {
+    // round 8: stills. Each picture loads once on opening (half detail, then sharp one at a time) and is refreshed one at
+    // a time, each about every 30 s, never within 5 s of a key (planStills). One native line says how old they are.
+    // BACK is native (Home's Cameras tile): it used to ask the server, whose jump got lost while the remote was busy.
+    title: 'Cameras', parent: ['home', 6], backNote: true, start: 0, poke: true,
+    stops: [{ x: P, y: 8, w: 448, h: 252, ok: `${TA('zzcams.ok.0')};${GO('zcam')}` }, ...CAM_THUMBS.map((r, i) => ({ ...round(r), ok: `${TA(`zzcams.ok.${i + 1}`)};${GO('zcam')}` }))],
+    keys: { ...VOLKEYS },
+    live() {
+      const c = T(), els = [], main = CAMERAS[0], off = !ha.connected, click0 = `${TA('zzcams.ok.0')};${GO('zcam')}`;
+      let oldest = Infinity, failed = false;
+      const seen = (slot, ent, src) => { oldest = Math.min(oldest, src?.at || 0); if (/^Couldn/.test(stillLine(slot, ent, src))) failed = true; };
+      // HA away with no picture yet: said once, where the large picture would be; the small ones keep only their names.
+      // A picture we have stays up (the line under the grid says it could not be refreshed).
+      els.push(stillPic('cams.0', main.id, (src) => {
+        seen('cams.0', main.id, src);
+        return src ? ib(P, 8, 448, 252, camPic(src.op, 448, 252, 14, main.name, clock(src.at)), click0, { bg: c.surface, r: 14, p: true })
+          : block(P, 8, 448, 252, ...(off ? HA_OFF : ['camera', 'Getting the pictures', 'One moment']), click0, { r: 14 });
+      }));
+      CAMERAS.slice(1, 6).forEach((cam, i) => {
+        const r = round(CAM_THUMBS[i]), slot = `cams.${i + 1}`;
+        if (withNative()) {
+          // round 15: the still alone is the picture (136 x 80: 32 640 B at 3 bytes a pixel, the 500-slot class; it
+          // was 141 x 104 with the name drawn in it, the 65 536 B class); the name is native text under it
+          els.push(stillPic(slot, cam.id, (src) => {
+            seen(slot, cam.id, src);
+            return ib(r.x + 2, r.y, 136, 80, src ? [{ o: 'im', ...src.op, x: 0, y: 0, w: 136, h: 80, r: 10, cr: CAM_CROP }] : [], `${TA(`zzcams.ok.${i + 1}`)};${GO('zcam')}`, { bg: c.surface, r: 10, p: !!src });
+          }), nt(r.x, r.y + 82, r.w, 22, cam.name, 'geist15', c.ink1, 'Center'));
+          return;
+        }
+        els.push(stillPic(slot, cam.id, (src) => {
+          seen(slot, cam.id, src);
+          return ib(r.x, r.y, r.w, r.h, [...(src ? [{ o: 'im', ...src.op, x: 4, y: 4, w: 133, h: 75, r: 10, cr: CAM_CROP }] : []), { o: 't', x: 70.5, y: 96, w: 130, s: cam.name, z: TYPE.xs, c: c.ink1, a: 'middle' }], `${TA(`zzcams.ok.${i + 1}`)};${GO('zcam')}`, { bg: c.surface, r: 14, p: !!src });
+        }));
+      });
+      // one line for the grid: the oldest picture's age
+      els.push(tx(P, 504, 448, 26, updatedLine(isFinite(oldest) ? oldest : 0, failed || off), hf('small'), c.ink2, 'Center'));
+      return [...els, foot(!off && isFinite(door.ringAt) ? `Doorbell rang ${ago(door.ringAt).replace('Today', 'today')}` : '')];
+    }
+  },
+
+  cam: {
+    // round 8: a still. Refresh (the start stop, so OK) takes a new picture; LEFT / RIGHT on it and CH± change camera;
+    // DOWN reaches the two camera buttons. It refreshes by itself every 5 s at half detail while the remote is in use.
+    titleVar: 'kct', parent: ['cams', 0], backNote: true, poke: true, start: 0,
+    stops: [
+      { x: P, y: 448, w: 448, h: TOUCH, ok: TA('zzcam.refresh'), left: TA('zzcam.prev'), right: TA('zzcam.next') },
+      { x: P, y: 532, w: 218, h: TOUCH, ok: TA('zzcam.prev') }, { x: 246, y: 532, w: 218, h: TOUCH, ok: TA('zzcam.next') }
+    ],
+    header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kfps]]"/>`,
+    keys: { ...VOLKEYS, CHUP: { p: TA('zzcam.next') }, CHDOWN: { p: TA('zzcam.prev') } },
+    live() {
+      const c = T(), i = S.cam, cam = CAMERAS[i], els = [];
+      const prev = CAMERAS[(i - 1 + CAMERAS.length) % CAMERAS.length], next = CAMERAS[(i + 1) % CAMERAS.length];
+      els.push(...viewer('cam', cam.id, cam.name, 8, TA('zzcam.refresh')));
+      if (cam.id === DOORBELL.camera && ha.connected) els.push(tx(P, 384, 448, 24, (isFinite(door.ringAt) ? `Last ring ${ago(door.ringAt).replace('Today', 'today')}` : 'No rings yet'), hf('small'), c.ink2, 'Center'), tx(P, 410, 448, 24, ha.state(DOORBELL.person) === 'on' ? 'Person at the door now' : '', hf('small'), c.amber, 'Center'));
+      els.push(nb(P, 448, 448, TOUCH, 'Refresh', TA('zzcam.refresh')));
+      // (`icons`: these become native text buttons with the camera's name alone. No "<" or ">" in native text: they
+      // would need XML entities, which the remote's parser is not known to resolve. Place and the foot say the rest.)
+      els.push(pill(P, 532, 218, TOUCH, 'left', prev.name, TA('zzcam.prev')), pill(246, 532, 218, TOUCH, 'right', next.name, TA('zzcam.next')));
+      return [...els, foot('Left and right: camera')];
+    }
+  },
+
+  door: {
+    // The alert when the bell rings: amber banner, the still, Refresh and the camera view. BACK goes Home, on the
+    // remote itself (round 8; it used to go back to wherever the remote was, through the server).
+    title: 'Doorbell', parent: ['home', 0], backNote: true, poke: true, sid: DOOR_SCREEN, onLoad: 'zzdoorbell', start: 0,
+    stops: [{ x: P, y: 488, w: 218, h: TOUCH, ok: TA('zzdoor.refresh') }, { x: 246, y: 488, w: 218, h: TOUCH, ok: `${TA('zzdoor.live')};${GO('zcam')}` }],
+    header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kfps]]"/>`,
+    keys: { ...VOLKEYS },
+    live() {
+      const c = T(), rang = isFinite(door.ringAt) ? `Rang ${ago(door.ringAt).replace('Today', 'today')}` : '';
+      // round 15, `native`: the amber banner is a native button, the bell glyph of ours over the headline (Geist 22);
+      // when it rang is said in the foot
+      if (withNative()) return [
+        gb(P, 8, 448, 84, 'bellring', TA('zzdoorbell'), { fg: c.amberInk, bg: c.amber, abg: mix(c.amber, '#000000', 0.15), text: 'Someone\'s at the door', tfont: 'geist22', tfg: c.amberInk }),
+        ...viewer('door', DOORBELL.camera, 'Doorbell', 104, TA('zzdoor.refresh')),
+        nb(P, 488, 218, TOUCH, 'Refresh', TA('zzdoor.refresh')), nb(246, 488, 218, TOUCH, 'Camera view', `${TA('zzdoor.live')};${GO('zcam')}`),
+        foot([rang, 'Back goes home'].filter(Boolean).join(' - '))
+      ];
+      return [
+        ib(P, 8, 448, 84, [
+          { o: 'i', n: 'bellring', x: 20, y: 26, z: 32, c: c.amberInk },
+          { o: 't', x: 68, y: 40, w: 360, s: 'Someone\'s at the door', z: TYPE.m, wt: 700, c: c.amberInk },
+          { o: 't', x: 68, y: 64, w: 360, s: (isFinite(door.ringAt) ? `Rang ${ago(door.ringAt).replace('Today', 'today')}` : ''), z: TYPE.xs, wt: 500, c: c.amberInk }
+        ], TA('zzdoorbell'), { bg: c.amber, r: 18 }),
+        ...viewer('door', DOORBELL.camera, 'Doorbell', 104, TA('zzdoor.refresh')),
+        nb(P, 488, 218, TOUCH, 'Refresh', TA('zzdoor.refresh')), nb(246, 488, 218, TOUCH, 'Camera view', `${TA('zzdoor.live')};${GO('zcam')}`),
+        foot('Back goes home')
+      ];
+    }
+  }
+};
+/** Camera / Doorbell: the 448 x 336 picture at y and the native line under it (how old it is). With `livecam`, the old
+ *  near-live frames and their LIVE badge. */
+function viewer(slot, ent, name, y, click) {
+  const c = T();
+  if (liveOn()) {
+    const f = camFrame(ent);
+    return [ib(P, y, 448, 336, [...camPic(f, 448, 336, 14, name, camTime()), ...LIVE_BADGE(c)], click, { bg: c.surface, r: 14, p: true }),
+      tx(P, y + 344, 448, 26, updatedLine(S.live.at, !ha.connected), hf('small'), c.ink2, 'Center')];
+  }
+  let line = '';
+  const pic = stillPic(slot, ent, (src) => {
+    line = stillLine(slot, ent, src);
+    return src ? ib(P, y, 448, 336, camPic(src.op, 448, 336, 14, name, clock(src.at, true)), click, { bg: c.surface, r: 14, p: true })
+      : block(P, y, 448, 336, ...(!ha.connected ? HA_OFF : /^Couldn/.test(line) ? ['camera', 'No picture from this camera', 'OK tries again'] : ['camera', 'Getting a picture', 'One moment']), click, { r: 14 });
+  });
+  return [pic, tx(P, y + 344, 448, 26, line, hf('small'), c.ink2, 'Center')];
+}
+export const screenNames = () => Object.keys(SCREENS);
+
+// ── focus: neighbours from the layout (as the simulator's computeFocus) ─
+function neighbours(stops, edges = {}) {
+  const box = (s) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2, x0: s.x, x1: s.x + s.w, y0: s.y, y1: s.y + s.h });
+  const pick = (from, dir) => {
+    const a = box(from);
+    let best = -1, score = Infinity;
+    stops.forEach((s, i) => {
+      if (s === from) return;
+      const b = box(s), vert = dir === 'up' || dir === 'down';
+      const ahead = dir === 'down' ? b.y0 >= a.y1 - 4 : dir === 'up' ? b.y1 <= a.y0 + 4 : dir === 'right' ? b.x0 >= a.x1 - 4 : b.x1 <= a.x0 + 4;
+      if (!ahead) return;
+      const overlap = vert ? Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) : Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (!vert && overlap <= 0) return; // sideways stays in the row
+      const along = dir === 'down' ? b.y0 - a.y1 : dir === 'up' ? a.y0 - b.y1 : dir === 'right' ? b.x0 - a.x1 : a.x0 - b.x1;
+      const sc = Math.max(0, along) + (overlap > 0 ? 0 : Math.abs(b.x - a.x) * 3) + (vert ? Math.abs(b.x - a.x) * 0.05 : 0);
+      if (sc < score) { score = sc; best = i; }
+    });
+    return best;
+  };
+  return stops.map((s, i) => Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => {
+    if (s[d]) return [d, { cb: s[d], repeat: s.repeat }];
+    const n = pick(s, d);
+    const edgeOk = d === 'right' ? i === stops.length - 1 : d === 'left' ? i === 0 : true;
+    return [d, n >= 0 ? { to: n } : edges[d] && edgeOk ? { cb: edges[d] } : null];
+  })));
+}
+export const focusMap = (name) => { const d = SCREENS[name]; return d.stops ? neighbours(d.stops, d.edges) : null; };
+
+// ── gui_xml: our screens ──────────────────────────────────────────────
+const vid = (name, k) => { const d = SCREENS[name]; return !d.stops || k === (d.start ?? 0) ? d.sid ?? `z${name}` : `z${name}-${k}`; };
+function keyXml(id, k) {
+  const a = [['onPress', k.p], ['onRelease', k.r], ['onLongPress', k.lp], ['onLongPressRepeat', k.lr]].filter(([, v]) => v != null).map(([n, v]) => ` ${n}="${esc(v)}"`).join('');
+  return `<key id="${id}"${a} />`;
+}
+const TRACK_KEYS = { CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') } };
+const NATIVE_KEYS = { lib: { MENU: { p: GO('zqueue') }, ...TRACK_KEYS }, list: { MENU: { p: GO('zqueue') } }, item: { MENU: { p: GO('zqueue') } }, rooms: { MENU: { p: GO('zqueue') }, ...TRACK_KEYS }, queue: { MENU: { p: GO('zrooms') } } };
+/** Lock the theme and return every screen of ours for gui_xml. */
+export function uiGuiXml() {
+  S.theme = theme().name;
+  const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
+  for (const [name, d] of Object.entries(SCREENS)) {
+    const stops = noFocus ? null : d.stops;
+    const nav = stops ? neighbours(stops, d.edges) : null;
+    // BACK (the key and the header arrow, always the same): back to where the remote came from. A screen that is only
+    // ever opened from one place goes there by itself, at once; one that can be opened from several asks the server,
+    // which keeps the way back (S.stack) and answers with a jump in the next poll, about half a second later.
+    // backNote (round 8, the camera screens): the jump is on the remote, and a TriggerAction before it tells the server
+    // at once, so it stops the camera pictures even if the parent's onLoad report is late or lost.
+    // Round 15c, `native` (BACK felt dead: the server's jump waits for the next poll, up to a second, and on 15 Dec
+    // 20:19 three served jumps in a row were not acted on by a remote busy with pictures): local first. The screens
+    // that can be opened from several places go to their usual parent on the remote itself, at once, and tell the
+    // server (zzbl.<screen>) with the same press; the server follows with a jump only when the real way back is
+    // another screen or another row (uiAction). Now playing's BACK key stays with the server (zzbk.np): it is the
+    // Apple TV's back while that screen shows the TV, and a key cannot know; its header arrow is local.
+    const localBack = d.parent && d.backVia === 'server' && withNative() ? `${TA(`zzbl.${name}`)};${GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1)}` : null;
+    const back = !d.parent ? null : localBack ? localBack : d.backVia === 'server' ? TA('zzback') : (d.backNote ? `${TA(`zzleave.${name}`)};` : '') + GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1);
+    const head = `<header height="70">`
+      + (d.title || d.titleVar ? `<textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(d.alert ? c.amber : c.ink0)}" text="${d.titleVar ? `[[${d.titleVar}]]` : esc(asc(d.title))}"/>` : '')
+      + (back ? `<button x="0" y="0" height="70" width="100" onClick="${esc(back)}" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" />` : '')
+      + (d.header ? d.header(c) : '') + '</header>';
+    const variants = stops ? stops.map((_, k) => k) : [null];
+    // the start stop first: it holds the live area, which the Clones of the other variants need to exist already
+    variants.sort((a, b) => (b === (d.start ?? 0)) - (a === (d.start ?? 0)));
+    for (const k of variants) {
+      // option word `fwfont`: holding HOME on Home opens the firmware-font test screen (src/fwfont.js)
+      const keys = { HOME: { p: GO('zhome', name === 'home' ? 0 : -1), ...(name === 'home' && uiOptions().has('fwfont') ? { lp: GO('zfwfont', 1) } : {}) }, POWER: { r: TA('zzpower'), lp: "TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" }, ...(back && !d.keys?.BACK ? { BACK: { p: back } } : {}), ...d.keys };
+      // round 15b, `native` (gui_xml is another one with the word anyway): the keys that did nothing on the music
+      // screens. MENU = the queue (on the queue: the speakers); CH+ / CH- on Library and Speakers = next / previous
+      // track, as on Home and Now playing. Without the word the keys are exactly as before.
+      if (withNative()) for (const [id, kk] of Object.entries(NATIVE_KEYS[name] ?? {})) keys[id] ??= kk;
+      if (k != null) {
+        const s = stops[k];
+        for (const dir of ['up', 'down', 'left', 'right']) {
+          const n = nav[k][dir];
+          if (n) keys[dir.toUpperCase()] = n.to != null ? { p: GO(vid(name, n.to), 0) } : { p: n.cb, ...(n.repeat ? { lr: n.cb } : {}) };
+        }
+        keys.OK = s.long ? { r: s.ok, lp: s.long } : { p: s.ok };
+      }
+      const first = k == null || k === (d.start ?? 0);
+      const slide = d.slide ? ` onSlideToLeft="${TA(`zz${d.slide}.pgn`)}" onSlideToRight="${TA(`zz${d.slide}.pgp`)}"` : '';
+      let x = `<screen type="Custom" id="${vid(name, k ?? 0)}" onLoad="${TA(d.onLoad ?? `zzon.${name}.${k ?? 0}`)}"${slide}>\n${Object.entries(keys).map(([id, kk]) => keyXml(id, kk)).join('\n')}\n${head}`;
+      // the live area(s): the real ones in the first variant, Clones of them in the others. A long screen is split in
+      // two areas (def.split), so a change in one half only resends that half.
+      for (const [suffix, ay, ah] of d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]]) {
+        x += first ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`;
+      }
+      if (k != null) {
+        // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched)
+        const s = stops[k], x0 = Math.max(0, Math.round(s.x) - 6), y0 = Math.max(0, Math.round(s.y) - 6), x1 = Math.min(W, Math.round(s.x + s.w) + 6), y1 = Math.min(H, Math.round(s.y + s.h) + 6);
+        const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(c.ink0)}" backgroundColor="${A(c.ink0)}" frameColor="${A(c.ink0)}" x="${bx}" y="${by}" height="${bh}" width="${bw}" value="100"/>`;
+        x += pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
+      }
+      out.push(x + '</screen>\n');
+    }
+  }
+  return out.join('');
+}
+export const uiTheme = () => T();
+
+// ── guidata: variables, the visible screen's content, the poke ────────
+const hash = (s) => createHash('sha1').update(s).digest('hex').slice(0, 12);
+export const splitOf = (name) => SCREENS[name].split ?? 0;
+/** The screen's live area(s) as [id, xml]. */
+function liveParts(name) {
+  const r = SCREENS[name].live();
+  const wrap = (id, els) => [id, `<screenContent id="${id}">${els.join('')}</screenContent>`];
+  return Array.isArray(r) ? [wrap(`z${name}_live`, r)] : [wrap(`z${name}_live`, r.top), wrap(`z${name}_live2`, r.bottom)];
+}
+/** gui_xml was fetched: the remote starts on Home with empty live areas. */
+export function uiReset(why = 'reload') { S.has.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.warm.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+
+// ── in-place updates ──────────────────────────────────────────────────
+// A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
+// FIRMWARE BUG (found 2026-12-13, it crashed the remote on Settings > Reload): on a reload the remote clears every
+// variable that is not "[[tr2…" (Scope::Clear @0x0811a5ec) by erasing from a sorted list while walking it, and steps
+// past the end when the LAST entry is one it erases ("FATAL ERROR: erase 120"). The list is sorted by name, so EVERY
+// variable name of ours must sort before "tr2": they all start with "k". Never a name starting with t..z.
+// anew. So an area's content is sent as a template: each card picture, text and bar value is a [[variable]], and only
+// the variables are sent while the layout stays the same. The firmware reads an image's URL through the variable
+// scope on every draw (Image @ 0x08124ef8), and <element type="image"> asks its image cache to fetch a URL
+// (0x0811f242 -> GetImageContent). So a new picture is first fetched ("preload"), and its variable is switched only
+// once the remote has downloaded it: the old picture stays up until the new one is there.
+function template(id, xml) {
+  const vars = [];
+  let n = 0;
+  const tpl = xml
+    .replace(/ image="(neeo\/c\/[0-9a-f]{16})"/g, (m, u) => { const k = `k.${id}.i${n++}`; vars.push([k, u, 'i']); return ` image="[[${k}]]"`; })
+    .replace(/(<textView [^>]*? text=")([^"]*)("\/>)/g, (m, a, v, b) => { const k = `k.${id}.t${n++}`; vars.push([k, v, 't']); return `${a}[[${k}]]${b}`; })
+    .replace(/(<progressBar [^>]*? value=")(\d+)("\/>)/g, (m, a, v, b) => { const k = `k.${id}.v${n++}`; vars.push([k, v, 't']); return `${a}[[${k}]]${b}`; });
+  return { tpl, vars };
+}
+/** Build every screen's content now, so its cards are rendered before the remote asks (brain.js calls this every
+ *  20 s while the remote is about). Not the single-camera screens: they would fetch a snapshot each time. */
+export function uiWarm() {
+  for (const name of Object.keys(SCENES_WARM())) { try { liveParts(name); } catch { /* shown when the screen is opened */ } }
+}
+const SCENES_WARM = () => Object.fromEntries(Object.entries(SCREENS).filter(([n]) => !['cam', 'door'].includes(n) && (n !== 'cams' || S.cur === 'cams')));
+// Screens one press away: their pictures are fetched by the remote ahead of time (a few per poll, while it is idle),
+// so that opening them shows them at once. The remote's image cache is shared by all screens and drops unused
+// pictures by itself when it needs room (ContentManager::MakeSpace).
+const NEAR = { home: ['np', 'atv', 'lights', 'lib'], np: ['queue', 'rooms', 'lib'], atv: ['apps'], lib: ['list', 'queue', 'rooms'], list: ['item'], lights: [], cams: [], queue: [], rooms: [], item: ['np'], apps: [] };
+/** The remote has asked for a card. */
+export function uiFetchStart(url) {
+  const now = Date.now();
+  for (const st of S.vars.values()) if (st.pend?.url === url) st.pend.started = now;
+  // round 11: what the remote is fetching, and whether it asks again for a picture it had
+  if (S.has.has(url)) refetched(url, now);
+  S.flying.set(url, now);
+  if (S.flying.size > 40) for (const [u, at] of S.flying) if (now - at > 10_000) S.flying.delete(u); // a request that was never answered
+  const w = S.wu;
+  if (w && !w.done) { if (w.cur?.url === url) w.cur.started = now; else if (w.lastLayout && now - w.lastLayout.at < 5000 && w.lastLayout.urls.has(url)) w.self++; }
+}
+/** The remote has a card (brain.js tells us, with how long the answer took to go out). */
+export function uiFetched(url, ms = 0) {
+  const now = Date.now();
+  // Round 9: the same picture fetched again and again means the remote cannot keep it (2026-12-14 18:45: seven list
+  // rows of the sixteen-slot 300 000 B class, each fetched every second for 20 s). Said once a minute in the log.
+  const lp = S.loop.get(url) ?? { n: 0, at: now };
+  if (now - lp.at > 10_000) { lp.n = 0; lp.at = now; }
+  lp.n++; S.loop.set(url, lp);
+  if (S.loop.size > 400) for (const [k, v] of S.loop) if (now - v.at > 60_000) S.loop.delete(k);
+  if (lp.n === 4 && now - S.loopSaid > 60_000) { S.loopSaid = now; const sp = cardSpec(url.split('/').pop()); logger(`REFETCH LOOP on ${S.cur}: ${url} (${sp ? `${sp.w}x${sp.h}, ${specBytes(sp)} B decoded` : '?'}) fetched 4 times in 10 s: the remote cannot keep this picture`); }
+  S.warm.set(url, now);
+  S.flying.delete(url); S.fetchEnd = now; hasNote(url, now);
+  if (S.wu?.cur?.url === url) S.wu.cur.got = now;
+  if (lp.n === 4 && S.wu && !S.wu.done) { S.wu.done = true; S.wu.cur = null; logger('warmup stopped: a picture is being fetched in a loop (see REFETCH LOOP)'); }
+  if (S.warm.size > 600) for (const [k, t] of S.warm) { if (now - t > 600_000) S.warm.delete(k); }
+  S.lastGot = now;
+  for (const p of S.pics.values()) if (p.url === url) S.stillMs = ms; // how long the last camera picture took to arrive
+  for (const st of S.vars.values()) if (st.pend?.url === url) { st.pend.got = now; S.live.got.push({ at: now, ms, wait: now - st.pend.at }); }
+  if (S.live.got.length > 12) S.live.got.splice(0, S.live.got.length - 12);
+}
+/** A live frame went up. Keeps the times for the fps figure, and on the first frames tries full detail against half
+ *  detail (five frames each): half is kept only if it is a quarter faster. The choice holds for ten minutes. */
+function liveFlip(t) {
+  const L = S.live;
+  if (L.flips.length && t - L.flips[L.flips.length - 1] > 4000) { L.flips = []; if (L.trial) L.trial.flips = []; }
+  L.flips.push(t); if (L.flips.length > 6) L.flips.shift();
+  if (L.choice && t - L.choice.at < 600_000) return;
+  const tr = (L.trial ??= { sc: 1, flips: [], res: {} });
+  L.sc = tr.sc;
+  tr.flips.push(t);
+  if (tr.flips.length < 6) return;
+  tr.res[tr.sc] = (tr.flips[5] - tr.flips[0]) / 5;
+  if (tr.sc === 1) { tr.sc = 2; tr.flips = []; L.sc = 2; return; }
+  L.sc = tr.res[2] < tr.res[1] * 0.75 ? 2 : 1;
+  L.choice = { at: t, sc: L.sc };
+  L.trial = null;
+  const f = (ms) => (1000 / ms).toFixed(2);
+  logger(`live camera: full detail ${f(tr.res[1])} fps, half detail ${f(tr.res[2])} fps -> ${L.sc === 1 ? 'full' : 'half'} detail for 10 min; last downloads ${L.got.slice(-6).map((g) => `${g.wait}ms`).join(' ')}`);
+}
+const LIVE_SCREENS = new Set(['cam', 'door']);
+// round 8: off unless `livecam` is in ui-options (stills instead, see "camera stills")
+const liveOn = () => LIVE_SCREENS.has(S.cur) && uiOptions().has('livecam') && !uiOptions().has('nolive') && Date.now() - S.lastUser < 120_000;
+/** The camera picture's source for the cam/door screens: a new frame each time the last one has arrived, else every 3 s. */
+const camFrame = (entity) => (liveOn() ? { u: `cam:${entity}|f${S.live.seq}`, ...(S.live.sc > 1 || S.live.flips.length < 1 ? { sc: Math.max(2, S.live.sc) } : {}) } : { u: `cam:${entity}|${camBucket(3000)}` });
+/** Our own time for the name band of that picture: when the frame was asked for (a fixed value per frame, so the card
+ *  keeps one URL until the next frame). */
+const camTime = () => (liveOn() ? clock(S.live.at || camBucket(3000) * 3000, true) : clock(camBucket(3000) * 3000, true));
+const fps = () => { const f = S.live.flips; return f.length > 1 && Date.now() - f[f.length - 1] < 4000 ? (f.length - 1) * 1000 / (f[f.length - 1] - f[0]) : 0; };
+export const uiCurrent = () => S.cur;
+
+/** One area's variables against what the remote has: the <element>s to send, and whether a picture is on its way.
+ *   - fresh: the layout goes out in this answer, so everything is set at once.
+ *   - text and bar values are simply set when they change (and again every 30 s on the screen that is open).
+ *   - a picture is first fetched by the remote ("preload", kp.<var>) and its variable switched once it has arrived, so
+ *     the old picture stays up meanwhile; at once when the remote has it already (S.warm).
+ *   - direct (round 9): the remote has just opened this screen. Its layout is still on the remote from the last visit,
+ *     so nothing is rebuilt; what changed since is set at once, pictures too (a place shows its placeholder until its
+ *     picture is there, exactly as after a rebuild). The same for one picture marked `now` (DIRECT).
+ *   - budget (round 9, a screen the remote is NOT on, see nearSync): at most budget.max new preloads an answer, and no
+ *     30 s repeats. */
+function syncVars(id, vars, t, { fresh = false, direct = false, live = false, budget = null } = {}) {
+  const out = [];
+  let waiting = false;
+  for (const [k, v, kind] of vars) {
+    let st = S.vars.get(k);
+    if (!st) S.vars.set(k, (st = { v: null, at: 0, pend: null }));
+    if (fresh || kind === 't') {
+      // with a new layout everything is set at once; text and bar values are simply set when they change
+      if (fresh) st.pend = null;
+      if (fresh || st.v !== v || (!budget && t - st.at > 30_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); }
+      continue;
+    }
+    if (direct || (v !== st.v && DIRECT.has(v))) {
+      st.pend = null;
+      if (st.v !== v || (!budget && t - st.at > 30_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); }
+      continue;
+    }
+    let flipped = false;
+    if (st.pend && (st.pend.got || (!st.pend.started && t - st.pend.at > 1500) || t - st.pend.at > 5000)) {
+      // the preloaded picture has arrived (or the remote never asked for it: it has it already): show it
+      st.v = st.pend.url; st.at = t; st.pend = null; flipped = true;
+      out.push(`<element key="${k}">${st.v}</element>`);
+      if (live && k === `${id}.i0`) liveFlip(t);
+    }
+    if (!st.pend && v !== st.v) {
+      if (!flipped && t - (S.warm.get(v) ?? 0) < 600_000) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // the remote has it already
+      else if (budget && budget.n >= budget.max) continue; // a screen one press away: the next answer
+      else { if (budget) budget.n++; st.pend = { url: v, at: t, got: 0, started: 0 }; waiting = true; out.push(`<element key="kp.${k}" type="image">${v}</element>`); }
+    } else if (st.pend) waiting = true;
+    else if (!budget && !flipped && t - st.at > 30_000) { st.at = t; out.push(`<element key="${k}">${v}</element>`); }
+  }
+  return { out, waiting };
+}
+const urlIn = (xml) => / image="(neeo\/c\/[0-9a-f]{16})"/.exec(xml)?.[1] ?? null;
+/** May this picture be sent ahead of need? Not one the remote has or was offered in the last ten minutes. */
+const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); return true; };
+/** The pictures the next press of PLAY/PAUSE or NEXT will show, most wanted first (three go out an answer):
+ *  the other face of the amber circle; on Home the hero card in the other play state, and for the next queue item the
+ *  hero card and the Music tile ("N up next"); Now playing's cover of the next item (sharp: the radio is idle now).
+ *  With them on the remote, the key's result is complete in the first answer after it: nothing left to fetch. */
+function aheadPics() {
+  // Home's music cards only while music is Home's hero (not the TV)
+  const nx = npNext(), np = npState(), c = T(), home = S.cur === 'home' && !tvNow().on;
+  if (!np.ok || np.tv || !['np', 'home', 'queue'].includes(S.cur)) return [];
+  const out = [urlIn(roundBtn(0, 0, 104, np.playing ? 'play' : 'pause', TA('zzplay'), true, true))];
+  // (round 15, `native`: Home has no hero card and no tile picture; the one picture a skip needs there is the next cover)
+  if (home && np.title && !withNative()) out.push(urlIn(musicHero({ ...np, playing: !np.playing })), urlIn(tileBtn(HOME_TILES[0], musicTile({ ...np, playing: !np.playing }, upNextNow(), c), c)));
+  if (nx) {
+    const s = { ...np, ...nx, tv: false };
+    if (home && withNative()) out.push(urlIn(heroArt(s.art, 'music', {}, 'znp')));
+    else if (home) out.push(urlIn(musicHero(s)), urlIn(tileBtn(HOME_TILES[0], musicTile(s, Math.max(0, upNextNow() - 1), c), c)));
+    out.push(urlIn(npArtBtn(s, 0)));
+  }
+  return out.filter(Boolean);
+}
+/** Round 9: work ahead of the next key. Appends to `parts`; true when the remote should come back soon.
+ *  Words in ui-options. On by default (mechanisms in daily use: variables, picture preloads), with a way out:
+ *    `noahead`  the pictures of the next track are not sent ahead;
+ *    `nonear`   the neighbouring screens the remote has already built are not kept current.
+ *  Off by default (not proven on the device):
+ *    `prefetch` a neighbouring screen the remote has NOT built yet gets its cards fetched ahead (only pictures that
+ *               decode into the 139 000 B slots or smaller, three an answer). It only helps a first visit after a
+ *               reload, and it fills the remote's image slots with pictures that may never be shown;
+ *    `prebuild` such a screen gets its layout ahead too (a layout for a screen the remote is not on has never been
+ *               tried). */
+function ahead(t, parts) {
+  const o = uiOptions(), budget = { n: 0, max: 3 };
+  let waiting = false, size = 0, kn = 0;
+  const pre = (u) => { if (budget.n < budget.max && offer(u, t)) { budget.n++; parts.push(`<element key="kn${kn++}" type="image">${u}</element>`); } };
+  if (!o.has('noahead')) for (const u of aheadPics()) pre(u);
+  for (const name of o.has('nonear') ? [] : NEAR[S.cur] ?? []) {
+    // each neighbour at most every 3 s, unless one of its pictures is on its way
+    if (!S.nearPend && t - (S.nearAt.get(name) ?? 0) < 3000) continue;
+    S.nearAt.set(name, t);
+    for (const [id, xml] of liveParts(name)) {
+      const { tpl, vars } = template(id, xml), h = hash(tpl);
+      if (S.sent.get(id)?.h === h) {
+        // the remote has this layout from an earlier visit: set what changed, so the screen is current when it opens
+        if (size > 3000) continue;
+        const r = syncVars(id, vars, t, { budget });
+        size += r.out.join('').length; parts.push(...r.out);
+        if (r.waiting) waiting = true;
+      } else if (o.has('warmup')) {
+        // round 11: with `warmup` the layouts and pictures of unbuilt screens are warmStep's (one at a time, inside the
+        // slot limits); `prebuild` and `prefetch` are not read
+      } else if (o.has('prebuild') && !size && tpl.length + vars.length * 70 < 8000) {
+        S.sent.set(id, { h, at: t });
+        const r = syncVars(id, vars, t, { fresh: true });
+        size += tpl.length + r.out.join('').length; parts.push(...r.out, tpl);
+      } else if (o.has('prefetch')) {
+        // not built on the remote yet: its pictures are fetched ahead (cards and small photos; a cover or a hero only
+        // through aheadPics), so its first visit has little left to fetch
+        for (const [, u, kind] of vars) { if (kind !== 'i') continue; const sp = cardSpec(u.split('/').pop()); if (sp && specBytes(sp) <= 139_000) pre(u); }
+      }
+    }
+  }
+  S.nearPend = waiting || budget.n >= budget.max; // more to do: the next answer goes on without the 3 s wait
+  if (S.offered.size > 800) for (const [k, at] of S.offered) if (t - at > 600_000) S.offered.delete(k);
+  return waiting || budget.n > 0;
+}
+
+// ── warm-up after a reload (round 11; option word `warmup`, off by default) ──────────────────────────────────────
+// After a reload the remote has no layouts and (as far as we know) no pictures of ours: every first visit builds its
+// screen and fetches 5 to 10 pictures (1.3 to 2.5 s). With `warmup` in data/brain/ui-options the server uses the
+// remote's idle time after a reload to send, in the order the screens are used:
+//   1. the layout of every screen but the cameras (as round 9's `prebuild`, but one area an answer; the Speakers
+//      screen first, as a test of what the remote does with a layout it is not showing, see layoutStep);
+//   2. their pictures: Home, Now playing (with the other face of play/pause and the next track's cover), Apple TV,
+//      Lights, Library, Speakers, Queue, then List and Item as last used.
+// Rules, all of them here:
+//   - one thing an answer and one picture at a time: the next is offered only when the last has arrived (or the
+//     remote never asked for it: it has it), nothing else is being fetched, and the last step is 0.8 s old;
+//   - only when no key, touch or screen change came in the last 5 s (WARM_IDLE); a picture already on its way cannot
+//     be taken back, but nothing new is offered;
+//   - never a camera picture, never a camera screen's layout;
+//   - S.has is our guess at the remote's picture cache since its reload, by slot class (KNOWLEDGE 8e). Nothing is
+//     warmed into a class that holds WARM_CAP or more: 30 of the forty 139 000 B slots (75 %), 8 of the sixteen
+//     300 000 B and 8 of the sixteen 720 000 B slots (50 %: heroes, covers and camera stills come and go there);
+//   - every picture is offered once a run, at most WARM_OFFERS in all; a picture the remote asks for again although
+//     it had it closes that class for the run, and a REFETCH LOOP ends the run;
+//   - `warmup` takes the place of `prefetch` and `prebuild` (they are not read while it is set). `nowarmlayout` beside
+//     it: pictures only.
+// A run starts when gui_xml is fetched (reload, boot, reconnect: uiReset), or when the word is first seen.
+const WARM_IDLE = 5000, WARM_AWAKE = 120_000, WARM_OFFERS = 60, WARM_AREA_MAX = 9000;
+const SLOT_COUNT = { 32768: 500, 65536: 160, 139000: 40, 300000: 16, 720000: 16, 1200000: 3 };
+const WARM_CAP = { 32768: 120, 65536: 60, 139000: 30, 300000: 8, 720000: 8, 1200000: 0 };
+const SLOT_CLASSES = Object.keys(SLOT_COUNT).map(Number);
+const WARM_SCREENS = ['home', 'np', 'atv', 'lights', 'lib', 'rooms', 'queue', 'list', 'item'];
+const picClass = (u) => { const sp = cardSpec(String(u).split('/').pop()); return sp ? SLOT_CLASSES.find((c) => specBytes(sp) <= c) ?? null : null; };
+const isCamPic = (u) => JSON.stringify(cardSpec(String(u).split('/').pop())?.ops ?? '').includes('"u":"cam:');
+const hasCount = (c) => { let n = 0; for (const v of S.has.values()) if (v.c === c) n++; return n; };
+/** The remote has this picture now. When a class holds more than it has slots, the remote must have dropped one: we
+ *  guess the one it got longest ago. */
+function hasNote(u, t) {
+  const c = picClass(u); if (!c) return;
+  S.has.delete(u); S.has.set(u, { c, at: t });
+  if (hasCount(c) > SLOT_COUNT[c]) for (const [k, v] of S.has) if (v.c === c) { S.has.delete(k); break; }
+}
+/** The remote asks for a picture we believe it has. Just after a sleep that is the sleep check's answer; during a
+ *  warm-up run it means the class is fuller than we think. */
+function refetched(u, now) {
+  const c = S.has.get(u).c;
+  if (S.wake && !S.wake.said) { S.wake.re++; return; }
+  const w = S.wu;
+  if (w && !w.done && !w.full.has(c)) { w.full.add(c); logger(`warmup: the remote asked again for a picture it had (${u}, ${c} B class): that class is taken as full, no more of it is warmed`); }
+}
+export const uiSlots = () => Object.fromEntries(SLOT_CLASSES.map((c) => [c, hasCount(c)]));
+const slotsText = () => SLOT_CLASSES.filter((c) => c >= 139000 && SLOT_COUNT[c] > 3).map((c) => `${hasCount(c)}/${SLOT_COUNT[c]} of ${c}`).join(', ');
+/** Sleep (round 11). The remote's sleep is STM32 STOP mode, which should keep its memory, so its pictures should
+ *  survive; this says in the log whether they do. A poll after more than 50 s without one (idle polls come every
+ *  31 s) is a wake-up; any picture the remote had and asks for again in the next 15 s is counted. With `warmup` one
+ *  picture it had is offered as a test, so the answer does not depend on what the open screen shows. Pictures lost:
+ *  the guess is emptied and, with `warmup`, the pictures are warmed again. */
+function sleepCheck(t) {
+  const gap = S.pollAt ? t - S.pollAt : 0; S.pollAt = t;
+  const k = S.wake, on = uiOptions().has('warmup');
+  if (k && !k.said && t - k.at >= 15_000 && (!on || k.re > 0 || (k.probeAt && t - k.probeAt >= 3000) || t - k.at >= 60_000)) {
+    k.said = true;
+    logger(`sleep check: ${Math.round(k.gap / 1000)} s without a poll, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ' (one offered as a test)' : ''}: ${k.re ? 'its picture cache did NOT survive' : 'no refetch, its picture cache survived'}`);
+    if (k.re) {
+      for (const [u, v] of S.has) if (v.at < k.at) S.has.delete(u);
+      if (on) { for (const [u, at] of S.warm) if (at < k.at) S.warm.delete(u); S.offered.clear(); S.wu = null; S.wuWhy = 'pictures lost in sleep'; }
+    }
+  }
+  if (gap > 50_000) {
+    if (k && !k.said) logger(`sleep check: not finished before the remote went quiet again (${k.re} of ${k.held} asked again)`);
+    S.wake = { at: t, gap, re: 0, held: S.has.size, said: S.has.size === 0, probeAt: 0 };
+    logger(`remote back after ${Math.round(gap / 1000)} s without a poll (asleep or out of reach); it had ${S.has.size} pictures${S.has.size ? ': sleep check in 15 s' : ''}`);
+  }
+}
+/** The run to work on now, or null. */
+function warmRun(t) {
+  const o = uiOptions();
+  if (!o.has('warmup') || !SCREENS[S.cur] || REBUILT.has(S.cur)) return null;
+  if (!S.wu) {
+    S.wu = { why: S.wuWhy, at: t, layouts: 0, pics: 0, bytes: 0, had: 0, failed: 0, capped: 0, self: 0, offers: 0, tried: new Set(), triedL: new Set(), full: new Set(), cur: null, stepAt: 0, lastLayout: null, eager: false, layoutsSaid: S.wuWhy === 'pictures lost in sleep', pictureOnly: S.wuWhy === 'pictures lost in sleep', pausedAt: 0, paused: 0, started: false, done: false };
+    S.wuWhy = 'option turned on';
+  }
+  const w = S.wu;
+  if (w.done) return null;
+  // said once a pause: a key, touch or screen change stops the run until the remote has been left alone for 5 s
+  if (w.started && !w.pausedAt && t - S.lastUser < WARM_IDLE) { w.pausedAt = S.lastUser; logger(`warmup paused (key, touch or screen change) at ${w.layouts} layouts, ${w.pics} pictures`); }
+  return w;
+}
+/** A screen's pictures as it is now, plus what Now playing's next key needs. */
+function warmPics(name) {
+  const out = [];
+  for (const [id, xml] of liveParts(name)) for (const [, u, kind] of template(id, xml).vars) if (kind === 'i') out.push(u);
+  if (name === 'np') {
+    const np = npState(), nx = npNext();
+    if (np.ok && !np.tv) { out.push(urlIn(roundBtn(0, 0, 104, np.playing ? 'play' : 'pause', TA('zzplay'), true, true))); if (nx) out.push(urlIn(npArtBtn({ ...np, ...nx, tv: false }, 0))); }
+  }
+  return out.filter(Boolean);
+}
+/** One step of the run: appends at most one layout or one picture to `parts`. True while there is more to do. */
+function warmStep(w, t, parts) {
+  for (const [u, at] of S.flying) if (t - at > 10_000) S.flying.delete(u);
+  if (w.cur) {
+    const c = w.cur;
+    if (c.got) { w.pics++; w.bytes += cardBytes(c.url) ?? 0; w.cur = null; }
+    else if (!c.started && t - c.at > 1500) { w.had++; hasNote(c.url, t); S.warm.set(c.url, t); w.cur = null; } // never asked for: the remote has it
+    else if (t - c.at > 8000) { w.failed++; w.cur = null; }
+    else return true; // on its way: nothing else until it is there
+  }
+  if (S.flying.size || t - S.fetchEnd < 400 || t - w.stepAt < 800) return true; // the radio is busy, or the last step is too fresh to judge
+  if (!w.started) { w.started = true; logger(`warmup started (${w.why}): the remote has ${S.has.size} pictures (${slotsText()})`); }
+  if (w.pausedAt) { w.paused += t - w.pausedAt; logger(`warmup resumed after ${Math.round((t - w.pausedAt) / 1000)} s`); w.pausedAt = 0; }
+  const o = uiOptions();
+  // One area of a screen's layout, if the remote has not built it. The one thing not known about the firmware here:
+  // does it fetch a layout's pictures when it BUILDS it, or when it first DRAWS it? So the first layout sent is the
+  // Speakers screen's (four small pictures) and the server watches (uiFetchStart, w.self): if the remote fetches them
+  // by itself, a layout is from then on sent only after its pictures have been warmed one by one (w.eager), so that
+  // pictures never come three at a time. Either way a layout whose missing pictures would pass a slot limit waits
+  // for its first visit.
+  const layoutStep = (name) => {
+    if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item)) return false;
+    let areas = []; try { areas = liveParts(name); } catch { return false; }
+    for (const [id, xml] of areas) {
+      if (w.triedL.has(id)) continue;
+      const { tpl, vars } = template(id, xml), h = hash(tpl);
+      if (S.sent.get(id)?.h === h) continue; // the remote has built it
+      w.triedL.add(id);
+      const len = tpl.length + vars.length * 70;
+      const need = {}; let missing = 0; for (const [, u, kind] of vars) if (kind === 'i' && !S.has.has(u)) { const c = picClass(u); if (c) { need[c] = (need[c] ?? 0) + 1; missing++; } }
+      const over = Object.entries(need).find(([c, n]) => hasCount(+c) + n > WARM_CAP[c] || w.full.has(+c));
+      const why = len > WARM_AREA_MAX ? `${len} B` : over ? `its pictures would pass the limit of the ${over[0]} B class` : w.eager && missing ? `${missing} of its pictures are not on the remote` : null;
+      if (why) { logger(`warmup: layout ${id} left for its first visit (${why})`); continue; }
+      S.sent.set(id, { h, at: t });
+      parts.push(...syncVars(id, vars, t, { fresh: true }).out, tpl);
+      S.off.push(id); w.layouts++; w.stepAt = t; w.lastLayout = { at: t, urls: new Set(vars.filter((v) => v[2] === 'i' && !S.has.has(v[1])).map((v) => v[1])) };
+      logger(`warmup layout ${id} (${len} B)`);
+      return true;
+    }
+    return false;
+  };
+  // One picture of a screen: each once a run, inside the slot limits, never a camera's
+  const pictureStep = (name) => {
+    if (w.offers >= WARM_OFFERS || (name === 'item' && !S.item)) return false;
+    let urls = []; try { urls = warmPics(name); } catch { return false; }
+    for (const u of urls) {
+      if (w.tried.has(u)) continue;
+      w.tried.add(u);
+      if (S.has.has(u) || isCamPic(u)) continue;
+      const c = picClass(u);
+      if (!c) continue;
+      if (w.full.has(c) || hasCount(c) >= WARM_CAP[c]) { w.capped++; continue; }
+      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t);
+      parts.push(`<element key="kn0" type="image">${u}</element>`);
+      logger(`warmup picture ${name} ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
+      return true;
+    }
+    return false;
+  };
+  if (!w.eager && w.self > 0) { w.eager = true; logger(`warmup: the remote fetched ${w.self} pictures by itself when it was sent a layout: from here each screen's pictures go first, one at a time, then its layout`); }
+  if (!w.eager) {
+    // 1. layouts, one area an answer: Speakers first (the test above), then in the order the screens are used; Apps last
+    for (const name of ['rooms', ...WARM_SCREENS, 'apps']) if (layoutStep(name)) return true;
+    if (!w.layoutsSaid) { w.layoutsSaid = true; logger(`warmup: ${w.layouts} layouts sent in ${Math.round((t - w.at) / 1000)} s; the remote fetched none of their pictures by itself`); }
+    // 2. pictures, one at a time, in the order the screens are used
+    for (const name of WARM_SCREENS) if (pictureStep(name)) return true;
+  } else {
+    for (const name of [...WARM_SCREENS, 'apps']) { if (name !== 'apps' && pictureStep(name)) return true; if (layoutStep(name)) return true; }
+  }
+  w.done = true;
+  logger(`warmup: ${w.layouts} layouts, ${w.pics} pictures, ${(w.bytes / 1000).toFixed(0)} kB in ${Math.round((t - w.at) / 1000)} s (${w.why}; ${w.had} more were on the remote already, ${w.capped} left out by the slot limits, ${w.failed} not delivered, ${w.self} fetched by the remote with a layout, paused ${Math.round(w.paused / 1000)} s; slots held now: ${slotsText()})`);
+  return false;
+}
+/** Tests: the state of the run. */
+export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.cur?.url ?? null } : null);
+
+export function uiGuidata({ peek } = {}) {
+  const now = new Date(), np = npState(), parts = [];
+  const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`); // header values are native text: ASCII
+  el('kclock', now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }));
+  el('kdate', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }));
+  el('kvol', !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`);
+  el('klt', KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library');
+  const it = S.item ? itemData.get(S.item)?.it : null;
+  el('kit', ((t0) => t0.charAt(0).toUpperCase() + t0.slice(1))(it?.type ?? 'music'));
+  el('kct', CAMERAS[S.cur === 'cam' ? S.cam : 0]?.name ?? 'Camera');
+  if (peek) el('kfps', '');
+  if (peek) return parts.join('') + liveParts(peek).map(([, x]) => x).join(''); // local previews and checks: no state touched
+  // Near-live camera: a new frame is made only when the last one has reached the remote (or 5 s passed), and at
+  // most every 450 ms, so HA is asked for about two snapshots a second at the very most.
+  const live = liveOn(), L = S.live, t = Date.now();
+  S.off = [];
+  try { sleepCheck(t); } catch (e) { logger(`sleep check failed: ${e.message}`); }
+  let hold = false;
+  try { hold = planStills(t); } catch (e) { logger(`camera stills failed: ${e.message}`); }
+  let waiting = hold; // a picture is on its way to the remote: ask it to come back soon for the switch
+  if (live) {
+    const st = S.vars.get(`k.z${S.cur}_live.i0`);
+    if ((!st?.pend || st.pend.got || (!st.pend.started && t - st.pend.at > 1500) || t - st.pend.at > 5000) && t - L.at >= 450) { L.seq++; L.at = t; }
+  }
+  el('kfps', live && fps() ? `${fps().toFixed(1)} fps` : '');
+  // Only the screen the remote is on. An area's layout is sent when it changes (the screen blinks then); otherwise
+  // only the variables that changed, pictures after a preload (see template()). Variables are sent again every 30 s.
+  // An answer stays under ~12 kB (the firmware's radio path takes 15 000; the Wi-Fi limit is not known): an area that
+  // does not fit goes in the next poll.
+  if (SCREENS[S.cur]) {
+    let areas = [], size = 0;
+    const flat = uiOptions().has('noinplace'); // the old way: the whole content on every change
+    try { areas = liveParts(S.cur); } catch (e) { logger(`content ${S.cur} failed: ${e.message}`); }
+    for (const [id, xml] of areas) {
+      const { tpl, vars } = flat ? { tpl: xml, vars: [] } : template(id, xml);
+      const h = hash(tpl), was = S.sent.get(id);
+      let fresh = false;
+      if (was?.h !== h) {
+        if (hold) continue; // camera stills: the first snapshots are a moment away (planStills)
+        const len = tpl.length + vars.length * 70;
+        if (size && size + len > 12_000) continue;
+        size += len;
+        S.sent.set(id, { h, at: t });
+        fresh = true;
+      }
+      const r = syncVars(id, vars, t, { fresh, direct: S.entering, live });
+      if (r.waiting) waiting = true;
+      const out = r.out;
+      parts.push(...out);
+      if (fresh) parts.push(tpl);
+    }
+    if (areas.length) S.entering = false;
+  }
+  // an optimistic play/pause, skip or volume is waiting for Music Assistant: ask the remote back soon for the real state
+  if (npPending() && (S.cur === 'np' || S.cur === 'home')) waiting = true;
+  // Ahead of the next key (round 9), only while nothing is on its way for the screen the remote is on, the remote is
+  // idle (1.5 s after the last key or touch) and in use (2 minutes), and no layout goes out in this answer:
+  //  1. the pictures a press of NEXT will need (aheadPics);
+  //  2. the screens one press away (NEAR) are kept current (nearSync), so that opening one shows it as it is now.
+  // Round 11, `warmup` in ui-options: after a reload every main screen's layout and pictures are sent ahead (warmStep),
+  // one thing an answer, only once the remote has been left alone for 5 s. While a run is on and the remote idle it
+  // takes the place of ahead(); within 5 s of a key ahead() works as before, unless a warm-up picture is on its way.
+  const quiet = !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
+  const w = warmRun(t), checking = S.wake && !S.wake.said;
+  if (checking && quiet && !S.wake.probeAt && uiOptions().has('warmup') && t - S.lastUser >= WARM_IDLE && !S.flying.size) {
+    // the sleep check's test: one small picture the remote had and is not showing. Cached: no request follows.
+    const shown = new Set(); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) shown.add(st.v);
+    const u = [...S.has].reverse().find(([x, v]) => v.c <= 139000 && v.at < S.wake.at && !shown.has(x))?.[0];
+    S.wake.probeAt = t;
+    if (u) { parts.push(`<element key="kn0" type="image">${u}</element>`); waiting = true; } else S.wake.probeAt = t - 3000;
+  } else if (w && !checking && quiet && t - S.lastUser >= WARM_IDLE) {
+    try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
+  } else if (quiet && !w?.cur && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
+    try { if (ahead(t, parts)) waiting = true; } catch (e) { logger(`ahead failed: ${e.message}`); }
+  }
+  // one pushAction per answer (KNOWLEDGE 8f): the doorbell's jump to its screen, else the poke that keeps an awake
+  // remote polling every ~2 s. No poke 90 s after the last real key or touch, so it can't keep the remote from sleeping.
+  const o = optFile('np-options');
+  const bp = S.backPush;
+  // a focus-memory jump only while the remote is still on the stop it entered at; any other jump only while the remote
+  // is still on the screen it was asked from (so a late one is never a stale jump). Round 8: kept 10 s (was 4), because
+  // a remote busy with pictures can be slow to poll; camera refreshes wait meanwhile (planStills).
+  if (bp?.only && (S.cur !== bp.only || S.stack[S.stack.length - 1]?.k !== bp.k)) S.backPush = null;
+  // Round 15c: no BACK is dropped without a line in the log, and a BACK jump is offered again (at most three times,
+  // 2.5 s apart) until the remote reports the screen it leads to: on 15 Dec 20:19 three jumps were served to a remote
+  // busy with pictures and none was acted on.
+  if (bp?.from && S.cur !== bp.from) { if (bp.back) logger(`back: jump to ${bp.id} not needed or dropped, the remote reports ${S.cur} (asked on ${bp.from} ${Date.now() - (bp.first ?? bp.at)} ms ago, served ${bp.tries}x)`); S.backPush = null; }
+  if (bp?.okOn && !bp.okOn.includes(S.cur)) { logger(`back: corrective jump to ${bp.id} dropped, the remote reports ${S.cur}`); S.backPush = null; S.backFix = null; }
+  if (S.backPush && bp.back && bp.tries && S.cur === bp.to && (bp.k == null || S.stack[S.stack.length - 1]?.k === bp.k)) S.backPush = null; // arrived
+  if (S.backPush && Date.now() - bp.at >= (bp.ms ?? 10_000)) { if (bp.back) logger(`back: jump to ${bp.id} given up after ${Date.now() - (bp.first ?? bp.at)} ms (served ${bp.tries ?? 0}x, never confirmed)`); S.backPush = null; }
+  if (S.backPush && bp.back && bp.tries && (bp.tries >= 3 || Date.now() - bp.servedAt < 2500)) {
+    // served and not yet confirmed: wait (the poke below keeps the remote polling)
+    if (!o.has('nopoke')) { if (Date.now() - S.pokeAt >= 2000) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); } parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`); }
+  } else if (S.backPush) {
+    parts.push(`<pushAction actionID="${++S.pokeId + Math.floor(Date.now() / 1000)}" callback="ChangeScreen('${bp.id}',${bp.dir ?? (bp.fwd ? 1 : -1)})"/>`);
+    if (bp.back) { bp.tries++; bp.servedAt = Date.now(); logger(`back: ${bp.okOn ? 'corrective ' : ''}jump to ${bp.id} served ${Date.now() - (bp.first ?? bp.at)} ms after the key${bp.tries > 1 ? ` (again, ${bp.tries}x)` : ''}`); }
+    else S.backPush = null;
+  } else if (doorActive() && S.doorPushed !== door.popupUntil && !uiOptions().has('nodoorpush')) {
+    S.doorPushed = door.popupUntil;
+    if (S.cur !== 'door') { parts.push(`<pushAction actionID="${++S.pokeId + Math.floor(Date.now() / 1000)}" callback="ChangeScreen('${DOOR_SCREEN}',1)"/>`); logger('doorbell push'); }
+  } else if (!o.has('nopoke') && (waiting || (SCREENS[S.cur]?.poke && Date.now() - S.lastUser < (live ? 120_000 : 90_000)))) {
+    // a new id at most every 2 s; on a live camera every answer, so the remote comes back in about half a second
+    if (Date.now() - S.pokeAt >= (live || waiting ? 0 : 2000)) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
+    parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
+  }
+  return parts.join('');
+}
+
+// ── actions ───────────────────────────────────────────────────────────
+const enc = (uri) => b64.enc(uri);
+function setLight(l, pct) { S.optLight.set(l.id, { pct, until: Date.now() + 4000 }); }
+/** A TriggerAction id from the remote (UDP :3201 or /shorturl). True when it is one of ours. */
+export function uiAction(id) {
+  if (!/^zz[a-z0-9.]*$/i.test(id)) return false;
+  if (id === 'zzpoke') return true; // only there to make the remote poll again
+  const [head, verb, a1, a2] = id.split('.');
+  const n = Number(a1);
+  S.lastUser = Date.now();
+  // the remote is on this screen (covers an onLoad report that was lost or late; round 8)
+  const here = (name) => { if (S.cur !== name) { S.cur = name; S.visitAt = Date.now(); enter(name); stackOn(name); } };
+  if (id === 'zzdoorbell') { if (S.cur !== 'door') { forget('door'); S.visitAt = Date.now(); } S.cur = 'door'; stackOn('door', 0); return true; }
+  if (head === 'zzleave') {
+    // BACK on a camera screen (round 8): the jump is native, this only tells us at once. Leaving the alert ends it.
+    if (verb === 'door') door.popupUntil = 0;
+    const d = SCREENS[verb];
+    if (d?.parent && S.cur === verb) here(d.parent[0]);
+    return true;
+  }
+  if (head === 'zzon') {
+    if (verb === 'sys') S.cur = 'sys'; // the brain's own settings screens: nothing of ours showing
+    if (SCREENS[verb]) {
+      const entering = S.cur !== verb, k = a1 == null ? undefined : Number(a1);
+      if (entering) { enter(verb); S.visitAt = Date.now(); }
+      if (entering && verb in S.at) S.at[verb] = Date.now();
+      const fix = S.backFix && Date.now() < S.backFix.until ? S.backFix : (S.backFix = null);
+      S.cur = verb;
+      if (fix && verb === fix.via && verb !== fix.to) { /* passing through on the way back: the stack stays */ }
+      else { if (fix) S.backFix = null; stackOn(verb, k); focusMemory(verb, k, entering); }
+      backSeen(verb, k);
+    }
+    return true;
+  }
+  if (id === 'zzpwlong') { lastAt.set('pwlong', Date.now()); return true; } // POWER held: the remote's own power-off question
+  if (head === 'zzmn') {
+    // MENU: the Apple TV's Home button in the same TV contexts as BACK; nothing anywhere else
+    if (SCREENS[verb]) here(verb);
+    const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
+    if (tvCtx) { if (throttle('atv.home', 300)) exec('atv:home'); }
+    else if (verb === 'home') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur };
+    else if (verb === 'np' && withNative()) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
+    return true;
+  }
+  // Keys repeat every 80 ms while held (keypadMapping): one track, page or camera a press, however long it is held
+  if (/^zz(next|prev|play)$|^zzh\.(chu|chd|play)$/.test(id) && !throttle(`t.${id}`, id === 'zzplay' || id === 'zzh.play' ? 350 : 600)) return true;
+  if ((verb === 'pgn' || verb === 'pgp') && !throttle('page', 300)) return true;
+  if (head === 'zzcam' && !throttle('cam', 350)) return true;
+  if (head === 'zzbk') {
+    // the BACK key on Home and Now Playing: the Apple TV's back when the TV is what is on there, else screen back
+    if (SCREENS[verb]) here(verb);
+    const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
+    if (tvCtx) { if (throttle('atv.back', 140)) exec('atv:menu'); return true; }
+    if (verb === 'home') return true; // Home with the TV off: nothing
+    id = 'zzback';
+  }
+  if (head === 'zzbl') {
+    // Round 15c: BACK went to the usual parent on the remote itself (gui_xml, localBack). Follow only if the real way
+    // back differs: another screen (a jump back to it; the hop over the usual parent leaves the stack alone), or the
+    // same screen at another row (a jump to that row's copy, as an arrow key does).
+    const d0 = SCREENS[verb];
+    if (!d0?.parent) return true;
+    if (S.cur !== verb && S.cur !== d0.parent[0]) here(verb);
+    const st = S.stack, top = st[st.length - 1], usual = d0.parent[0], t0 = Date.now();
+    if (top?.name !== verb) { S.back = { at: t0, from: verb, to: usual, local: true }; return true; } // its onLoad came first: nothing to do
+    const to = st.length >= 2 ? st[st.length - 2] : { name: 'home', k: 0 }, d = SCREENS[to.name];
+    const k = d.stops && !uiOptions().has('nofocus') && d.stops[to.k] ? to.k : d.start ?? 0;
+    S.back = { at: t0, from: verb, to: to.name, local: true };
+    if (to.name !== usual) {
+      st.pop(); S.backFix = { via: usual, to: to.name, until: t0 + 10_000 };
+      S.backPush = { id: vid(to.name, k), at: t0, back: true, okOn: [verb, usual], to: to.name, tries: 0 };
+    } else if (k !== d0.parent[1] && !uiOptions().has('nofocus')) S.backPush = { id: vid(usual, k), at: t0, dir: 0, back: true, okOn: [verb, usual], to: usual, k, tries: 0 };
+    return true;
+  }
+  if (id === 'zzback') {
+    // BACK on a screen that can be reached from several places: jump to the one below it on the stack
+    const st = S.stack, to = st.length >= 2 ? st[st.length - 2] : { name: 'home', k: 0 };
+    if (S.cur === 'door') door.popupUntil = 0;
+    const d = SCREENS[to.name];
+    // a second press while the first jump is still waiting keeps the first one's time (the log then shows the real wait)
+    const same = S.backPush?.back && S.backPush.from === S.cur ? S.backPush : null;
+    S.backPush = { id: vid(to.name, d.stops && !uiOptions().has('nofocus') && d.stops[to.k] ? to.k : d.start ?? 0), at: Date.now(), from: S.cur, back: true, to: to.name, tries: 0, first: same?.first ?? Date.now() };
+    S.back = { at: S.backPush.first, from: S.cur, to: to.name };
+    return true;
+  }
+  switch (head) {
+    case 'zzpower': {
+      // TV power as ha-dash does it: wake or sleep the Apple TV, and HDMI-CEC switches the Frame with it. On or off is
+      // judged by the AV socket (controller tvAwake). A second press within 8 s is ignored: the socket takes a few
+      // seconds to show the change, and a double press would toggle straight back.
+      // letting go of POWER after the long press must not also switch the TV
+      if (Date.now() - (lastAt.get('pwlong') ?? 0) < 4000) { logger('power release after the long press: ignored'); return true; }
+      if (!throttle('power', 8000)) { logger('power ignored (pressed again within 8 s)'); return true; }
+      S.power = { on: !tvAwake(), until: Date.now() + 20_000 };
+      if (S.power.on && (S.cur === 'home' || S.cur === 'np')) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // switching on: straight to its remote
+      exec('tv.power'); return true;
+    }
+    case 'zzvolup': case 'zzvoldn': case 'zzmute': case 'zzplay': case 'zznext': case 'zzprev': npAction(id); return true;
+    case 'zzh':
+      here('home');
+      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote */ else npAction('zzplay'); }
+      else if (verb === 'chu' || verb === 'chd') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew'); else npAction(verb === 'chu' ? 'zznext' : 'zzprev'); }
+      else if (verb === 'sc') {
+        if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say('Downstairs lights off'); }
+        else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
+      }
+      return true;
+    case 'zza': case 'zzah': {
+      here('atv');
+      const hold = head === 'zzah';
+      if (verb === 'app') {
+        // round 10: the Apple TV screen's own app buttons, started exactly as from the Apps screen
+        const app = hold ? null : APPLE_TV.quickApps.find((x) => x.key === a1);
+        if (app && throttle(`atv.app.${app.key}`, 1500)) { exec(`atv.app:${app.id}`); say(`Opening ${app.name}`); }
+        return true;
+      }
+      if (!['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'play', 'fwd', 'rew', 'cc'].includes(verb)) return true;
+      if (!throttle(`atv.${verb}`, 140)) return true;
+      exec(`${hold ? 'atvh' : 'atv'}:${verb === 'play' ? 'play_pause' : verb === 'back' ? 'menu' : verb}`); return true;
+    }
+    case 'zzapps': {
+      if (verb === 'pgn' || verb === 'pgp') { here('apps'); S.page.apps += verb === 'pgn' ? 1 : -1; return true; }
+      const app = apps()[(S.page.apps ?? 0) * APPS_PER + n];
+      if (app) { exec(`atv.app:${app.id ?? app.name}`); say(`Opening ${app.name}`); }
+      return true;
+    }
+    case 'zzlib': if (KINDS[n]) { S.listKind = KINDS[n][0]; S.page.list = 0; S.mem.lib = n; } return true;
+    case 'zzl': {
+      if (verb === 'pgn' || verb === 'pgp') { here('list'); S.page.list += verb === 'pgn' ? 1 : -1; S.at.list = Date.now(); return true; }
+      const it = (lib.get(S.listKind) ?? [])[(S.page.list ?? 0) * LIST_PER + n];
+      if (!it) { if (verb === 'ok') S.item = null; return true; }
+      if (verb === 'ok') { S.item = it.uri; S.page.item = 0; } else if (verb === 'add') { exec(`play:add:${enc(it.uri)}`); say(`Added to queue: ${it.name}`); }
+      return true;
+    }
+    case 'zzi': {
+      here('item');
+      if (verb === 'pgn' || verb === 'pgp') { S.page.item += verb === 'pgn' ? 1 : -1; return true; }
+      const d = S.item ? itemData.get(S.item) : null;
+      if (!d) return true;
+      const starting = (name, image) => { S.starting = { name, art: canonArt(image), was: npState().title, until: Date.now() + 8000 }; };
+      if (['play', 'shuffle', 'next', 'add'].includes(verb) && a1 == null) {
+        if (verb === 'play' || verb === 'shuffle') starting(d.it.name, d.it.image); else say(verb === 'next' ? 'Playing next' : 'Added to queue');
+        exec(`play:${verb}:${enc(S.item)}`); return true;
+      }
+      const tr = d.tracks[(S.page.item ?? 0) * ITEM_PER + n];
+      if (!tr) return true;
+      if (verb === 'add') { exec(`play:add:${enc(tr.uri)}`); say(`Added to queue: ${tr.name}`); }
+      else if (verb === 'ok') { starting(tr.name, tr.image ?? d.it.image); exec(d.it.type === 'artist' ? `play:play:${enc(tr.uri)}` : `playfrom:${enc(S.item)}:${enc(tr.uri)}`); }
+      return true;
+    }
+    case 'zzq': {
+      here('queue');
+      if (verb === 'pgn' || verb === 'pgp') { S.page.queue += verb === 'pgn' ? 1 : -1; return true; }
+      if (['shuffle', 'repeat', 'clear'].includes(verb)) { exec(`music.${verb}`); if (verb === 'clear') say('Queue cleared'); return true; }
+      const i = (S.page.queue ?? 0) * 7 + n;
+      if (verb === 'ok' && (music.queueItems ?? [])[i]) exec(`queue.jump:${(music.queueStart ?? 0) + i}`);
+      else if (verb === 'ok' && !(music.queueItems ?? []).length && npState().ok) S.backPush = { id: 'zlib', at: Date.now(), fwd: true, from: S.cur }; // empty queue: OK opens the library
+      return true;
+    }
+    case 'zzr': {
+      here('rooms');
+      const p = rooms()[n];
+      if (!p) return true;
+      const isLr = p.player_id === MUSIC.player, inGroup = (lrPlayer()?.group_members ?? []).includes(p.player_id) && !isLr;
+      const playing = p.playback_state === 'playing' || p.state === 'playing';
+      const nm = p.display_name ?? p.name;
+      if (verb === 'ok') { exec(isLr ? `room.toggle:${p.player_id}` : inGroup ? `room.leave:${p.player_id}` : `room.join:${p.player_id}`); if (!isLr) say(inGroup ? `${nm} leaves the group` : `${nm} joins the living room`); }
+      else if (verb === 'move' && !isLr) { say(playing ? `Bringing the music from ${nm}` : `Moving the music to ${nm}`); exec(playing ? `room.take:${p.player_id}` : `room.send:${p.player_id}`); }
+      else if ((verb === 'vu' || verb === 'vd') && throttle(`rv.${p.player_id}`, 200)) exec(`room.vol${verb === 'vu' ? '+' : '-'}:${p.player_id}`);
+      return true;
+    }
+    case 'zzlt': {
+      here('lights');
+      if (verb === 'off') { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); say('Downstairs lights off'); return true; }
+      if (verb === 'sc') { if (SCENES[n]) exec(`scene:${SCENES[n].id}`); return true; }
+      const l = LIGHTS[n];
+      if (!l) return true;
+      if (verb === 'ok') { setLight(l, lightPct(l) > 0 ? 0 : (l.onOff ? 100 : Math.round(((ha.attr(l.id, 'brightness') ?? 255) / 255) * 100) || 100)); exec(`light.toggle:${l.id}`); }
+      else if (verb === 'set' && (l.onOff ? [0, 100] : LIGHT_LEVELS).includes(Number(a2))) { setLight(l, Number(a2)); exec(`light:${l.id}:${Number(a2)}`); }
+      else if ((verb === 'su' || verb === 'sd') && throttle(`ls.${l.id}`, 350)) {
+        const levels = l.onOff ? [0, 100] : LIGHT_LEVELS, cur = lightPct(l);
+        const next = verb === 'su' ? levels.find((v) => v > cur + 2) : levels.findLast((v) => v < cur - 2);
+        if (next != null) { setLight(l, next); exec(`light:${l.id}:${next}`); }
+      }
+      return true;
+    }
+    // a camera opened from the grid: its snapshot is fetched now, so it is ready when the screen asks (about a poll later)
+    case 'zzcams': if (CAMERAS[n]) { S.cam = n; if (!uiOptions().has('livecam')) shoot(CAMERAS[n].id); } return true;
+    case 'zzcam':
+      here('cam');
+      if (verb === 'next' || verb === 'prev') { S.cam = (S.cam + (verb === 'next' ? 1 : CAMERAS.length - 1)) % CAMERAS.length; if (!liveOn()) shoot(CAMERAS[S.cam].id); }
+      else if (verb === 'refresh') refreshNow('cam', CAMERAS[S.cam].id);
+      return true;
+    case 'zzdoor':
+      if (verb === 'refresh') { here('door'); refreshNow('door', DOORBELL.camera); return true; }
+      if (verb === 'close' || verb === 'live') { door.popupUntil = 0; }
+      if (verb === 'live') S.cam = Math.max(0, CAMERAS.findIndex((x) => x.id === DOORBELL.camera));
+      return true;
+  }
+  logger(`unknown action ${id}`);
+  return true;
+}

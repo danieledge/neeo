@@ -1,0 +1,376 @@
+// Living room controller: live state (Music Assistant + Home Assistant) and every action the remote can trigger.
+import { EventEmitter } from 'node:events';
+import { ha } from './ha.js';
+import * as ma from './ma.js';
+import * as atvb from './atv.js';
+import { isNight } from './theme.js';
+import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING } from './config.js';
+
+export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
+bus.setMaxListeners(50);
+
+// ── change notifications (batched) ───────────────────────────────────
+let pendingTags = new Set();
+let flushTimer = null;
+export function changed(...tags) {
+  for (const t of tags) pendingTags.add(t);
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => { const t = pendingTags; pendingTags = new Set(); flushTimer = null; bus.emit('change', t); }, 150);
+}
+const toast = (text) => bus.emit('toast', text);
+
+// ── Music Assistant state ────────────────────────────────────────────
+export const music = {
+  players: new Map(), // player_id -> MA player
+  queue: null, // the living room's active queue (MA PlayerQueue)
+  queueItems: [], // upcoming items from the current index
+  queueAt: 0
+};
+export const lrPlayer = () => music.players.get(MUSIC.player);
+
+async function refreshPlayers() {
+  const all = await ma.players();
+  music.players = new Map(all.map((p) => [p.player_id, p]));
+  changed('music', 'rooms');
+}
+async function refreshQueue() {
+  try {
+    const q = await ma.activeQueue(MUSIC.player);
+    music.queue = q;
+    const start = Math.max(0, q?.current_index ?? 0);
+    music.queueItems = q ? await ma.queueItems(q.queue_id, start, 60) : [];
+    music.queueStart = start;
+    music.queueAt = Date.now();
+    changed('queue', 'music');
+  } catch (e) { console.warn('[ma] queue', e.message); }
+}
+let queueTimer = null;
+const queueSoon = () => { clearTimeout(queueTimer); queueTimer = setTimeout(refreshQueue, 400); };
+
+function onMa(msg) {
+  const d = msg.data;
+  switch (msg.event) {
+    case 'player_updated':
+    case 'player_added':
+      if (d?.player_id) { music.players.set(d.player_id, d); changed(d.player_id === MUSIC.player ? 'music' : 'rooms', 'rooms'); }
+      if (d?.player_id === MUSIC.player && d.current_media?.queue_item_id !== music.lastItem) { music.lastItem = d.current_media?.queue_item_id; queueSoon(); }
+      break;
+    case 'player_removed':
+      music.players.delete(msg.object_id); changed('rooms');
+      break;
+    case 'queue_updated':
+      if (d?.queue_id === MUSIC.player || msg.object_id === MUSIC.player) { music.queue = d; changed('music', 'queue'); }
+      break;
+    case 'queue_items_updated':
+      if (msg.object_id === MUSIC.player) queueSoon();
+      break;
+  }
+}
+
+// Players and queue: MA events keep them live. A full resync runs when the connection comes (back) up, since events
+// missed while it was down are gone, and every 60 s to cover anything missed (10 s while failing). One timer, and a
+// resync already in flight is joined rather than started twice.
+let musicTimer = null, musicSync = null;
+function resyncMusic() {
+  if (musicSync) return musicSync;
+  clearTimeout(musicTimer);
+  musicSync = (async () => {
+    try { await refreshPlayers(); await refreshQueue(); music.ok = true; changed('music'); musicTimer = setTimeout(resyncMusic, 60_000); }
+    catch (e) { music.ok = false; console.warn('[ma]', e.message); changed('music'); musicTimer = setTimeout(resyncMusic, 10_000); }
+    finally { musicSync = null; }
+  })();
+  return musicSync;
+}
+export async function startMusic() {
+  ma.onMaEvent(onMa);
+  ma.onMaStatus((up) => {
+    if (up) { console.log('[ma] connected'); resyncMusic(); }
+    else { music.ok = false; changed('music', 'queue', 'rooms'); }
+  });
+  await resyncMusic();
+}
+
+// ── library cache (lists are browsed page by page) ───────────────────
+const libCache = new Map(); // key -> { at, items }
+const itemIndex = new Map(); // uri -> item (from any list we've shown)
+export async function libList(kind) {
+  const c = libCache.get(kind);
+  if (c && Date.now() - c.at < 5 * 60_000) return c.items;
+  let items;
+  if (kind === 'recent') items = dedupe(await ma.recent(60));
+  else if (kind === 'favourites') items = await ma.favourites(60);
+  else items = await ma.library(kind, 240, kind === 'artists' || kind === 'albums' ? 'sort_name' : 'last_played');
+  for (const i of items) itemIndex.set(i.uri, i);
+  libCache.set(kind, { at: Date.now(), items });
+  return items;
+}
+function dedupe(items) { const s = new Set(); return items.filter((i) => (s.has(i.uri) ? false : s.add(i.uri))); }
+export async function itemInfo(uri) {
+  if (itemIndex.has(uri)) return itemIndex.get(uri);
+  const i = await ma.getItem(uri);
+  itemIndex.set(uri, i);
+  return i;
+}
+export async function itemChildren(uri) {
+  const k = 'children|' + uri;
+  const c = libCache.get(k);
+  if (c && Date.now() - c.at < 10 * 60_000) return c.items;
+  const item = await itemInfo(uri);
+  let items;
+  if (item.type === 'artist') {
+    const get = (args) => Promise.all([
+      ma.maCall('music/artists/artist_tracks', args).catch(() => []),
+      ma.maCall('music/artists/artist_albums', args).catch(() => [])
+    ]);
+    let [tracks, albums] = await get({ item_id: item.itemId, provider_instance_id_or_domain: item.provider, in_library_only: false });
+    if (!tracks.length && !albums.length) {
+      // a library artist often only has albums through its streaming-provider mapping (Spotify)
+      const raw = await ma.maCall('music/item_by_uri', { uri }).catch(() => null);
+      for (const m of raw?.provider_mappings ?? []) {
+        [tracks, albums] = await get({ item_id: m.item_id, provider_instance_id_or_domain: m.provider_instance });
+        if (tracks.length || albums.length) break;
+      }
+    }
+    items = { tracks: tracks.slice(0, 30).map(ma.toItem), albums: albums.map(ma.toItem) };
+    for (const i of [...items.tracks, ...items.albums]) itemIndex.set(i.uri, i);
+  } else {
+    items = { tracks: await ma.children(item), albums: [] };
+    for (const i of items.tracks) itemIndex.set(i.uri, i);
+  }
+  libCache.set(k, { at: Date.now(), items });
+  return items;
+}
+
+// ── TV: is anyone watching? (see TV in config.js) ───────────────────
+/** 'on' | 'art' | 'off' | 'unknown', from the AV socket's watts. */
+// Hold-off (2026-12-15): a dark scene pulls the stack below onWatts for 5-25 s (seen down to 73 W), which flashed
+// "Frame showing art" while watching. Once on, it stays on until the watts fall below TV.dipFloor (art is 30-70 W,
+// off under 25 W, so a real switch-off or art mode is still immediate) or stay under onWatts for TV.dipHoldMs.
+let tvOnAt = 0, tvDipFrom = 0;
+export function tvDisplay() {
+  const w = parseFloat(ha.state(TV.watts, ''));
+  if (!Number.isFinite(w)) return { state: 'unknown' };
+  const now = Date.now();
+  if (w >= TV.onWatts) { tvOnAt = now; tvDipFrom = 0; return { state: 'on', watts: w }; }
+  if (tvOnAt && w >= TV.dipFloor) {
+    if (!tvDipFrom) tvDipFrom = now;
+    if (now - tvDipFrom < TV.dipHoldMs) return { state: 'on', watts: w, dip: true };
+  }
+  tvOnAt = 0; tvDipFrom = 0;
+  return { state: w >= TV.artWatts ? 'art' : 'off', watts: w };
+}
+/** The TV is really on. The socket decides; the Apple TV's own state only when the socket is unreadable. */
+export function tvAwake() {
+  const d = tvDisplay();
+  if (d.state !== 'unknown') return d.state === 'on';
+  if (atvb.usable()) return atvb.atv.state.power === 'on';
+  return !['off', 'standby', 'unavailable', 'unknown', undefined].includes(ha.state(APPLE_TV.media));
+}
+export const unreliableApp = (bundle) => !!bundle && UNRELIABLE_NOW_PLAYING.includes(bundle);
+
+// From ha-dash: the painting on the Frame now, and Netflix's real title (its watch-history scraper).
+export const tvExtra = { painting: null, netflix: null };
+let paintingAt = 0, netflixAt = 0;
+export async function refreshTvExtra() {
+  const d = tvDisplay().state;
+  if (d === 'art' && Date.now() - paintingAt > 5 * 60_000) {
+    paintingAt = Date.now();
+    try { const j = await (await fetch(`${TV.haDash}/api/frame`, { signal: AbortSignal.timeout(5000) })).json(); tvExtra.painting = j.now ?? null; changed('atv', 'home'); }
+    catch { /* ha-dash down: no caption */ }
+  }
+  const app = atvb.usable() ? atvb.atv.state.app?.id : ha.attr(APPLE_TV.media, 'app_id');
+  if (app !== 'com.netflix.Netflix' && tvExtra.netflix) { tvExtra.netflix = null; netflixAt = 0; changed('atv', 'home'); }
+  if (tvAwake() && app === 'com.netflix.Netflix' && Date.now() - netflixAt > 2 * 60_000) {
+    netflixAt = Date.now();
+    try { const j = await (await fetch(`${TV.haDash}/api/netflix/now-playing`, { signal: AbortSignal.timeout(30_000) })).json(); tvExtra.netflix = j.title ? j : null; changed('atv', 'home'); }
+    catch { /* no scraper result */ }
+  }
+}
+setInterval(refreshTvExtra, 60_000);
+
+// ── Apple TV / lights / doorbell state from HA ───────────────────────
+export const door = { ringAt: NaN, popupUntil: 0 };
+const HA_TAGS = new Map([
+  [APPLE_TV.media, 'atv'], [APPLE_TV.remote, 'atv'], [TV.watts, 'tv'], [TV.frameScreen, 'atv'],
+  ...LIGHTS.map((l) => [l.id, 'lights']),
+  [DOORBELL.ring, 'door'], [DOORBELL.person, 'door'],
+  ['sun.sun', 'theme'], ['input_select.hub_mode', 'theme']
+]);
+let lastBand = null, lastNight = null;
+const lastStep = new Map();
+export function startHa() {
+  ha.on('state', (id, ns, os) => {
+    const tag = HA_TAGS.get(id);
+    if (tag === 'tv') {
+      // watts change all the time; only a change of band (off / art / on) matters
+      const band = tvDisplay().state;
+      if (band !== lastBand) { lastBand = band; changed('atv', 'music', 'home'); refreshTvExtra(); }
+    } else if (tag === 'theme') {
+      // sun.sun changes every few minutes (elevation); only a flip between day and night matters
+      const n = isNight();
+      if (n !== lastNight) { lastNight = n; changed('theme'); }
+    } else if (tag) changed(tag, 'home');
+    if (id === DOORBELL.ring && ns && ns.state !== os?.state) onRing(ns.state);
+  });
+  ha.on('ready', () => { door.ringAt = Date.parse(ha.state(DOORBELL.ring, '')) || NaN; lastNight = isNight(); lastBand = tvDisplay().state; changed('atv', 'lights', 'door', 'home', 'theme'); });
+  ha.on('status', () => changed('home'));
+  ha.start();
+  atvb.startAtv(() => changed('atv', 'home'));
+}
+function onRing(iso) {
+  const t = Date.parse(iso);
+  if (!isFinite(t)) return;
+  door.ringAt = t;
+  changed('door', 'home');
+  if (Date.now() - t > DOORBELL.freshMs) return;
+  door.popupUntil = Date.now() + DOORBELL.popupSeconds * 1000;
+  bus.emit('popup', { id: 'doorbell', until: door.popupUntil });
+}
+
+// ── actions ──────────────────────────────────────────────────────────
+const b64 = { enc: (s) => Buffer.from(s).toString('base64url'), dec: (s) => Buffer.from(s, 'base64url').toString() };
+export { b64 };
+const LR = MUSIC.player;
+const pcmd = (cmd, args = {}, player = LR) => ma.maCall(`players/cmd/${cmd}`, { player_id: player, ...args });
+const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
+
+async function playWithRecovery(fn) {
+  try { await fn(); }
+  catch (e) {
+    if (!/simultaneous|stream/i.test(e.message)) throw e;
+    toast('Freeing Spotify…');
+    if (await ma.recoverSpotify()) await fn(); else throw e;
+  }
+}
+
+const atvCmd = (command, extra = {}) => ha.call('remote', 'send_command', { command, ...extra }, { entity_id: APPLE_TV.remote });
+
+/** Run an action string. Throws on failure; the caller shows a toast. */
+export async function run(a) {
+  const [verb, ...rest] = a.split(':');
+  const arg = rest.join(':');
+  const p = lrPlayer();
+  switch (verb) {
+    // music transport
+    case 'music.toggle': return pcmd('play_pause');
+    case 'music.play': return pcmd('play');
+    case 'music.pause': return pcmd('pause');
+    case 'music.next': return pcmd('next');
+    case 'music.prev': return pcmd('previous');
+    case 'music.vol+': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) + MUSIC.volumeStep) });
+    case 'music.vol-': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) - MUSIC.volumeStep) });
+    case 'music.vol': return pcmd('volume_set', { volume_level: clamp(Number(arg)) });
+    case 'music.mute': return pcmd('volume_mute', { muted: !p?.volume_muted });
+    case 'music.shuffle': return ma.setShuffle(LR, !music.queue?.shuffle_enabled);
+    case 'music.repeat': {
+      const next = { off: 'all', all: 'one', one: 'off' }[music.queue?.repeat_mode ?? 'off'] ?? 'off';
+      return ma.setRepeat(LR, next);
+    }
+    case 'music.clear': return ma.clearQueue(LR);
+    case 'music.tvaudio': return pcmd('select_source', { source: 'tv' });
+    case 'spotify.fix': return ma.recoverSpotify().then((did) => toast(did ? 'Spotify reloaded' : 'Nothing to fix'));
+
+    // library: play:<option>:<b64 uri>  option = play | next | add | shuffle
+    case 'play': {
+      const [opt, enc] = [rest[0], rest[1]];
+      const uri = b64.dec(enc);
+      if (opt === 'shuffle') { await ma.setShuffle(LR, true); return playWithRecovery(() => ma.playMedia(LR, uri, 'replace')); }
+      await playWithRecovery(() => ma.playMedia(LR, uri, opt === 'play' ? 'replace' : opt));
+      if (opt === 'next' || opt === 'add') toast(opt === 'next' ? 'Playing next' : 'Added to queue');
+      return;
+    }
+    // playfrom:<b64 container uri>:<b64 track uri> - play an album/playlist starting at a track
+    case 'playfrom': {
+      const [c, t] = [b64.dec(rest[0]), b64.dec(rest[1])];
+      const item = await itemInfo(t);
+      return playWithRecovery(() => ma.playMedia(LR, c, 'replace', item.itemId));
+    }
+    case 'queue.jump': return ma.playIndex(LR, Number(arg));
+
+    // rooms
+    case 'room.join': return ma.maCall('players/cmd/set_members', { target_player: LR, player_ids_to_add: [arg] });
+    case 'room.leave': return ma.maCall('players/cmd/set_members', { target_player: LR, player_ids_to_remove: [arg] });
+    case 'room.send': return ma.transferQueue(LR, arg).then(() => toast('Music moved'));
+    case 'room.take': return ma.transferQueue(arg, LR).then(() => toast('Music moved here'));
+    case 'room.toggle': return pcmd('play_pause', {}, arg);
+    case 'room.vol+': case 'room.vol-': {
+      const rp = music.players.get(arg);
+      const step = verb.endsWith('+') ? 4 : -4;
+      return pcmd('volume_set', { volume_level: clamp((rp?.volume_level ?? 0) + step) }, arg);
+    }
+
+    // Apple TV: ha-dash's native bridge first (pyatv Companion), HA's apple_tv integration as fallback.
+    // atv:<button>  atvh:<button> (hold)  button = up down left right ok back home play_pause fwd rew next previous cc apps
+    case 'atv': case 'atvh': {
+      const map = { ok: 'select', back: 'menu', fwd: 'skip_forward', rew: 'skip_backward' };
+      const hold = verb === 'atvh' || arg === 'cc';
+      const name = arg === 'cc' ? 'home' : map[arg] ?? arg;
+      if (atvb.usable()) {
+        if (arg === 'apps') { await atvb.press('home'); await new Promise((r) => setTimeout(r, 120)); return atvb.press('home'); } // app switcher
+        return atvb.press(name, hold);
+      }
+      if (arg === 'apps') return atvCmd(['home', 'home'], { delay_secs: 0.15 });
+      return atvCmd(arg === 'cc' ? 'home_hold' : name, hold && arg !== 'cc' ? { hold_secs: 1 } : {});
+    }
+    // TV power = the Apple TV's: waking it wakes the Frame and sleeping it turns the Frame off, over HDMI-CEC.
+    // On/off is judged by the AV socket (tvAwake), since HA's Apple TV state and the bridge both go stale.
+    case 'atv.power': case 'tv.power': {
+      const on = !tvAwake();
+      if (atvb.usable()) return atvb.power(on);
+      return ha.call('remote', on ? 'turn_on' : 'turn_off', {}, { entity_id: APPLE_TV.remote });
+    }
+    // atv.app:<bundle id or app name>
+    case 'atv.app': {
+      const byId = atvb.atv.apps.find((x) => x.id === arg);
+      if (byId && atvb.usable()) return atvb.launch(byId.id);
+      return ha.call('media_player', 'select_source', { source: byId?.name ?? arg }, { entity_id: APPLE_TV.media });
+    }
+    case 'atv.vol+': return pcmd('volume_set', { volume_level: clamp((music.players.get(APPLE_TV.volumePlayer)?.volume_level ?? 0) + MUSIC.volumeStep) }, APPLE_TV.volumePlayer);
+    case 'atv.vol-': return pcmd('volume_set', { volume_level: clamp((music.players.get(APPLE_TV.volumePlayer)?.volume_level ?? 0) - MUSIC.volumeStep) }, APPLE_TV.volumePlayer);
+    case 'atv.mute': return pcmd('volume_mute', { muted: !music.players.get(APPLE_TV.volumePlayer)?.volume_muted }, APPLE_TV.volumePlayer);
+    // lights: light:<entity>:<pct>  (0 = off)
+    case 'light': {
+      const [id, pct] = [rest[0], Number(rest[1])];
+      if (!LIGHTS.some((l) => l.id === id)) throw new Error('unknown light');
+      if (!(pct >= 0 && pct <= 100)) throw new Error('bad level'); // NaN used to fall through to turn_off
+      lastStep.delete(id); // a tap overrides what a held arrow last sent
+      return pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id });
+    }
+    case 'light.toggle':
+      if (!LIGHTS.some((l) => l.id === arg)) throw new Error('unknown light');
+      lastStep.delete(arg); // otherwise an arrow within 3 s would step from the level sent before the toggle
+      return ha.call('light', 'toggle', {}, { entity_id: arg });
+    // light.step:<entity>:<-1|1>  arrow keys on a focused light row: one level down or up (Off / 25 / 50 / 100, or Off / On).
+    // A held arrow repeats faster than HA reports back, so the next step starts from the level just sent (for 3 s).
+    case 'light.step': {
+      const [id, dir] = [rest[0], Math.sign(Number(rest[1]))];
+      const l = LIGHTS.find((x) => x.id === id);
+      if (!l || !dir) throw new Error('unknown light');
+      const levels = l.onOff ? [0, 100] : LIGHT_LEVELS;
+      const sent = lastStep.get(id);
+      const cur = sent && Date.now() - sent.at < 3000 ? sent.pct : ha.state(id) !== 'on' ? 0 : Math.round(((ha.attr(id, 'brightness') ?? 255) / 255) * 100);
+      // nearest level at or beyond the current one in the direction of travel
+      const i = dir > 0 ? levels.findIndex((v) => v > cur + 2) : levels.findLastIndex((v) => v < cur - 2);
+      if (i < 0) return { ok: true, note: dir > 0 ? 'already full' : 'already off' };
+      const pct = levels[i];
+      lastStep.set(id, { pct, at: Date.now() });
+      return pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id });
+    }
+    case 'scene': {
+      if (!SCENES.some((s) => s.id === arg)) throw new Error('unknown scene');
+      lastStep.clear();
+      return ha.call('scene', 'turn_on', {}, { entity_id: arg });
+    }
+    case 'lights.off': {
+      // as the wall tablet's All off: the downstairs lights that are on, in one call; nothing if none is
+      lastStep.clear();
+      const on = ALL_OFF.filter((id) => ha.state(id) === 'on');
+      return on.length ? ha.call('light', 'turn_off', {}, { entity_id: on }) : undefined;
+    }
+
+    case 'door.dismiss': door.popupUntil = 0; bus.emit('popup', { id: null }); return;
+    case 'door.test': door.popupUntil = Date.now() + DOORBELL.popupSeconds * 1000; bus.emit('popup', { id: 'doorbell', until: door.popupUntil }); return;
+    case 'noop': return;
+  }
+  throw new Error(`unknown action ${a}`);
+}

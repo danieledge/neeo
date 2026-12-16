@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>NEEO · Living Room</title>
+<link rel="stylesheet" href="sim.css">
+</head>
+<body>
+<main class="remote">
+  <div class="bezel">
+    <div class="screen-wrap" id="wrap">
+      <div class="screen" id="screen"></div>
+    </div>
+  </div>
+  <div class="keys" aria-label="Hardware keys">
+    <div class="krow">
+      <button class="k" data-key="BACK">Back</button>
+      <button class="k" data-key="HOME">Home</button>
+      <button class="k" data-key="MENU">Menu</button>
+    </div>
+    <div class="dpad">
+      <button class="k up" data-key="UP" aria-label="Up">▲</button>
+      <button class="k left" data-key="LEFT" aria-label="Left">◀</button>
+      <button class="k ok" data-key="OK">OK</button>
+      <button class="k right" data-key="RIGHT" aria-label="Right">▶</button>
+      <button class="k down" data-key="DOWN" aria-label="Down">▼</button>
+    </div>
+    <div class="krow three">
+      <button class="k" data-key="VOLUP">Vol +</button>
+      <button class="k" data-key="MUTE">Mute</button>
+      <button class="k" data-key="CHUP">Ch +</button>
+      <button class="k" data-key="VOLDOWN">Vol −</button>
+      <button class="k" data-key="POWER">Power</button>
+      <button class="k" data-key="CHDOWN">Ch −</button>
+    </div>
+    <p class="hint">Keyboard: arrows, Enter = OK, Backspace = Back, H = Home, M = Menu, +/− volume, [ ] channel, 0 = mute. Swipe or drag the screen sideways. Hold a button for its long press.</p>
+  </div>
+</main>
+<script type="module" src="sim.js"></script>
+</body>
+</html>

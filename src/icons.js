@@ -1,0 +1,24 @@
+// Icons: Lucide, as in ha-dash and the Car Thing (stroke 2; STYLE-GUIDE section 7). Our names -> Lucide names.
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+const MAP = {
+  play: 'play', pause: 'pause', next: 'skip-forward', prev: 'skip-back', fwd: 'fast-forward', rew: 'rewind',
+  shuffle: 'shuffle', repeat: 'repeat', repeat1: 'repeat-1', 'vol-': 'volume-1', 'vol+': 'volume-2', mute: 'volume-x',
+  queue: 'list-music', library: 'library-big', rooms: 'speaker', music: 'music', tv: 'tv', power: 'power',
+  back: 'chevron-left', plus: 'plus', light: 'lightbulb', scene: 'sparkles', camera: 'video', clear: 'list-x',
+  up: 'chevron-up', down: 'chevron-down', left: 'chevron-left', right: 'chevron-right', apps: 'layout-grid',
+  refresh: 'refresh-cw', bell: 'bell', home: 'house',
+  sun: 'sun', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio'
+};
+// Filled shapes for the transport glyphs (as the Car Thing draws play/pause), outline for the rest
+const FILLED = new Set(['play', 'pause', 'next', 'prev', 'fwd', 'rew']);
+
+const dir = path.join(path.dirname(createRequire(import.meta.url).resolve('lucide-static/package.json')), 'icons');
+export const ICONS = {};
+for (const [ours, lucide] of Object.entries(MAP)) {
+  const svg = readFileSync(path.join(dir, `${lucide}.svg`), 'utf8');
+  const inner = svg.slice(svg.indexOf('>', svg.indexOf('<svg')) + 1, svg.lastIndexOf('</svg>')).trim();
+  ICONS[ours] = { inner, filled: FILLED.has(ours) };
+}

@@ -1,0 +1,247 @@
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2 and v3.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { STOCK, CODE_PATCHES, FW_BUILDS, FwRefused, cksum, parseManifest, patchedManifest, checkStockFile, checkPatchedImage, fwGate, fwBody, fwPatchOn, fwPatchWhich, loadPatched, FW_PATH } from '../src/fwpatch.js';
+
+const D = new URL('../data/firmware/', import.meta.url);
+const rd = (p) => readFileSync(new URL(p, D));
+const app = rd('stock/neeo_release.bin'), rec = rd('stock/recovery_release.bin'), boot = rd('stock/bootloader_release.bin'), xml = rd('stock/neeo.xml').toString('latin1');
+const poc = rd('poc/neeo_release.bin'), verify = JSON.parse(rd('poc/verify.json'));
+const H = '/1c5e991f04ecf55708298be91907df8894a0c38c';
+const refused = (fn, re) => assert.throws(fn, (e) => e instanceof FwRefused && (!re || re.test(e.message)));
+const flip = (buf, at) => { const b = Buffer.from(buf); b[at] ^= 1; return b; };
+const reheader = (b) => { b.writeUInt32LE(cksum(b.subarray(12)), 0); return b; };
+
+test('cksum is the POSIX cksum the manifest uses', () => {
+  assert.equal(cksum(Buffer.from('123456789')), 930766865); // `printf 123456789 | cksum`
+  assert.equal('0x' + cksum(app).toString(16), STOCK.app.crc);
+  assert.equal('0x' + cksum(rec).toString(16), STOCK.recovery.crc);
+  assert.equal('0x' + cksum(boot).toString(16), STOCK.bootloader.crc);
+});
+
+test('the brain\'s manifest parses and carries the pinned stock values', () => {
+  const m = parseManifest(xml);
+  assert.deepEqual(m, { v: '0.53.8', f: `${H}/neeo_release.bin`, crc: STOCK.app.crc, r: `${H}/recovery_release.bin`, rcrc: STOCK.recovery.crc, b: `${H}/bootloader_release.bin`, bcrc: STOCK.bootloader.crc });
+});
+
+test('patched manifest: only the text inside <crc> differs from the brain\'s', () => {
+  const out = patchedManifest(xml, verify.crc);
+  assert.equal(out.length, xml.length);
+  assert.equal(out.replace(`<crc>${verify.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  const m = parseManifest(out);
+  assert.equal(m.rcrc, '0xf78e7c6a');
+  assert.equal(m.bcrc, '0x4aa8d510');
+  assert.equal(m.v, '0.53.8');
+  assert.equal(m.r, `${H}/recovery_release.bin`);
+  assert.equal(m.b, `${H}/bootloader_release.bin`);
+  assert.equal(m.f, `${H}/neeo_release.bin`);
+});
+
+test('REFUSED: a deliberately wrong rcrc', () => refused(() => patchedManifest(xml.replace('<rcrc>0xf78e7c6a', '<rcrc>0xf78e7c6b'), verify.crc), /rcrc/));
+test('REFUSED: a wrong bcrc', () => refused(() => patchedManifest(xml.replace('<bcrc>0x4aa8d510', '<bcrc>0x00000000'), verify.crc), /bcrc/));
+test('REFUSED: rcrc and bcrc swapped', () => refused(() => patchedManifest(xml.replace('0xf78e7c6a', 'X').replace('0x4aa8d510', '0xf78e7c6a').replace('X', '0x4aa8d510'), verify.crc), /rcrc/));
+test('REFUSED: another version (would take the upgrade path)', () => refused(() => patchedManifest(xml.replace('0.53.8', '0.53.9'), verify.crc), /version/));
+test('REFUSED: recovery or bootloader path changed', () => {
+  refused(() => patchedManifest(xml.replace('recovery_release.bin', 'recovery_patched.bin'), verify.crc), /expected form/);
+  refused(() => patchedManifest(xml.replace('bootloader_release.bin</b>', 'neeo_release.bin</b>'), verify.crc), /expected form/);
+  refused(() => patchedManifest(xml.replace(`<b>${H}`, '<b>/0000000000000000000000000000000000000000'), verify.crc), /one folder/);
+});
+test('REFUSED: anything unexpected in the manifest', () => {
+  refused(() => patchedManifest(xml.replace('<rec></rec>', '<rec>x</rec>'), verify.crc));
+  refused(() => patchedManifest(xml + '<fw/>', verify.crc));
+  refused(() => patchedManifest('', verify.crc));
+  refused(() => patchedManifest(undefined, verify.crc));
+  refused(() => patchedManifest(xml.replace('0x1e6eea06', '0x1e6eea07'), verify.crc), /app crc/);
+});
+test('REFUSED: a malformed or stock patched crc', () => {
+  refused(() => patchedManifest(xml, '0x123'));
+  refused(() => patchedManifest(xml, '0xE3AB125E'));
+  refused(() => patchedManifest(xml, '0x1e6eea06</crc><rcrc>0x00000000</rcrc><crc>0x1e6eea06'));
+  refused(() => patchedManifest(xml, STOCK.app.crc));
+});
+
+test('stock recovery and bootloader pass; one changed bit, a short file or the wrong file is REFUSED', () => {
+  assert.ok(checkStockFile('recovery', rec));
+  assert.ok(checkStockFile('bootloader', boot));
+  for (const [k, b] of [['recovery', rec], ['bootloader', boot]]) {
+    refused(() => checkStockFile(k, flip(b, 0)));
+    refused(() => checkStockFile(k, flip(b, b.length - 1)));
+    refused(() => checkStockFile(k, flip(b, 100_000)));
+    refused(() => checkStockFile(k, b.subarray(0, b.length - 1)));
+    refused(() => checkStockFile(k, Buffer.concat([b, Buffer.alloc(1)])));
+    refused(() => checkStockFile(k, undefined));
+  }
+  refused(() => checkStockFile('bootloader', rec));
+  refused(() => checkStockFile('recovery', boot));
+  refused(() => checkStockFile('nosuch', boot));
+});
+
+test('the patched image passes; any change outside the ROMFS, to the version or to the verified file is REFUSED', () => {
+  assert.equal(checkPatchedImage(poc, app, verify), verify.crc);
+  assert.equal(poc.length, app.length);
+  refused(() => checkPatchedImage(reheader(flip(poc, 0x1000)), app, verify), /before the ROMFS/);          // a code byte
+  refused(() => checkPatchedImage(reheader(flip(poc, 12)), app, verify), /before the ROMFS/);              // the vector table
+  refused(() => checkPatchedImage(reheader(flip(poc, STOCK.romOff + STOCK.romUsed + 5)), app, verify), /after the ROMFS/);
+  refused(() => checkPatchedImage(flip(poc, 9), app, verify), /version/);
+  refused(() => checkPatchedImage(flip(poc, 0), app, verify), /header cksum/);
+  refused(() => checkPatchedImage(flip(poc, STOCK.romOff + 5000), app, verify), /header cksum/);
+  refused(() => checkPatchedImage(reheader(flip(poc, STOCK.romOff + 5000)), app, verify), /verify_poc/);   // inside the ROMFS but not the verified file
+  refused(() => checkPatchedImage(poc, app, { ...verify, passed: false }), /verify_poc/);
+  refused(() => checkPatchedImage(poc, app, undefined), /verify_poc/);
+  refused(() => checkPatchedImage(app, app, verify), /stock image/);
+  refused(() => checkPatchedImage(poc, flip(app, 0x2000), verify));                                        // the brain's app is not stock
+  refused(() => checkPatchedImage(Buffer.concat([poc, Buffer.alloc(4)]), app, verify));
+});
+
+const brain = (over = {}) => async (p) => {
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot, ...over };
+  if (!files[p]) throw new Error(`brain 404 ${p}`);
+  return files[p];
+};
+const gateArgs = (over) => ({ get: brain(over), manifestPath: `${H}/neeo.xml`, patchedImage: poc, verify });
+
+test('the whole gate against a stock brain: patched manifest and image, stock recovery and bootloader', async () => {
+  const g = await fwGate(gateArgs());
+  assert.equal(g.manifest.toString('latin1'), patchedManifest(xml, verify.crc));
+  assert.ok(g.image.equals(poc));
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  assert.equal(g.paths.rcrc, STOCK.recovery.crc);
+  assert.equal(g.paths.bcrc, STOCK.bootloader.crc);
+});
+test('the whole gate REFUSES: wrong rcrc on the brain, changed bootloader or recovery bytes, missing file, brain down', async () => {
+  const bad = async (over, re) => assert.rejects(fwGate(gateArgs(over)), (e) => (re ? e instanceof FwRefused && re.test(e.message) : true));
+  await bad({ [`${H}/neeo.xml`]: Buffer.from(xml.replace('0xf78e7c6a', '0xdeadbeef'), 'latin1') }, /rcrc/);
+  await bad({ [`${H}/neeo.xml`]: Buffer.from(xml.replace('0x4aa8d510', '0xdeadbeef'), 'latin1') }, /bcrc/);
+  await bad({ [`${H}/bootloader_release.bin`]: flip(boot, 77) }, /bootloader_release/);
+  await bad({ [`${H}/recovery_release.bin`]: flip(rec, 77) }, /recovery_release/);
+  await bad({ [`${H}/bootloader_release.bin`]: rec }, /bootloader_release/);
+  await bad({ [`${H}/neeo_release.bin`]: flip(app, 5000) }, /neeo_release/);
+  await bad({ [`${H}/recovery_release.bin`]: undefined });
+  await assert.rejects(fwGate({ ...gateArgs(), get: async () => { throw new Error('timeout'); } }));
+  await assert.rejects(fwGate({ ...gateArgs(), patchedImage: reheader(flip(poc, 0x3000)) }), FwRefused);
+  await assert.rejects(fwGate({ ...gateArgs(), manifestPath: '/0000000000000000000000000000000000000000/neeo.xml', get: async (p) => brain()(p.replace(/^\/0{40}/, H)) }), FwRefused);
+});
+
+test('bodies sent with the switch on: same length as the brain\'s; ranges; a changed stock file is refused mid-relay', async () => {
+  const g = await fwGate(gateArgs());
+  const m = fwBody('neeo.xml', g, 200, undefined, Buffer.from(xml, 'latin1'));
+  assert.equal(m.length, 323);
+  assert.ok(m.equals(g.manifest));
+  assert.ok(fwBody('neeo_release.bin', g, 200, undefined, app).equals(poc));
+  assert.ok(fwBody('neeo_release.bin', g, 206, `bytes 1000-1999/${app.length}`, app.subarray(1000, 2000)).equals(poc.subarray(1000, 2000)));
+  assert.ok(fwBody('recovery_release.bin', g, 200, undefined, rec).equals(rec));
+  assert.ok(fwBody('bootloader_release.bin', g, 200, undefined, boot).equals(boot));
+  assert.ok(fwBody('bootloader_release.bin', g, 206, `bytes 0-99/${boot.length}`, boot.subarray(0, 100)).equals(boot.subarray(0, 100)));
+  refused(() => fwBody('bootloader_release.bin', g, 200, undefined, flip(boot, 9)), /changed/);
+  refused(() => fwBody('recovery_release.bin', g, 200, undefined, flip(rec, 9)), /changed/);
+  refused(() => fwBody('bootloader_release.bin', g, 200, undefined, boot.subarray(1)));
+  refused(() => fwBody('neeo.xml', g, 200, undefined, Buffer.from(xml.replace('0xf78e7c6a', '0x00000000'), 'latin1')), /changed/);
+  refused(() => fwBody('neeo_release.bin', g, 404, undefined, Buffer.alloc(0)));
+  refused(() => fwBody('neeo_release.bin', g, 206, 'bytes 0-99/5', app.subarray(0, 100)));
+  refused(() => fwBody('neeo_release.bin', g, 200, undefined, app.subarray(0, 100)));
+});
+
+test('the switch: off unless the file holds exactly the word on (first build) or v2', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'fwsw-'));
+  const f = path.join(d, 'fw-patch');
+  assert.equal(fwPatchOn(f), false);                       // no file
+  assert.equal(fwPatchWhich(f), null);
+  for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', null], ['v2 v3', null],
+    ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
+    writeFileSync(f, txt);
+    assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
+    assert.equal(fwPatchOn(f), want !== null, JSON.stringify(txt));
+  }
+});
+
+test('`on` keeps meaning the first build, the one installed on the remote (crc 0xe3ab125e)', () => {
+  const p1 = loadPatched('poc'), dflt = loadPatched();
+  assert.ok(p1.patchedImage.equals(dflt.patchedImage) && p1.patchedImage.equals(poc));
+  assert.equal(checkPatchedImage(p1.patchedImage, app, p1.verify), '0xe3ab125e');
+  refused(() => loadPatched('../stock'));
+  refused(() => loadPatched('nosuch'));
+});
+
+test('v2: passes the same gate; version, rcrc, bcrc, paths, recovery and bootloader as the brain\'s; only <crc> differs', async () => {
+  const v2 = loadPatched('v2');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v2 });
+  assert.equal(g.crc, v2.verify.crc);
+  assert.notEqual(g.crc, '0xe3ab125e');
+  assert.notEqual(g.crc, STOCK.app.crc);
+  assert.equal(v2.patchedImage.length, app.length);
+  assert.equal(v2.patchedImage.subarray(8, 12).toString('hex'), app.subarray(8, 12).toString('hex'));
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  // v2's verify.json does not vouch for the first build, nor the other way round
+  refused(() => checkPatchedImage(poc, app, v2.verify), /verification/);
+  refused(() => checkPatchedImage(v2.patchedImage, app, verify), /verification/);
+  // a wrong rcrc from the brain still refuses with the v2 image
+  await assert.rejects(fwGate({ get: async (p) => (p.endsWith('neeo.xml') ? Buffer.from(xml.replace('0xf78e7c6a', '0xf78e7c6b'), 'latin1') : files[p]), manifestPath: `${H}/neeo.xml`, ...v2 }), (e) => e instanceof FwRefused);
+});
+
+test('only the four firmware paths are ever touched', () => {
+  for (const p of [`${H}/neeo.xml`, `${H}/neeo_release.bin`, `${H}/recovery_release.bin`, `${H}/bootloader_release.bin`]) assert.ok(FW_PATH.test(p));
+  for (const p of ['/projects/home/tr2/gui_xml', '/tr2firmware/neeo.xml', `${H}/other.bin`, `${H}/neeo.xml/x`, `/x${H}/neeo.xml`]) assert.ok(!FW_PATH.test(p));
+});
+
+test('v3: v2 plus the five pinned code patches passes the gate; only <crc> differs in the manifest', async () => {
+  const v3 = loadPatched('v3'), v2 = loadPatched('v2');
+  assert.equal(FW_BUILDS.v3, 'v3');
+  assert.equal(v3.codePatches, CODE_PATCHES.v3);
+  assert.equal(v3.codePatches.length, 5);
+  assert.deepEqual(loadPatched('v2').codePatches, []);
+  assert.deepEqual(loadPatched('poc').codePatches, []);
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v3 });
+  assert.equal(g.crc, v3.verify.crc);
+  assert.equal(g.crc, '0x3b1613b5');
+  for (const c of [STOCK.app.crc, '0xe3ab125e', v2.verify.crc]) assert.notEqual(g.crc, c);
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  assert.equal(v3.patchedImage.length, app.length);
+  assert.equal(v3.patchedImage.subarray(8, 12).toString('hex'), STOCK.versionBytes);
+  // v3 = v2 outside the patch sites and the header cksum; the ROMFS is v2's
+  const sites = v3.codePatches.flatMap((p) => Array.from({ length: p.old.length / 2 }, (_, i) => p.at + i));
+  for (let i = 4; i < app.length; i++) if (v3.patchedImage[i] !== v2.patchedImage[i]) assert.ok(sites.includes(i), `byte ${i} differs from v2`);
+  for (const p of v3.codePatches) {
+    assert.equal(app.subarray(p.at, p.at + p.old.length / 2).toString('hex'), p.old);
+    assert.equal(v3.patchedImage.subarray(p.at, p.at + p.new.length / 2).toString('hex'), p.new);
+  }
+});
+
+test('v3 REFUSED: without its code patches, with one patch missing or changed, or with any other code byte changed', () => {
+  const v3 = loadPatched('v3'), v2 = loadPatched('v2');
+  const ok = (img, pins = v3.codePatches, vf = v3.verify) => checkPatchedImage(img, app, vf, pins);
+  assert.equal(ok(v3.patchedImage), v3.verify.crc);
+  refused(() => checkPatchedImage(v3.patchedImage, app, v3.verify), /before the ROMFS/);           // no pins: code differs
+  refused(() => ok(v3.patchedImage, v3.codePatches.slice(1)), /before the ROMFS/);                // one pin missing
+  refused(() => ok(v3.patchedImage, v3.codePatches.map((p, i) => (i ? p : { ...p, new: 'd4ce' }))), /before the ROMFS/); // other new bytes
+  refused(() => ok(v3.patchedImage, v3.codePatches.map((p, i) => (i ? p : { ...p, old: 'd4ce' }))), /stock bytes/);      // old bytes wrong
+  refused(() => ok(v3.patchedImage, [...v3.codePatches].reverse()), /bad code patch/);           // out of order
+  refused(() => ok(v3.patchedImage, [{ at: 0, old: '00', new: '01' }]), /bad code patch/);        // the header
+  refused(() => ok(v3.patchedImage, [{ at: 12, old: app.subarray(12, 16).toString('hex'), new: '00000000' }]), /bad code patch/); // vector table
+  refused(() => ok(v3.patchedImage, [{ at: STOCK.romOff - 1, old: app.subarray(STOCK.romOff - 1, STOCK.romOff + 1).toString('hex'), new: '0000' }]), /bad code patch/); // into the ROMFS
+  refused(() => ok(v3.patchedImage, [{ at: 0x2000, old: '', new: '' }]), /bad code patch/);
+  refused(() => ok(reheader(flip(v3.patchedImage, 0x1000))), /before the ROMFS/);               // a code byte outside the sites
+  refused(() => ok(reheader(flip(v3.patchedImage, CODE_PATCHES.v3[0].at))), /before the ROMFS/); // a site byte changed
+  refused(() => ok(reheader(flip(v3.patchedImage, STOCK.romOff + STOCK.romUsed + 5))), /after the ROMFS/);
+  refused(() => ok(flip(v3.patchedImage, 0)), /header cksum/);
+  refused(() => ok(v3.patchedImage, v3.codePatches, v2.verify), /verification/);                  // v2's verify.json does not vouch for v3
+  refused(() => ok(v2.patchedImage, v3.codePatches, v2.verify), /before the ROMFS/);              // v2 lacks the patches
+  refused(() => ok(v3.patchedImage, v3.codePatches, { ...v3.verify, passed: false }), /verification/);
+});
+
+test('v3 REFUSED by the whole gate when the brain is not stock', async () => {
+  const v3 = loadPatched('v3');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v3 });
+  await assert.rejects(run({ [`${H}/neeo.xml`]: Buffer.from(xml.replace('0xf78e7c6a', '0xf78e7c6b'), 'latin1') }), FwRefused);
+  await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/neeo_release.bin`]: flip(app, CODE_PATCHES.v3[2].at) }), FwRefused);
+});

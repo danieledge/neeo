@@ -1,0 +1,165 @@
+// Firmware patch gate (docs/REMOTE-ASSETS.md §10). Decides whether the remote may be offered the patched APP image
+// (data/firmware/poc/neeo_release.bin: stock code, fonts added to its ROMFS) instead of the brain's stock one.
+//
+// The rule that matters: the running app rewrites its RECOVERY and BOOTLOADER when the manifest or the files it is
+// given differ from what is installed, and a bad bootloader write bricks the remote. So nothing here ever builds,
+// stores or alters a recovery or bootloader image. They are only ever relayed from the brain, and with the switch on
+// they are additionally compared with the stock values pinned below; on ANY doubt the answer is "refuse": the caller
+// then relays the brain's own manifest and files untouched, exactly as with the switch off.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+// The brain's /opt/tr2 files (dated 2019-02-01), checked against the brain on 2026-12-15.
+export const STOCK = Object.freeze({
+  version: '0.53.8',
+  versionBytes: '00350800',
+  app: Object.freeze({ file: 'neeo_release.bin', size: 1065468, crc: '0x1e6eea06', sha256: '41b3c82015990096f9c47997107ee6a111867b730b15b9af0cca514f49ae6c78' }),
+  recovery: Object.freeze({ file: 'recovery_release.bin', size: 415616, crc: '0xf78e7c6a', sha256: 'd96322d458218cf88d7c234c689ed8995887c479fe8c6ad05a214e51959697f4' }),
+  bootloader: Object.freeze({ file: 'bootloader_release.bin', size: 253952, crc: '0x4aa8d510', sha256: '84127e5750abbcdb48bc7e1df8d8b5b8eb7f34cdca035e55fd0263d729a30e47' }),
+  romOff: 0x8ce28,    // the ROMFS inside the app image (file offset) ...
+  romUsed: 390230,    // ... and the bytes it occupies; only these (and the header cksum) may differ from stock
+  slot: 0x08200000 - 0x080E0000 // an app image must end before 0x08200000
+});
+
+// Code patches a build may carry (docs/FIRMWARE-V3.md, tools/fw/v3_patches.py), pinned here and never read from the
+// build's own files: file offset, the stock bytes that must be there, and the bytes the build puts there. Outside these
+// exact sites, the ROMFS and the header cksum, a patched image must equal stock byte for byte.
+const P = (at, old, nu, what) => Object.freeze({ at, old, new: nu, what });
+export const CODE_PATCHES = Object.freeze({
+  v3: Object.freeze([
+    P(0x0b9ea, 'ced4', '00bf', 'P2a poll queue every StateManager tick'),
+    P(0x0dc40, '4ff4fa72', '4ff0c802', 'P3 first poll after a key at +200 ms'),
+    P(0x0e16c, '4ff49670', '4ff01400', 'P1 20 ms (was 300) after each picture'),
+    P(0x0ea16, '4ff4fa70', '4ff03200', 'P6 reconnect wait in 50 ms steps'),
+    P(0x2198e, '4ff47a70002139f0eefe14f0ff0401d0002ee3d1', '002e07d04ff47a70002139f0ecfee4b2002ce3d1', 'P5 no 1 s sleep after a good ping')
+  ])
+});
+
+export class FwRefused extends Error {}
+const refuse = (why) => { throw new FwRefused(why); };
+
+const TABLE = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i << 24; for (let k = 0; k < 8; k++) c = c & 0x80000000 ? (c << 1) ^ 0x04C11DB7 : c << 1; t[i] = c >>> 0; } return t; })();
+/** POSIX cksum of a buffer, as `cksum` prints it and as the manifest's crc/rcrc/bcrc give it. */
+export function cksum(buf) {
+  let c = 0;
+  for (let i = 0; i < buf.length; i++) c = ((c << 8) ^ TABLE[(c >>> 24) ^ buf[i]]) >>> 0;
+  for (let n = buf.length; n > 0; n = Math.floor(n / 256)) c = ((c << 8) ^ TABLE[(c >>> 24) ^ (n & 0xFF)]) >>> 0;
+  return (~c) >>> 0;
+}
+const hex8 = (n) => '0x' + n.toString(16).padStart(8, '0');
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+
+const MANIFEST = /^<fw xv="1"><v>([0-9.]+)<\/v><f>(\/[0-9a-f]{40}\/neeo_release\.bin)<\/f><crc>(0x[0-9a-f]{8})<\/crc><r>(\/[0-9a-f]{40}\/recovery_release\.bin)<\/r><rcrc>(0x[0-9a-f]{8})<\/rcrc><b>(\/[0-9a-f]{40}\/bootloader_release\.bin)<\/b><bcrc>(0x[0-9a-f]{8})<\/bcrc><rec><\/rec><git><\/git><\/fw>\n?$/;
+/** The manifest's fields, or a refusal if it is not exactly the shape the brain serves. */
+export function parseManifest(xml) {
+  const m = MANIFEST.exec(xml);
+  if (!m) refuse('the manifest is not in the expected form');
+  const [, v, f, crc, r, rcrc, b, bcrc] = m;
+  if (f.slice(0, 41) !== r.slice(0, 41) || f.slice(0, 41) !== b.slice(0, 41)) refuse('the three firmware paths are not in one folder');
+  return { v, f, crc, r, rcrc, b, bcrc };
+}
+
+/** The manifest to offer instead of the brain's: the brain's own bytes with only the text inside <crc> changed.
+ *  Refuses unless version, rcrc, bcrc (and the brain's app crc) are the stock values. */
+export function patchedManifest(brainXml, patchedCrc) {
+  if (typeof brainXml !== 'string') refuse('no manifest');
+  const m = parseManifest(brainXml);
+  if (m.v !== STOCK.version) refuse(`manifest version ${m.v}, not ${STOCK.version}`);
+  if (m.rcrc !== STOCK.recovery.crc) refuse(`manifest rcrc ${m.rcrc} is not the stock recovery's ${STOCK.recovery.crc}`);
+  if (m.bcrc !== STOCK.bootloader.crc) refuse(`manifest bcrc ${m.bcrc} is not the stock bootloader's ${STOCK.bootloader.crc}`);
+  if (m.crc !== STOCK.app.crc) refuse(`the brain's app crc ${m.crc} is not the stock ${STOCK.app.crc}`);
+  if (!/^0x[0-9a-f]{8}$/.test(patchedCrc) || patchedCrc === STOCK.app.crc) refuse(`bad patched crc ${patchedCrc}`);
+  const at = brainXml.indexOf(`<crc>${m.crc}</crc>`);
+  if (at < 0 || brainXml.indexOf(`<crc>`, at + 1) >= 0) refuse('no single <crc> element');
+  const out = brainXml.slice(0, at + 5) + patchedCrc + brainXml.slice(at + 5 + m.crc.length);
+  // belt and braces: read back what will be sent
+  const o = parseManifest(out);
+  if (o.v !== m.v || o.f !== m.f || o.r !== m.r || o.b !== m.b || o.rcrc !== STOCK.recovery.crc || o.bcrc !== STOCK.bootloader.crc || o.crc !== patchedCrc) refuse('patched manifest does not read back right');
+  if (out.length !== brainXml.length) refuse('patched manifest changed length');
+  for (let i = 0; i < out.length; i++) if (out[i] !== brainXml[i] && (i < at + 5 || i >= at + 5 + patchedCrc.length)) refuse(`patched manifest differs from the brain's outside <crc> at ${i}`);
+  return out;
+}
+
+/** A recovery or bootloader image as the brain serves it must be the pinned stock file, bit for bit. */
+export function checkStockFile(kind, buf) {
+  const s = STOCK[kind];
+  if (!s || !s.sha256) refuse(`unknown image ${kind}`);
+  if (!Buffer.isBuffer(buf)) refuse(`${s.file}: no data`);
+  if (buf.length !== s.size) refuse(`${s.file}: ${buf.length} bytes, stock is ${s.size}`);
+  if (hex8(cksum(buf)) !== s.crc) refuse(`${s.file}: cksum ${hex8(cksum(buf))}, stock is ${s.crc}`);
+  if (sha(buf) !== s.sha256) refuse(`${s.file}: sha256 is not the stock file's`);
+  return true;
+}
+
+/** The patched app image: stock everywhere outside the ROMFS (bar the pinned code patches `codePatches`, if any), a
+ *  right header, the stock version, the offline verification passed for exactly this file. Returns its manifest crc. */
+export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
+  checkStockFile('app', stockApp);
+  if (!Buffer.isBuffer(img)) refuse('no patched image');
+  if (img.length !== STOCK.app.size || img.length > STOCK.slot) refuse(`patched image is ${img.length} bytes, stock is ${STOCK.app.size}`);
+  if (img.subarray(8, 12).toString('hex') !== STOCK.versionBytes) refuse('patched image does not carry version 0.53.8');
+  if (img.readUInt32LE(4) !== img.length - 12) refuse('patched image: header length wrong');
+  if (img.readUInt32LE(0) !== cksum(img.subarray(12))) refuse('patched image: header cksum wrong');
+  const a = STOCK.romOff, b = STOCK.romOff + STOCK.romUsed;
+  if (img.subarray(a, a + 4).toString('latin1') !== '.moR' || stockApp.subarray(a, a + 4).toString('latin1') !== '.moR') refuse('no ROMFS where it should be');
+  const want = Buffer.from(stockApp.subarray(0, a));
+  let end = 0x1000;                                   // never the header or the vector table; sites in order, no overlap
+  for (const p of codePatches) {
+    const old = Buffer.from(p.old, 'hex'), nu = Buffer.from(p.new, 'hex');
+    if (!Number.isInteger(p.at) || p.at < end || p.at + old.length > a || old.length !== nu.length || !old.length) refuse(`bad code patch at ${p.at}`);
+    if (!want.subarray(p.at, p.at + old.length).equals(old)) refuse(`code patch at ${p.at}: stock bytes are not ${p.old}`);
+    nu.copy(want, p.at);
+    end = p.at + old.length;
+  }
+  if (!img.subarray(4, a).equals(want.subarray(4, a))) refuse('patched image differs from stock before the ROMFS (code!)');
+  if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
+  if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
+  const crc = hex8(cksum(img));
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py or verify_v3.py) has not passed for this exact file');
+  return crc;
+}
+
+/** The whole gate. `get(path)` fetches a path from the real brain (Buffer). Returns what to serve, or throws FwRefused. */
+export async function fwGate({ get, manifestPath, patchedImage, verify, codePatches = [] }) {
+  const xml = (await get(manifestPath)).toString('latin1');
+  const m = parseManifest(xml);
+  if (!manifestPath.startsWith(m.f.slice(0, 41))) refuse('the manifest names another folder than the one asked for');
+  const [recovery, bootloader, stockApp] = await Promise.all([get(m.r), get(m.b), get(m.f)]);
+  checkStockFile('recovery', recovery);
+  checkStockFile('bootloader', bootloader);
+  const crc = checkPatchedImage(patchedImage, stockApp, verify, codePatches);
+  const manifest = patchedManifest(xml, crc);
+  return { manifest: Buffer.from(manifest, 'latin1'), brainManifest: xml, image: patchedImage, crc, paths: m, recovery, bootloader };
+}
+
+const DIR = new URL('../data/', import.meta.url);
+/** The switch, data/brain/fw-patch, read on every request. `on` = the first patched image (data/firmware/poc, the
+ *  PoC of 2026-12-15), `v2` = data/firmware/v2 (adds the app logo fonts and the two disc fonts), `v3` = data/firmware/v3
+ *  (v2 plus the pinned CODE_PATCHES.v3). Anything else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3' };
+export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
+  try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
+}
+export const fwPatchOn = (file) => fwPatchWhich(file) !== null;
+export function loadPatched(build = 'poc') {
+  if (!Object.values(FW_BUILDS).includes(build)) refuse(`no such patched build: ${build}`);
+  const dir = new URL(`firmware/${build}/`, DIR);
+  return { patchedImage: readFileSync(new URL('neeo_release.bin', dir)), verify: JSON.parse(readFileSync(new URL('verify.json', dir), 'utf8')), codePatches: CODE_PATCHES[build] ?? [] };
+}
+export const FW_PATH = /^\/[0-9a-f]{40}\/(neeo\.xml|neeo_release\.bin|recovery_release\.bin|bootloader_release\.bin)$/;
+
+/** What to do with the brain's answer `buf` (status, Content-Range) to a firmware GET while the switch is on.
+ *  Returns the body to send; throws FwRefused if a recovery/bootloader answer is not stock (the caller answers 502). */
+export function fwBody(kind, gate, status, contentRange, buf) {
+  const want = kind === 'neeo.xml' ? gate.manifest : kind === 'neeo_release.bin' ? gate.image : kind === 'recovery_release.bin' ? gate.recovery : gate.bootloader;
+  const stock = kind === 'neeo.xml' ? Buffer.from(gate.brainManifest, 'latin1') : kind === 'neeo_release.bin' ? null : want;
+  let a = 0, b = want.length;
+  if (status === 206) {
+    const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(contentRange ?? '');
+    if (!m || +m[3] !== want.length || +m[2] < +m[1] || +m[2] >= want.length) refuse(`${kind}: unexpected Content-Range ${contentRange}`);
+    a = +m[1]; b = +m[2] + 1;
+  } else if (status !== 200) refuse(`${kind}: brain answered ${status}`);
+  if (buf.length !== b - a) refuse(`${kind}: brain sent ${buf.length} bytes, expected ${b - a}`);
+  if (stock && !buf.equals(stock.subarray(a, b))) refuse(`${kind}: the brain's bytes changed since the check`);
+  return want.subarray(a, b);
+}

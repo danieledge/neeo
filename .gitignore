@@ -1,0 +1,13 @@
+node_modules/
+.env
+*.env
+audit.log
+logs/
+data/
+docs/screens/
+__pycache__/
+*.pyc
+# contains doorbell camera stills: never commit camera screenshots
+docs/style/before-after.png
+# stock NEEO glyphs rendered from the firmware: not ours to publish
+docs/style/icon-font.png

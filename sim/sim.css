@@ -1,0 +1,71 @@
+/* Moonlit theme, as ha-dash (phone, wall tablet) and the Car Thing. Screen colours come from the server (src/theme.js);
+   these variables are the night/day fallbacks plus the sim's own chrome. */
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 300 700; font-display: block; src: url('fonts/bricolage-grotesque-latin-opsz-wght.woff2') format('woff2'); }
+@font-face { font-family: 'Geist'; font-weight: 100 900; font-display: block; src: url('fonts/geist-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-weight: 100 900; font-display: block; src: url('fonts/geist-mono-latin-wght-normal.woff2') format('woff2'); }
+:root {
+  --f-display: 'Bricolage Grotesque', 'Geist', system-ui, sans-serif;
+  --f-ui: 'Geist', system-ui, sans-serif;
+  --f-num: 'Geist Mono', ui-monospace, monospace;
+  --ink0: #f5f1e8; --ink1: #c9c5bc; --ink2: #8a8780; --ink3: #56544f;
+  --surface: #17181c; --surface2: #212226; --line: #1f2024; --track: #24252a;
+  --amber: #f4b860; --amber-ink: #1d1509; --good: #92c884; --bad: #e07a6b;
+}
+.screen[data-theme='day'] {
+  --ink0: #f8f9fa; --ink1: #dee1e5; --ink2: #bec4cc; --ink3: #959fac;
+  --surface: #28384e; --surface2: #233145; --line: #506075; --track: #5c6b7f;
+  --amber: #ffbf5e; --good: #8fdc95; --bad: #ff9a8a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #08090c; color: var(--ink0); font-family: var(--f-ui); -webkit-tap-highlight-color: transparent; }
+body { display: flex; justify-content: center; align-items: flex-start; overflow-x: hidden; }
+
+.remote { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px 10px 24px; width: 100%; max-width: 560px; }
+.bezel { background: linear-gradient(#26272b, #16171a); border-radius: 34px; padding: 14px; box-shadow: 0 0 0 1px #33343a inset, 0 20px 60px rgba(0,0,0,.6); }
+.screen-wrap { position: relative; overflow: hidden; border-radius: 12px; background: #0c0d11; }
+.screen { position: absolute; left: 0; top: 0; width: 480px; height: 800px; transform-origin: 0 0; overflow: hidden; background: #0c0d11; user-select: none; touch-action: pan-y; font-family: var(--f-ui); }
+
+.el { position: absolute; overflow: hidden; }
+.text { white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; pointer-events: none; }
+.text.wrap { white-space: normal; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; }
+.num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.eyebrow { font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+/* buttons: Car Thing component states. Pressed = scale 0.96 in 80 ms (no filters). Selected = amber fill + amber ink (set by the server). */
+.btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; transition: transform 80ms cubic-bezier(0.33, 1, 0.68, 1); }
+.btn:active, .btn.pressed { transform: scale(.96); }
+.focused { box-shadow: 0 0 0 3px var(--ring-gap, #0c0d11), 0 0 0 6px var(--ink0) !important; transition: box-shadow 120ms; }
+.screen[data-theme='day'] { --ring-gap: #2b3a50; }
+.btn.has-img.on { box-shadow: 0 0 0 3px var(--amber) inset; }
+.btn .lbl { font-weight: 500; line-height: 1.15; padding: 0 8px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn .sub { font-size: 15px; color: var(--ink2); }
+.btn svg { flex: none; }
+.btn.has-img { background-size: cover; background-position: center; }
+.img { background-size: cover; background-position: center; background-color: var(--surface2); }
+.bar > i { display: block; height: 100%; border-radius: inherit; }
+
+.status { position: absolute; left: 0; top: 0; width: 480px; height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 15px; font-weight: 500; color: var(--ink1); background: transparent; z-index: 5; pointer-events: none; }
+.status b { color: var(--ink0); font-weight: 600; font-size: 13px; letter-spacing: .06em; }
+.status > span:last-child { font-family: var(--f-num); font-variant-numeric: tabular-nums; }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: inline-block; margin-right: 6px; }
+.status .dot.off { background: var(--bad); }
+
+.layer { position: absolute; inset: 0; }
+.popup { z-index: 20; }
+/* toast = the Car Thing's hint: amber pill, amber ink, 120 ms fade */
+.toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--amber); color: var(--amber-ink); padding: 0 20px; height: 40px; line-height: 40px; border-radius: 99px; font-size: 16px; font-weight: 600; z-index: 30; opacity: 0; transition: opacity 120ms; pointer-events: none; white-space: nowrap; }
+.toast.show { opacity: 1; }
+.loading { position: absolute; top: 46px; right: 16px; width: 18px; height: 18px; border: 3px solid var(--track); border-top-color: var(--amber); border-radius: 50%; animation: spin .7s linear infinite; z-index: 6; display: none; }
+.loading.show { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .btn, .toast { transition: none; } }
+
+/* the simulator's own hardware keys (not part of the remote's screen) */
+.keys { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.krow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.k { background: #17181c; color: #c9c5bc; border: 1px solid #2a2b30; border-radius: 14px; min-height: 52px; font-family: var(--f-ui); font-size: 15px; font-weight: 600; letter-spacing: .04em; cursor: pointer; }
+.k:active { background: #212226; }
+.dpad { display: grid; grid-template-columns: 70px 88px 70px; grid-template-rows: 62px 88px 62px; gap: 6px; }
+.dpad .up { grid-column: 2; grid-row: 1; } .dpad .left { grid-column: 1; grid-row: 2; }
+.dpad .ok { grid-column: 2; grid-row: 2; border-radius: 50%; } .dpad .right { grid-column: 3; grid-row: 2; }
+.dpad .down { grid-column: 2; grid-row: 3; }
+.hint { font-size: 13px; color: #8a8780; text-align: center; line-height: 1.4; margin: 4px 8px 0; }
