@@ -208,6 +208,10 @@ drawn natively. With `native` every text on our screens is native; the stock fac
   rows 6) so glyph + label fit 72 and 76 px buttons. The label's box is button height - padding - glyph rows and
   must be at least the label font's rows.
 
+- **A text's box is filled (device, 16 Dec).** A text on a card carries the card's colour as `backgroundColor`
+  (`onCards()` does it); two texts never share a place; a state that changes is one text in one colour, and what
+  must change colour is said by an amber bar instead.
+
 ### 3.4 Truncation, lines and casing
 
 - One line by default, with an ellipsis "…" (one character, not "..."). The width estimate in `cards.js` cuts it. Native text
@@ -432,6 +436,21 @@ Everything else is native text (3.3a) and glyphs of our own icon font. Icons are
 
 ---
 
+### 6.4 Round 16 components (option words `adaptive`, `doorbell`, `scenes`, `smartkeys`; with `native`)
+
+- **Lights hero** (`adaptive`, Home in the evening with nothing playing): the hero frame as ever, a 100 px bulb glyph
+  button (amber when a light is on, no picture) in the cover's place, kicker LIGHTS, title "N lights on" / "Lights are
+  off", the active scene, "Button: Relax"; the round button is a bulb on the amber disc. Live word ON (amber).
+- **Doorbell alert with replies** (`doorbell`): banner y8 (84), still y104 (336), age line; replies at y488 (two
+  218 x 72 text buttons, Geist 18, amber mark under the one the doorbell shows); Dismiss / Refresh / Camera at y576
+  (three 144 x 72 glyph-over-label buttons, Geist 15). The foot says what the doorbell shows. Refresh is the start stop.
+- **Scene buttons** (`scenes`): glyph over the name (Geist 18), surface2, radius 14, amber mark under the active one.
+  Home: Movie (tv) / Music (music) / Relax (light) / Night (power). Lights: Bright (sun) / Focus (light) / Relax
+  (scene), three 144 x 72 at y588, marks at 662, foot unchanged.
+- **Night popup `zNight`** (`smartkeys`): full screen on the background colour, "Good night?" (Bricolage 28) and one
+  line of what it does (Geist 15, ink1); Night 360 x 132 on the amber fill, then Turn off the remote and Cancel
+  (360 x 104, surface2), glyph over label. Touch only, like the remote's own power question.
+
 ## 7. Imagery
 
 ### 7.1 Art (album, playlist, programme)
@@ -600,14 +619,14 @@ Everything else is native text (3.3a) and glyphs of our own icon font. Icons are
 
 | Key | Everywhere | Exceptions |
 |---|---|---|
-| VOL+ / VOL− / MUTE | Living Room Sonos (music and TV sound). Held: repeats, throttled | none |
-| POWER | short: TV on/off (8 s lock-out). Held 2 s: the remote's own power-off question; the release after it is ignored | none |
+| VOL+ / VOL− / MUTE | Living Room Sonos (music and TV sound). Held: repeats, throttled | **With `smartkeys` (round 16):** with no TV and no living room music, the downstairs speaker that plays; MUTE acts on release and **held pauses everything** |
+| POWER | short: TV on/off (8 s lock-out). Held 2 s: the remote's own power-off question; the release after it is ignored | **With `smartkeys`:** held asks our `zNight` popup: Night (scene) / Turn off the remote / Cancel |
 | HOME | Home, way back emptied | none |
 | BACK | back to the screen you came from | Home: nothing. **TV contexts** (Home while the TV is on, Apple TV screen, Now playing showing the TV): the Apple TV's back |
 | Header back arrow | always screen back, also in TV contexts | |
 | MENU | nothing (Lights, Cameras, Camera, Doorbell, Apps) | TV contexts: Apple TV Home (Apple TV screen: held = Control Centre). Home, TV off: Lights. **With `native` (round 15b):** Now playing (music), Library, List, Album, Speakers: the Queue; Queue: Speakers |
 | Arrows | move the focus only; DOWN past the last row / UP past the first turns the page on paged lists | Apple TV screen: the Apple TV's arrows. Speakers and Lights rows: LEFT/RIGHT = that row's volume / level. Camera, on Refresh: LEFT/RIGHT = previous / next camera |
-| OK | activates the focused element (held on a list item: add to queue; on a speaker: move the music there) | Apple TV screen: Apple TV select. Camera and Doorbell alert: the start stop is Refresh, so OK takes a new still |
+| OK | activates the focused element (held on a list item: add to queue; on a speaker: move the music there) | Apple TV screen: Apple TV select. Camera and Doorbell alert: the start stop is Refresh, so OK takes a new still. **With `adaptive`**, Home's lights hero (evening, nothing playing): OK opens Lights |
 | CH+ / CH− | next / previous page on paged screens | Home, Now playing: next / previous track (±10 s on TV). Apple TV: ±10 s. Camera: next / previous camera. **With `native` (round 15b):** Library and Speakers (no pages): next / previous track |
 
 Held keys repeat every 80 ms on the remote; the server lets through one track step per 600 ms, one page per 300 ms, one camera
@@ -631,7 +650,7 @@ Key and header arrow are the same unless stated. Screens with one way in go back
 | Lights | Home |
 | Cameras | Home (Cameras tile), on the remote (round 8; was via server) |
 | Camera | Cameras, on the remote |
-| Doorbell alert | Home, on the remote (round 8; was "where the remote was when it rang", via server) |
+| Doorbell alert | Home, on the remote (round 8; was "where the remote was when it rang", via server). With `doorbell` (round 16) also its Dismiss button |
 
 The camera screens' BACK sends `zzleave.<screen>` just before the native jump, so the server stops their pictures at
 once even if the parent's `onLoad` report is late. MENU does nothing on the camera screens.
@@ -656,7 +675,7 @@ POWER, MUTE, VOL+/-, CH+/-, the four arrows and OK.
 | Screen | BACK | MENU | CH+ / CH- | Arrows | OK (held) |
 |---|---|---|---|---|---|
 | Home | TV on: Apple TV back; else nothing | TV on: Apple TV Home; else Lights | next / previous track (TV hero: +/-10 s) | focus | the focused card; hero = play / pause, or the Apple TV remote when the TV is the hero |
-| Now playing | TV shown: Apple TV back; else screen back | TV shown: Apple TV Home; music: Queue (n) | next / previous track (TV: +/-10 s) | focus | focused button (start: play / pause) |
+| Now playing | screen back (16 Dec; without `native`: Apple TV back while the TV is shown) | TV shown: Apple TV Home; music: Queue (n) | next / previous track (TV: +/-10 s) | focus | focused button (start: play / pause) |
 | Apple TV | Apple TV back (held: its long back) | Apple TV Home (held: Control Centre) | +10 s / -10 s | the Apple TV's arrows | Apple TV select (held: long select) |
 | Apps | Apple TV screen | nothing | next / previous page | focus; past the edge turns the page | open the app |
 | Library | screen back | Queue (n) | next / previous track (n) | focus | open |
@@ -671,9 +690,8 @@ POWER, MUTE, VOL+/-, CH+/-, the four arrows and OK.
 
 **BACK reacts on the remote itself (round 15c, with `native`).** Library, Queue and Speakers (key and header arrow)
 and Now playing's header arrow go to their usual parent at once and tell the server (`zzbl.<screen>`); the server
-follows with one jump only when the real way back is another screen or another row. Only Now playing's BACK key
-still asks the server first (it is the Apple TV's back while that screen shows the TV), so it can take up to a
-second. A new screen with several ways in must do the same: a local jump to its usual parent plus the report,
+follows with one jump only when the real way back is another screen or another row. Since 16 Dec Now playing's BACK key does the same (always screen back;
+the Apple TV's back is on Home and the Apple TV screen only). A new screen with several ways in must do the same: a local jump to its usual parent plus the report,
 never a server-only BACK.
 
 Kept deliberately: MENU does nothing on the house screens (lights, cameras, apps) because nothing there is the

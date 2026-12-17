@@ -15,8 +15,10 @@ const NIGHT = {
   bgSvg: (w, h) => `<radialGradient id="g1" cx="1" cy="0" r="0.8"><stop offset="0" stop-color="#f4b860" stop-opacity="0.07"/><stop offset="0.7" stop-color="#f4b860" stop-opacity="0"/></radialGradient>
     <rect width="${w}" height="${h}" fill="#0c0d11"/><rect width="${w}" height="${h}" fill="url(#g1)"/>`,
   gradTop: '#0f1014', gradBottom: '#0c0d11', // the remote's own two-colour page gradient (guiConfig), nearest to the above
-  surface: '#17181c', // --ct-surface   rgba(255,255,255,.045) on bg-0
-  surface2: '#212226', // --ct-surface-2 rgba(255,255,255,.085)
+  // 16 Dec: one step lighter than ha-dash's --ct-surface (#17181c) / --ct-surface-2 (#212226). The remote's LCD crushes
+  // the darkest greys, so cards at the web values all but vanished on the device (Library photo)
+  surface: '#1f2127',
+  surface2: '#2a2c33',
   line: '#1f2024', // --ct-line      rgba(255,255,255,.08)
   track: '#24252a', // --ct-track     rgba(255,255,255,.10)
   ink0: '#f5f1e8', ink1: '#c9c5bc', ink2: '#8a8780', ink3: '#56544f', // warm ivory ramp

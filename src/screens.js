@@ -124,6 +124,9 @@ function haPlayAt() {
  *   - A session left behind is not "now": when nothing is playing and the Apple TV has reported no change to its item
  *     for ATV_STALE_MS (20 minutes), the title, second line, artwork and position are dropped, and what is left is the
  *     app (its icon and name) with "Nothing playing" (`idle`). A programme paused less than that ago still shows. */
+// the Sonos's AirPlay title and the Apple TV's app, and when each last changed (ms); at start both unknown (0 / now),
+// so a title the Sonos already held is not trusted until it changes
+const sonosSeen = { title: undefined, at: 0, app: undefined, appAt: 0 };
 export function atvNow() {
   const on = tvAwake();
   const disp = tvDisplay();
@@ -166,9 +169,15 @@ export function atvNow() {
   // a session left behind: none of it is shown (the app's icon and name stand in below)
   const stale = !playing && at != null && !fresh(at);
   if (stale) { title = undefined; sub = ''; art = undefined; progress = null; }
-  // No title from the Apple TV: the Sonos gets the programme over AirPlay (ha-dash RoomTv does the same)
-  if (!title && sonosTv) {
-    title = ha.attr('media_player.living_room', 'media_title');
+  // No title from the Apple TV: the Sonos gets the programme over AirPlay (ha-dash RoomTv does the same).
+  // 17 Dec (device: BBC iPlayer's icon with a YouTube video's title): the Sonos keeps the last title it was given, so
+  // an app that reports nothing (iPlayer) inherited the previous app's. Its title counts only once it has changed
+  // since the app now in front came up.
+  const sTitle = ha.attr('media_player.living_room', 'media_title');
+  if (sTitle !== sonosSeen.title) { sonosSeen.title = sTitle; sonosSeen.at = now; }
+  if (appId !== sonosSeen.app) { sonosSeen.app = appId; sonosSeen.appAt = now; }
+  if (!title && sonosTv && sTitle && sonosSeen.at > sonosSeen.appAt) {
+    title = sTitle;
     sub = ha.attr('media_player.living_room', 'media_artist') ?? sub;
   }
   if (unreliableApp(appId)) {

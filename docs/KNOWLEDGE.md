@@ -1219,6 +1219,33 @@ back. What they showed, what the firmware really does (read from `data/firmware/
   logged). Not seen on the device yet: the pushed jump to another row's copy with direction 0, and whether a jump
   offered again is acted on where the first was not.
 
+**Round 15d, 2026-12-16 morning (photo IMG_2588, v3 firmware, words `native overtext applogos overdisc fwv2`).**
+
+- **A text's box is filled; an element is not see-through on top of another.** Every textView on a card showed as a
+  dark box, and of two textViews in one place (the amber and the grey state, one of them empty) the later one hid the
+  earlier: the Lights row and the TV row had an empty dark box and no state. The brain's own textViews all carry a
+  `backgroundColor`. Now: (1) with `overtext` every text that lies wholly on a native button with a background gets
+  that button's colour as its `backgroundColor` (`onCards()` in `liveParts`, written in front of the other
+  attributes so the text stays the last one for `template()`); (2) never two texts in one place: a row's state is
+  one text in ink1 and "on" is the amber bar at its left; the hero says PLAYING in amber or nothing (paused is the
+  play sign on the round button). Both are set in place. `checks/overlap.mjs` fails a text over a text and a text on
+  a card without the card's colour. Texts on the page (foot, Now playing) have no background set: none showed a box.
+- **The round button with `overdisc fwv2` had no disc** (a dim play sign alone). The sign was a second glyph button
+  as large as the disc, without a background, on top of it: most likely it covered the disc as the texts covered
+  their cards (the other reading, that the `disc104` glyph itself was not drawn, is not excluded; the log has no
+  DrawIco error on v3). Now the sign is a small button inside the disc (56 px on the 104 px disc, 44 px on the
+  72 px one) whose background is the disc's colour, and both buttons carry the onClick. If the disc glyph is the
+  part that fails, the remote will show an amber square with the sign: that tells the two apart.
+- **Row correction after a local BACK stays off.** The stack's row for the parent is the row that had the focus, not
+  the row that was touched: Library opened by touching its row while the focus was on the hero gives Home k 0, and
+  the "correction" pulled the focus from the Library row to the hero. A touch is not reported, so the row is never
+  known for sure; the usual parent row (gui_xml) is the landing.
+- **Option A (Daniel): Now playing's BACK key is screen back, on the remote itself**, with `native` (as its header
+  arrow, `zzbl.np`); the Apple TV's back stays on Home and the Apple TV screen. Its foot says "Menu: Apple TV home"
+  while it shows the TV. No screen of ours waits for a poll on BACK any more.
+- Checks: all five modes pass. `identity.mjs` compares against the pre-round `ui.js` / `brain.js` / `fwfont.js` with
+  today's other modules (`atv.js`, `controller.js`, `config.js` were changed by other work on 16 Dec).
+
 **Round 13, 2026-12-15 (transport icons).** The firmware's play / pause / previous / next / skip glyphs all carry a thin ring, which looked odd inside the amber disc. `roundBtn()` in src/ui.js now always draws these as pictures (the standard solid glyphs, as with the switches off), even with `icons` and `shapes` on. Power still uses the font glyph. This costs two small pictures (65 536 B class) per screen. Rollback: build/r13/pre/ui.js in the scratchpad.
 
 **Firmware bug found (photos, 15 Dec):** a native `backgroundColor` with `edgeRadius` = half the button's size is not drawn as a circle but as a barrel (72 px ± steps) or a plain square (104 px play/pause). Smaller radii (14, 18) draw correctly. So every round button (transport, power, ± steps) now draws its disc inside its own picture (4-byte, transparent corners: one picture reused on every row) and has no native background. The `shapes` round buttons are switched off in code for the same reason. Cost: no pressed colour on round buttons (the focus frame still shows).
@@ -1447,3 +1474,65 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 **2026-12-16, v2 installed (Daniel confirmed: Apps logos visible).** fw-patch `v2` (crc 0xce2af7cf). Sequence: switch to v2, restart the remote on the dock (it downloads all three files, gate passed, then "reconnecting"), bootloader menu OK ("starting upgrade process"), back up in about a minute. The two restarts within two minutes tripped the crash guard, which set `data/brain/mode` to `relay` and served the stock interface; set back to `ours` and Reload. ui-options now `warmup icons shapes jpeg rgb3 native overtext applogos`. Same day: the server still pointed at the old Apple TV bridge address (127.0.0.1:5181) after the bridge moved to prod (172.24.1.34:5181), so TV power-on failed ("wait a moment", back to art); fixed in src/atv.js.
 
 **2026-12-16, v3 built and verified, not served.** `data/firmware/v3/` (crc `0x3b1613b5`) = v2 + five code patches: picture pacing 300 → 20 ms (P1), guidata poll queue every 400 ms tick (P2a), first poll after a key at +200 ms (P3), no 1 s sleep after a good brain ping on reconnect (P5), reconnect wait in 50 ms steps (P6). ROMFS and version are v2's. The firmware gate (`src/fwpatch.js`) now allows code differences, but only at the five sites pinned in `CODE_PATCHES.v3`. `tools/fw/build_v3.py`, `verify_v3.py` (23/23), `npm test` 22/22. Install: fw-patch `v3`, restart the server, restart the remote on the dock, then bootloader menu (POWER 15 s, POWER + MUTE, OK). Revert: fw-patch `v2` and the same steps. Details and the research behind it: `FIRMWARE-V3.md`.
+
+### 2026-12-16: overlay transparency test (option `overtest`, now off)
+Question: can one picture per page sit behind see-through native buttons, so a page costs one picture fetch?
+Result on the device (v3 firmware): **no.** All three test pictures were fetched (log), but:
+- A: buttons with no background attribute hid the picture completely (the area showed the plain screen colour).
+- B: buttons with `backgroundColor="#00000000"` were drawn as solid dark boxes; only the frame colour showed.
+- C: a textView with `backgroundColor="#00000000"` was a solid dark box on the green/red picture.
+The firmware ignores the alpha byte for widget backgrounds and always paints an opaque rectangle (matches the
+decompile finding behind P4). Combined pictures only work where nothing is drawn on top of them.
+**Follow-up, v4 (built and verified offline 2026-12-16, not installed):** the alpha byte is parsed, but layer 0 is RGB565,
+so every fill is opaque. A see-through widget also needs a full redraw on every change, because the firmware repaints a
+dirty widget alone. `data/firmware/v4/` (crc `0xb11fc2c5`) = v3 + P9 to P12: `backgroundColor="#00000001"` (alpha 0,
+not 0) paints nothing, and such a widget redraws with the whole screen. `#00000000` is unchanged. Details, install and
+risks: `FIRMWARE-V4.md`.
+
+### 2026-12-16: round 16, Home that follows the room, pick-up, doorbell replies, house scenes, smart keys
+Five option words, each off by default, each read only with `native` (the patched firmware). Write them in
+`data/brain/ui-options`. `adaptive` and `pickup` change no gui_xml: they need only a server restart. `doorbell`,
+`scenes` and `smartkeys` each give another gui_xml: layout number +32 / +64 / +128 (v2 words + all three = 238), so
+after the restart press Settings > Reload on the remote. Without the words, gui_xml and every screen's content are
+byte-identical to before (checked: `identity` for off, on and the v2 word set).
+- **`adaptive`** (ui.js `homeContext`): the Home hero (the start stop) follows the room. Doorbell minute: the door.
+  TV on (AV watts rule, as before): the Apple TV hero. Music playing: Now playing. **Evening** (19:00 to 02:00, or
+  the sun down after 15:00) with nothing playing: a new **Lights hero**: bulb glyph (no picture), "N lights on" /
+  "Lights are off", the active scene, OK opens Lights (server jump), the round button is the Relax scene. Otherwise:
+  the music hero as always. The rows are **not** reordered: focus stops and their OK / BACK landings are static in
+  gui_xml, so moving rows would need every row's OK through the server (slower) and would land BACK on the wrong row.
+  The hero is where the remote starts, so it is the most likely action. No extra picture: the lights hero has none.
+- **`pickup`** (ui.js `pickupJump`, called from `sleepCheck`): when the remote polls again after a gap (> 50 s,
+  "remote back after N s"), and nobody pressed anything for 2 minutes or more, it is sent in the next answer to
+  Now playing (music on the living room, not TV sound), else the Apple TV screen (TV on), else Home. Not when it is
+  there already, on the doorbell alert or Settings, or while another push waits. Log: `pickup: idle N s on X: jump to Y`.
+- **`doorbell`**: the alert screen (9001) gets two quick replies for the doorbell's LCD and Dismiss / Refresh / Camera
+  (Refresh is still the start stop, so a stray OK never sends a message). Entities (Verified 2026-12-16, read-only):
+  ring `event.g4_doorbell_pro_doorbell`; LCD custom text `text.g4_doorbell_pro_doorbell`; LCD presets
+  `select.g4_doorbell_pro_doorbell_text` (Default Message (WELCOME), LEAVE PACKAGE AT DOOR, DO NOT DISTURB).
+  "Be right back" sets the text (30 characters at most), "Leave package" picks the preset; after `replyMinutes` (5)
+  the earlier text is put back (controller `doorReplyPlan`). The jump on a ring is unchanged (guidata push plus the
+  brain's radio push). **No Talk** (the remote has no microphone) and **no "Talk on phone"**: HA has no two-way audio to a
+  phone, and a push that opens the Protect app on the right camera is not verified; the phone already gets the Protect
+  ring notification.
+- **`scenes`**: Home's scene row is Movie / Music / Relax / Night; the Lights screen gets Bright / Focus / Relax under
+  the five rows. House scenes live in `data/scenes.json` (git-ignored; the committed example is
+  `HOUSE_SCENES_EXAMPLE` in `src/config.js`). Steps: lights levels, lights off, one allow-listed HA service, TV
+  on/off (the POWER key's path, only if needed), an Apple TV app, resume Music Assistant, pause everything. Movie:
+  ceiling and dining table off, lamps 20 %, TV on, remote goes to the Apple TV screen. Music: resume the living room,
+  remote goes to Now playing. Night: pause all, TV off, downstairs lights off (not HA's `downstairs_night_mode`,
+  which sets night levels rather than off). Movie starts no app by default: add `{ "do": "atv.app", "id": "<bundle>" }`.
+- **`smartkeys`**: VOL / MUTE go to what plays: TV or living room music = the living room Sonos (as before), else the
+  first other downstairs speaker playing on its own (`room.vol±`, `room.mute`, 200 ms pace, toast). MUTE: acts on
+  release; **held = pause everything** (downstairs speakers and the Apple TV; the release after it is ignored).
+  POWER held: our own popup `zNight` instead of the brain's PowerOffConfirm (same form: full screen, locked, touch):
+  **Night** (the Night scene, then Home), **Turn off the remote** (`PowerOff(0)`, as before), **Cancel**. brain.js
+  puts the popupStyle right after the brain's own popups.
+- Checked dry only (every action to the dry hook; HA service calls and non-GET fetches fenced, none happened); not yet
+  tried on the remote. To try: Home in the evening, ring test (Protect app), a scene, MUTE held, POWER held.
+
+### 2026-12-17: Home's fourth scene button is Restore, not Night
+Daniel: Night turned everything off from a one-press shortcut. The button is now **Restore** (icon `refresh`): it runs
+HA `script.apply_downstairs_scene` ("Downstairs: Apply Current Mode Scene"), which puts the downstairs lights back to
+the scene the house mode (day / evening / night) calls for. Defined in git-ignored data/scenes.json (example in
+src/config.js); `HOME_SCENE_ROW` ends in `restore`. The Night scene stays only behind the POWER-held question.

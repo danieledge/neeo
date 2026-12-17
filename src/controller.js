@@ -4,7 +4,7 @@ import { ha } from './ha.js';
 import * as ma from './ma.js';
 import * as atvb from './atv.js';
 import { isNight } from './theme.js';
-import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING } from './config.js';
+import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES } from './config.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -293,6 +293,7 @@ export async function run(a) {
     case 'room.send': return ma.transferQueue(LR, arg).then(() => toast('Music moved'));
     case 'room.take': return ma.transferQueue(arg, LR).then(() => toast('Music moved here'));
     case 'room.toggle': return pcmd('play_pause', {}, arg);
+    case 'room.mute': return pcmd('volume_mute', { muted: !music.players.get(arg)?.volume_muted }, arg); // round 16, smartkeys
     case 'room.vol+': case 'room.vol-': {
       const rp = music.players.get(arg);
       const step = verb.endsWith('+') ? 4 : -4;
@@ -368,9 +369,99 @@ export async function run(a) {
       return on.length ? ha.call('light', 'turn_off', {}, { entity_id: on }) : undefined;
     }
 
+    // round 16 (option words `scenes`, `smartkeys`, `doorbell`): see housePlan, pausePlan, doorReplyPlan below
+    case 'hscene': return runPlan(`scene ${arg}`, housePlan(arg));
+    case 'all.pause': return runPlan('pause everything', pausePlan());
+    case 'door.say': return runPlan('doorbell reply', doorReplyPlan(Number(arg)));
+
     case 'door.dismiss': door.popupUntil = 0; bus.emit('popup', { id: null }); return;
     case 'door.test': door.popupUntil = Date.now() + DOORBELL.popupSeconds * 1000; bus.emit('popup', { id: 'doorbell', until: door.popupUntil }); return;
     case 'noop': return;
   }
   throw new Error(`unknown action ${a}`);
+}
+
+// ── round 16: house scenes, pause everything, doorbell replies ───────
+// Each is a plan: a list of { what, call } worked out from the state now. `what` says in words what the step does
+// (the checks print plans without running a single call); runPlan runs the calls in order, one failure does not stop
+// the rest. ui.js only ever reaches these through run() (exec, so `dryrun` / NEEO_DRYRUN log them instead).
+const HA_STEP_SERVICES = new Set(['scene.turn_on', 'script.turn_on', 'light.turn_on', 'light.turn_off', 'switch.turn_off', 'switch.turn_on', 'media_player.media_pause']);
+const atvPlaying = () => (atvb.usable() ? atvb.atv.state.playing?.state === 'playing' : ha.state(APPLE_TV.media) === 'playing');
+const playingNow = (p) => p?.playback_state === 'playing' || p?.state === 'playing';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The TV to `on` the way the POWER key switches it (tv.power), only if it is not that already. */
+function tvStep(on) {
+  if (tvAwake() === on) return [];
+  return [{ what: `TV ${on ? 'on' : 'off'} (the Apple TV ${on ? 'wakes' : 'sleeps'}, CEC switches the Frame)`, call: () => (atvb.usable() ? atvb.power(on) : ha.call('remote', on ? 'turn_on' : 'turn_off', {}, { entity_id: APPLE_TV.remote })) }];
+}
+/** Every downstairs speaker that plays, paused; the Apple TV paused while the TV is on and it plays. */
+export function pausePlan() {
+  const ids = [...new Set([MUSIC.player, ...(MUSIC.downstairs ?? [])])];
+  const out = ids.filter((id) => playingNow(music.players.get(id))).map((id) => ({ what: `pause ${music.players.get(id)?.display_name ?? id}`, call: () => pcmd('pause', {}, id) }));
+  if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => (atvb.usable() ? atvb.press('play_pause') : ha.call('media_player', 'media_pause', {}, { entity_id: APPLE_TV.media })) });
+  return out;
+}
+/** A house scene of HOUSE_SCENES (config.js / data/scenes.json) as calls. Throws on an unknown key or step. */
+export function housePlan(key) {
+  const sc = HOUSE_SCENES.find((s) => s.key === key);
+  if (!sc) throw new Error(`unknown house scene ${key}`);
+  const out = [];
+  for (const st of sc.steps ?? []) {
+    switch (st.do) {
+      case 'lights':
+        for (const [id, pct] of Object.entries(st.set ?? {})) {
+          if (!/^light\./.test(id) || !(pct >= 0 && pct <= 100)) throw new Error(`bad light step ${id}`);
+          out.push({ what: `${id} ${pct ? `${pct}%` : 'off'}`, call: () => (pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id })) });
+        }
+        break;
+      case 'lights.off': {
+        const on = (st.ids === 'downstairs' ? ALL_OFF : st.ids ?? []).filter((id) => ha.state(id) === 'on');
+        if (on.length) out.push({ what: `off: ${on.join(', ')}`, call: () => ha.call('light', 'turn_off', {}, { entity_id: on }) });
+        break;
+      }
+      case 'ha': {
+        if (!HA_STEP_SERVICES.has(st.service)) throw new Error(`service ${st.service} not allowed in a scene`);
+        const [d, s] = st.service.split('.');
+        out.push({ what: `${st.service} ${st.entity}`, call: () => ha.call(d, s, st.data ?? {}, { entity_id: st.entity }) });
+        break;
+      }
+      case 'tv': out.push(...tvStep(!!st.on)); break;
+      case 'atv.app': {
+        const late = !tvAwake();
+        out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, call: async () => { if (late) await wait(8000); const byId = atvb.atv.apps.find((x) => x.id === st.id); if (byId && atvb.usable()) return atvb.launch(byId.id); return ha.call('media_player', 'select_source', { source: byId?.name ?? st.id }, { entity_id: APPLE_TV.media }); } });
+        break;
+      }
+      case 'music.resume': {
+        const pl = st.player ?? MUSIC.player, p = music.players.get(pl), add = (st.join ?? []).filter((id) => id !== pl && !(p?.group_members ?? []).includes(id));
+        if (add.length) out.push({ what: `group ${add.join(', ')} with ${pl}`, call: () => ma.maCall('players/cmd/set_members', { target_player: pl, player_ids_to_add: add }) });
+        if (!playingNow(p)) out.push({ what: `play ${p?.display_name ?? pl}`, call: () => playWithRecovery(() => pcmd('play', {}, pl)) });
+        break;
+      }
+      case 'music.pause.all': out.push(...pausePlan()); break;
+      default: throw new Error(`unknown scene step ${st.do}`);
+    }
+  }
+  if (out.some((s) => /light/.test(s.what))) lastStep.clear();
+  return out;
+}
+/** Quick reply i of DOORBELL.replies on the doorbell's LCD; the message before it comes back after replyMinutes. */
+let doorMsg = null; // { was, timer }
+export function doorReplyPlan(i) {
+  const r = DOORBELL.replies?.[i];
+  if (!r) throw new Error(`no doorbell reply ${i}`);
+  const was = doorMsg?.was ?? ha.state(DOORBELL.lcdText);
+  const out = [r.option
+    ? { what: `doorbell LCD: preset "${r.option}"`, call: () => ha.call('select', 'select_option', { option: r.option }, { entity_id: DOORBELL.lcdSelect }) }
+    : { what: `doorbell LCD: "${r.text}"`, call: () => ha.call('text', 'set_value', { value: String(r.text).slice(0, 30) }, { entity_id: DOORBELL.lcdText }) }];
+  if (was && !['unknown', 'unavailable'].includes(was)) out.push({ what: `in ${DOORBELL.replyMinutes} min back to "${was}"`, call: () => {
+    clearTimeout(doorMsg?.timer);
+    doorMsg = { was, timer: setTimeout(() => { doorMsg = null; ha.call('text', 'set_value', { value: was }, { entity_id: DOORBELL.lcdText }).catch((e) => console.warn('[door] reset', e.message)); }, DOORBELL.replyMinutes * 60_000) };
+    doorMsg.timer.unref?.();
+  } });
+  return out;
+}
+async function runPlan(name, plan) {
+  let failed = 0;
+  for (const s of plan) { try { await s.call(); } catch (e) { failed++; console.warn(`[${name}] ${s.what}: ${e.message}`); } }
+  if (failed) throw new Error(`${failed} of ${plan.length} steps failed`);
 }

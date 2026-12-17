@@ -19,9 +19,9 @@ import { maImage } from './ma.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
 import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt } from './nowplaying.js';
-import { theme, themeByName, TYPE } from './theme.js';
+import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL } from './config.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 
 const W = 480, H = 700, P = 16, G = 12;
@@ -62,7 +62,11 @@ export const uiOptions = () => { const o = optFile('ui-options'); for (const w o
 // foot). Read once, when the server starts: switch the word, then restart the server, then Reload on the remote.
 // with `native` gui_xml names our fonts (and which ones depends on the sub-words), so each set has its own number:
 // 11 = round 15b (the header's date and values in Geist 18), +1 with `applogos`, +2 with `overdisc fwv2`
-if (uiOptions().has('native')) GUI_LAYOUT = 11 + (uiOptions().has('applogos') ? 1 : 0) + (uiOptions().has('overdisc') && uiOptions().has('fwv2') ? 2 : 0);
+// Round 16 (each read only with `native`, each another gui_xml): +32 `doorbell` (the alert's buttons), +64 `scenes`
+// (the Lights screen's scene row), +128 `smartkeys` (MUTE held, POWER held -> our Night question). `adaptive` and
+// `pickup` change no gui_xml.
+if (uiOptions().has('native')) GUI_LAYOUT = 11 + (uiOptions().has('overtest') ? 16 : 0) + (uiOptions().has('applogos') ? 1 : 0) + (uiOptions().has('overdisc') && uiOptions().has('fwv2') ? 2 : 0)
+  + (uiOptions().has('doorbell') ? 32 : 0) + (uiOptions().has('scenes') ? 64 : 0) + (uiOptions().has('smartkeys') ? 128 : 0);
 let logger = (l) => console.log('[ui]', l);
 export const setUiLog = (f) => { logger = f; };
 let dryHook = null; // tests: collects what would have run
@@ -331,6 +335,42 @@ const appLogos = () => withNative() && uiOptions().has('applogos');
 const APP_LOGO = { 'com.netflix.Netflix': 'netflix', 'com.google.ios.youtube': 'youtube', 'com.disney.disneyplus': 'disney', 'uk.co.bbc.iplayer': 'iplayer', 'com.itv.itvplayer': 'itvx', 'uk.co.channel4.ios.4od': 'channel4', 'com.channel5.demand5': 'channel5', 'com.amazon.aiv.AIVApp': 'prime',
   Netflix: 'netflix', YouTube: 'youtube', 'Disney+': 'disney', 'BBC iPlayer': 'iplayer', ITVX: 'itvx', 'Channel 4': 'channel4', 'Channel 5': 'channel5', 'Prime Video': 'prime' };
 const appLogo = (app) => { const n = appLogos() ? APP_LOGO[app.id] ?? APP_LOGO[app.name] : null; return n && FW_LOGOS[n] ? fwLogo(n) : null; };
+// ── round 16: four option words, each off unless written in data/brain/ui-options, each read only with `native` ──────
+//   `adaptive`   Home's hero follows the room (see homeContext): TV, music, evening lights, else as always. No gui_xml change.
+//   `pickup`     picked up after 2 minutes or more untouched: the remote lands on what matters now (pickupJump). No gui_xml change.
+//   `doorbell`   the doorbell alert has quick replies for the doorbell's LCD and Dismiss (another gui_xml: its stops).
+//   `scenes`     Home's scene row is Movie / Music / Relax / Night (house scenes, config HOUSE_SCENES) and the Lights
+//                screen gets the three lounge scenes (another gui_xml: the Lights stops).
+//   `smartkeys`  VOL / MUTE go to whatever is playing, MUTE held pauses everything, POWER held asks Night / turn off the
+//                remote / cancel instead of the remote's own power-off question (another gui_xml: keys and a popup).
+// adaptive and pickup are read on every use; the other three change gui_xml and are read once, at the start (as `native`).
+const adaptiveOn = () => withNative() && uiOptions().has('adaptive');
+const pickupOn = () => withNative() && uiOptions().has('pickup');
+const DOOR_NEW = withNative() && uiOptions().has('doorbell');
+const SCENES_ON = withNative() && uiOptions().has('scenes');
+const SMART_KEYS = withNative() && uiOptions().has('smartkeys');
+/** Evening, for `adaptive`: from 19:00 to 02:00, or the sun down after 15:00 (ha-dash's day / night rule). */
+function evening(t = Date.now()) {
+  const h = Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/London' })) % 24;
+  return h >= 19 || h < 2 || (h >= 15 && isNight());
+}
+/** What Home's hero is about with `adaptive` (and the doorbell, always): door, tv, music, evening or idle. The TV and
+ *  music cases are the hero as it always was (the TV while it is on and no music of our own plays); `evening` is new:
+ *  nothing playing after dark puts the lights at the top; `idle` is the music hero as always (last track, play). */
+function homeContext(tv, np) {
+  if (doorActive()) return 'door';
+  if (tv.on && (np.tv || !np.playing)) return 'tv';
+  if (np.playing) return 'music';
+  if (adaptiveOn() && evening()) return 'evening';
+  return 'idle';
+}
+/** A house scene for Home's scene row with `scenes`: { key, name, icon, house } or a lighting scene of SCENES. */
+const homeSceneAt = (i) => {
+  const k = HOME_SCENE_ROW[i], h = HOUSE_SCENES.find((x) => x.key === k);
+  if (h) return { key: h.key, name: h.name, icon: h.icon ?? 'scene', house: h };
+  const l = SCENES.find((x) => x.id === k);
+  return l ? { key: l.id, name: l.name, icon: l.icon ?? 'light', light: l } : null;
+};
 /** The <font-style> names gui_xml must declare with `native`: only the faces the screens use (each one loaded stays
  *  in the remote's memory for good). */
 export const nativeFonts = () => (withNative() ? ['geist15', 'geist18', 'geist22', 'brico28', 'ico28', ...(appLogos() ? ['logo28', 'logo58'] : []), ...(overDisc() ? ['ico40', 'disc', 'disc104'] : [])] : []);
@@ -360,8 +400,17 @@ function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r
 const under = (x, y, w, h, click, r = 14) => (overText() ? [`<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}" backgroundColor="${A(T().surface)}" activeBackgroundColor="${A(T().lit)}" edgeRadius="${r}"/>`] : []);
 /** A round button without a picture (`overdisc`): the solid disc glyph (72 or 104 px) and the sign as a second glyph
  *  button on top of it, exactly the same place and size; the upper one is the touch target. */
-const discBtn = (x, y, d, icon, click, fill, ink, font = 'ico40') => gb(x, y, d, d, null, null, { font: fwDiscFont(d >= 104 ? 104 : 72), code: fwDisc(d >= 104 ? 104 : 72), fg: fill, afg: fill })
-  + gb(x, y, d, d, icon, click, { font, fg: ink, afg: mix(ink, fill, 0.4) });
+// 16 Dec (photo IMG_2588, v3 firmware): an element without a background of its own is not see-through on top of
+// another element: the sign button, as large as the disc, covered it with a dark square. So the sign is a small button
+// well inside the disc (56 px on the 104 px disc, 44 on the 72 px one; the inscribed squares are 73 and 50) with the
+// disc's own colour as its background, and both carry the onClick.
+// (round 16: a sign that ico40 does not hold, the first twelve only, is drawn from ico28: the Relax button's bulb)
+const has40 = (name) => { try { fwGlyph(name, 'ico40'); return true; } catch { return false; } };
+const discBtn = (x, y, d, icon, click, fill, ink) => {
+  const big = d >= 104, z = big ? 56 : 44, o = Math.round((d - z) / 2), down = mix(fill, '#000000', 0.2);
+  return gb(x, y, d, d, null, click, { font: fwDiscFont(big ? 104 : 72), code: fwDisc(big ? 104 : 72), fg: fill, afg: down })
+    + gb(x + o, y + o, z, z, icon, click, { font: has40(icon) ? 'ico40' : 'ico28', fg: ink, afg: ink, bg: fill, abg: down, r: 0 });
+};
 /** A thin amber bar beside a list row that marks it as the one playing, set in place (as mark()). */
 function vmark(x, y, h, on, behind) {
   const c = T(), under = behind ?? mix(c.gradTop, c.gradBottom, (100 + y + h / 2) / 800);
@@ -663,7 +712,12 @@ const QUEUE_PILLS = grid(3, 3, P, 8, 141, TOUCH, 12.5);
 const QUEUE_ROWS = grid(7, 1, P, 92, 448, TOUCH, 0, 8);
 const ROOM_ROWS = grid(Math.max(1, Math.min(4, MUSIC.downstairs.length)), 1, P, 8, 448, MUSIC.downstairs.length <= 2 ? 148 : 104, 0, 16);
 const LIGHT_ROWS = grid(Math.min(5, LIGHTS.length), 1, P, 8, 448, 104, 0, 12);
+// round 16, `scenes`: Bright / Focus / Relax under the five rows (5 x 104 + 4 x 12 ends at 576), their marks at 662
+const LIGHT_SCENES = grid(Math.min(3, SCENES.length), 3, P, 588, 144, 72, 8);
 const CAM_THUMBS = grid(5, 3, P, 272, 141, 104, 12.5);
+// round 16, `doorbell`: the alert's buttons under the still (its line ends at 474): two replies, then three
+const DOOR_REPLIES = grid(2, 2, P, 488, 218, TOUCH);
+const DOOR_ROW2 = grid(3, 3, P, 576, 144, TOUCH, 8);
 const round = (r) => ({ ...r, x: Math.round(r.x), y: Math.round(r.y) });
 /** The foot line: what an action just did, else the screen's hint. */
 const foot = (hint = '', y = 668) => (withNative() ? nt(P, y, 448, 28, toastNow() ?? hint, 'geist15', T().ink1, 'Center') : tx(P, y, 448, 28, toastNow() ?? hint, 'small', T().ink1, 'Center'));
@@ -748,7 +802,7 @@ function musicHero(np) {
 const heroArt = (u, icon, opt, to) => (overText()
   ? ib(P + 16, 24, 100, 100, [{ o: 'r', x: 0, y: 0, w: 100, h: 100, r: 0, c: T().surface }, ...art(u, 0, 0, 100, 10, icon, T(), opt)], GO(to), { p: !!u })
   : ib(P, 24, 100, 100, art(u, 0, 0, 100, 10, icon, T(), opt), GO(to), { p: !!u }));
-function heroNative({ u, icon, opt = {}, to, where, live, paused, title, sub, third }) {
+function heroNative({ u, icon, opt = {}, to, where, live, paused, title, sub, third, glyph, glyphOn = false, liveWord = 'PLAYING' }) {
   // The card's lines, top to bottom: where (Geist 15) with the state at its right (PLAYING amber, PAUSED grey: two
   // texts in one place, one of them empty, so the state is set in place and said once), the title (Bricolage 28 when
   // it fits on one line, else Geist 22 on two), one line under it (artist or programme, Geist 15) and for music the
@@ -759,8 +813,10 @@ function heroNative({ u, icon, opt = {}, to, where, live, paused, title, sub, th
   const c = T(), x = overText() ? P + 132 : 132, w = 336 - x, big = fwTextWidth('brico28', asc(title)) <= w;
   const [l1, l2] = big ? [asc(title), ''] : fwWrap('geist22', asc(title), w, 2), two = !!l2, has3 = !!third && !two, hT = big ? 34 : two ? 52 : 26;
   const hBlock = 22 + 4 + hT + (sub != null ? 24 : 0) + (has3 ? 20 : 0), y0 = 8 + Math.round((HERO_H - hBlock) / 2), yt = y0 + 26, ys = yt + hT + 4;
-  return [...(overText() ? under(P, 8, 336, HERO_H, GO(to), 18) : []), heroArt(u, icon, opt, to),
-    nt(x, y0, w - 72, 22, asc(where).toUpperCase(), 'geist15', c.ink2), nt(x + w - 70, y0, 70, 22, live ? 'PLAYING' : '', 'geist15', c.amber, 'Right'), nt(x + w - 70, y0, 70, 22, paused ? 'PAUSED' : '', 'geist15', c.ink2, 'Right'),
+  // round 16 (`adaptive`): a glyph in the cover's place (the lights hero): a native button, no picture
+  const pic = glyph ? gb(overText() ? P + 16 : P, 24, 100, 100, glyph, GO(to), { fg: glyphOn ? c.amber : c.ink1, bg: c.surface2, abg: c.lit, r: 10 }) : heroArt(u, icon, opt, to);
+  return [...(overText() ? under(P, 8, 336, HERO_H, GO(to), 18) : []), pic,
+    nt(x, y0, w - 72, 22, asc(where).toUpperCase(), 'geist15', c.ink2), nt(x + w - 70, y0, 70, 22, live ? liveWord : '', 'geist15', c.amber, 'Right'), // one text, set in place (two in one place hid each other on the remote, 16 Dec): PLAYING in amber or nothing; paused is the play sign on the round button
     ...(big ? [nt(x, yt, w, 34, l1, 'brico28', c.ink0)] : [nt(x, yt, w, 26, l1, 'geist22', c.ink0), ...(two ? [nt(x, yt + 26, w, 26, l2, 'geist22', c.ink0)] : [])]),
     ...(sub != null ? [nt(x, ys, w, 20, sub, 'geist15', c.ink1)] : []), ...(has3 ? [nt(x, ys + 20, w, 20, third, 'geist15', c.ink2)] : [])];
 }
@@ -774,7 +830,7 @@ function homeRow(y, w, glyph, name, state, on, click, fg) {
     ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.lit, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
     vmark(ov ? 26 : 94, y + 20, 32, on, ov ? c.surface : undefined),
     nt(nx, y + 22, nw, 28, name, 'geist22', c.ink0),
-    nt(sx, y + 25, sw, 22, on ? state : '', 'geist15', c.amber, 'Right'), nt(sx, y + 25, sw, 22, on ? '' : state, 'geist15', c.ink2, 'Right'),
+    nt(sx, y + 25, sw, 22, state, 'geist15', c.ink1, 'Right'), // one text in one colour, set in place (two texts in one place hid each other on the remote, 16 Dec; a colour is fixed when the area is built): "on" is the amber bar at the left
     gb(P + w - 42, y + 20, 32, 32, 'right', ov ? click : null, { fg: c.ink2, ...(ov ? { bg: c.surface, abg: c.lit, r: 4 } : {}) })];
 }
 /** With `overtext`, artwork that lies on a surface card: its picture is opaque, so the corners outside its rounding
@@ -782,11 +838,20 @@ function homeRow(y, w, glyph, name, state, on, click, fg) {
 const onCard = (ops) => (overText() ? [{ o: 'r', x: 0, y: 0, w: 480, h: 480, r: 0, c: T().surface }, ...ops] : ops);
 /** A list row's words with `native`: title (Geist 18) and one line under it (Geist 15), beside the row's button. */
 const rowText = (x, y, w, title, sub, c) => [nt(x, y + 10, w, 26, title, 'geist18', c.ink0), nt(x, y + 38, w, 22, sub, 'geist15', c.ink2)];
-const VOLKEYS = { VOLUP: { p: TA('zzvolup'), lr: TA('zzvolup') }, VOLDOWN: { p: TA('zzvoldn'), lr: TA('zzvoldn') }, MUTE: { p: TA('zzmute') } };
+// round 16, `smartkeys`: MUTE acts on release, and held it pauses everything (zzmutelong)
+const VOLKEYS = { VOLUP: { p: TA('zzvolup'), lr: TA('zzvolup') }, VOLDOWN: { p: TA('zzvoldn'), lr: TA('zzvoldn') }, MUTE: SMART_KEYS ? { r: TA('zzmute'), lp: TA('zzmutelong') } : { p: TA('zzmute') } };
 const pageKeys = (s) => ({ CHUP: { p: TA(`zz${s}.pgn`) }, CHDOWN: { p: TA(`zz${s}.pgp`) } });
 // arrows only ever move the focus; past the last row of a paged list, DOWN (and UP at the top) scrolls to the next page
 const pageEdges = (s) => ({ down: TA(`zz${s}.pgn`), up: TA(`zz${s}.pgp`) });
 
+/** The lighting scene that is on (the last one switched on, while the lounge is on and within 12 hours), or the scene
+ *  (lighting or house) pressed here in the last 6 s: { id, name } or null. */
+function activeScene() {
+  if (S.scene && Date.now() < S.scene.until) return { id: S.scene.id, name: S.scene.name ?? SCENES.find((x) => x.id === S.scene.id)?.name ?? '' };
+  const lounge = ha.state('light.living_room_ceiling') === 'on';
+  const latest = SCENES.map((x) => [x.id, Date.parse(ha.state(x.id)) || 0]).sort((a, b) => b[1] - a[1])[0];
+  return lounge && latest?.[1] && Date.now() - latest[1] < 12 * 3600_000 ? { id: latest[0], name: SCENES.find((x) => x.id === latest[0])?.name ?? '' } : null;
+}
 const SCREENS = {
   home: {
     poke: true, start: 0,
@@ -814,6 +879,13 @@ const SCREENS = {
           { o: 'i', n: 'bell', x: 16, y: HERO_H - 54, z: 28, c: c.amber }, { o: 't', x: 52, y: HERO_H - 36, w: 380, s: 'Someone is at the door', z: TYPE.m, wt: 600, c: '#f5f1e8' },
           { o: 't', x: 52, y: HERO_H - 14, w: 380, s: `Rang ${ago(door.ringAt).replace('Today', 'today')}  ·  OK to look`, z: TYPE.xs, c: '#c9c5bc' }
         ], GO(DOOR_SCREEN), { bg: c.surface, p: true })));
+      } else if (homeContext(tv, np) === 'evening') {
+        // round 16, `adaptive`: after dark with nothing playing, the lights are the hero (the start stop: OK opens the
+        // Lights screen, zzh.play). A glyph instead of a cover, so no picture; the round button is the Relax scene
+        // (touch only). Its layout differs from the music hero's, so the hero is built again when the context turns.
+        const on = LIGHTS.filter((l) => lightPct(l) > 0).length, sc = activeScene(), relax = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0];
+        els.push(...heroNative({ glyph: 'light', glyphOn: on > 0, to: 'zlights', where: 'Lights', live: on > 0, liveWord: 'ON', title: on ? `${on} light${on > 1 ? 's' : ''} on` : 'Lights are off', sub: sc ? `${sc.name} scene` : 'Evening', third: relax ? `Button: ${relax.name}` : '' }));
+        els.push(roundBtn(360, 8 + (HERO_H - 104) / 2, 104, 'light', TA('zzh.relax'), true, !!relax && ha.connected));
       } else {
         const live = tvHero ? tv.playing : np.playing;
         // round 15b: the state is said once (PLAYING / PAUSED beside the room or app), so the line under the title is
@@ -882,13 +954,15 @@ const SCREENS = {
         els.push(tileBtn(r, tiles[i], c));
       });
 // the three scenes and All off: the scene last switched on is marked (amber), at once when it is pressed here
-      const lounge = ha.state('light.living_room_ceiling') === 'on';
-      const pressed = S.scene && Date.now() < S.scene.until ? S.scene.id : null;
-      const latest = SCENES.map((x) => [x.id, Date.parse(ha.state(x.id)) || 0]).sort((a, b) => b[1] - a[1])[0];
-      const active = pressed ?? (lounge && latest?.[1] && Date.now() - latest[1] < 12 * 3600_000 ? latest[0] : null);
+      const active = activeScene()?.id ?? null;
       // native buttons (no pictures): the label in the firmware's bold face, the one that is on marked by an amber bar
       // under it, set in place, so a scene change never rebuilds Home
-      HOME_SCENES.forEach((r, i) => {
+      // round 16, `scenes`: Movie / Music / Relax / Night (homeSceneAt); a house scene is marked for 6 s after its press
+      if (SCENES_ON) HOME_SCENES.forEach((r, i) => {
+        const sc = homeSceneAt(i);
+        els.push(gb(r.x, r.y, r.w, r.h, sc?.icon ?? 'scene', TA(`zzh.sc.${i}`), { fg: c.ink1, bg: c.surface2, r: 14, text: sc?.name ?? '', tfont: 'geist18', vp: 6 }), mark(r.x + r.w / 2, SCENE_MARK_Y, !!sc && sc.key === active));
+      });
+      else HOME_SCENES.forEach((r, i) => {
         const sc = SCENES[i], on = !!sc && sc.id === active;
         // round 15b, `native`: glyph over the name (Geist 18), as the style sheet draws a scene button
         if (withNative()) els.push(gb(r.x, r.y, r.w, r.h, ['sun', 'light', 'scene', 'power'][i], TA(`zzh.sc.${i}`), { fg: c.ink1, bg: c.surface2, r: 14, text: sc ? sc.name : 'All off', tfont: 'geist18', vp: 6 }), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
@@ -909,7 +983,9 @@ const SCREENS = {
       ...QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) }))
     ],
     // BACK key: the Apple TV's back while this shows the TV, else back a screen (zzbk.np); the header arrow always leaves
-    keys: { ...VOLKEYS, CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') }, BACK: { p: TA('zzbk.np') }, MENU: { p: TA('zzmn.np') } },
+    // 16 Dec, `native` (Daniel, option A): the BACK key is always screen back here, on the remote itself (localBack);
+    // the Apple TV's back stays on Home and on the Apple TV screen. MENU is unchanged.
+    keys: { ...VOLKEYS, CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') }, ...(withNative() ? {} : { BACK: { p: TA('zzbk.np') } }), MENU: { p: TA('zzmn.np') } },
     header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kvol]]"/>`,
     live() {
       const c = T(), s0 = npState(), els = [];
@@ -940,7 +1016,7 @@ const SCREENS = {
       els.push(roundBtn(84, 460, 80, 'prev', TA('zzprev')), roundBtn(188, 448, 104, s.playing ? 'pause' : 'play', TA('zzplay'), true, s.ok !== false), roundBtn(316, 460, 80, 'next', TA('zznext')));
       QUEUE_PILLS.map(round).forEach((r, i) => els.push(pill(r.x, 572, r.w, TOUCH, ['queue', 'library', 'rooms'][i], ['Queue', 'Library', 'Speakers'][i], GO(['zqueue', 'zlib', 'zrooms'][i]))));
       const nx = (music.queueItems ?? [])[(music.queue?.current_index ?? 0) + 1 - (music.queueStart ?? 0)];
-      els.push(foot(s.tv ? (withNative() ? 'Back and Menu: Apple TV' : 'Back = Apple TV back') : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? 'CH: next track - Menu: queue' : ''));
+      els.push(foot(s.tv ? (withNative() ? 'Menu: Apple TV home' : 'Back = Apple TV back') : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? 'CH: next track - Menu: queue' : ''));
       return els;
     }
   },
@@ -1037,8 +1113,11 @@ const SCREENS = {
           // tile was 218 x 150 of the 139 000 B class); the name and the count are native text under it, set in place
           const pics = covers.length >= 4 ? covers.slice(0, 4).map((u, j) => art(u, (j % 2) * 48, Math.floor(j / 2) * 48, 44, 8, 'music', c)).flat() : art(covers[0] ?? null, 0, 0, 92, 10, 'music', c);
           // round 15b, `overtext`: the tile is a card again (a surface button; collage, name and count on it)
-          els.push(...under(r.x, r.y, r.w, r.h, click, 18), ib(r.x + 14, r.y + 10, 92, 92, onCard(pics), click, { p: covers.length > 0 }),
-            nt(r.x + 14, r.y + 104, 190, 24, name, 'geist18', c.ink0), nt(r.x + 14, r.y + 126, 190, 22, off ? '' : !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', 'geist15', c.ink2));
+          // 16 Dec (device photo, "layout looks a little off"): collage and both lines centred on the card; left-aligned
+          // they looked stranded, as the card itself barely shows on the LCD
+          const cx = r.x + Math.round((r.w - 92) / 2);
+          els.push(...under(r.x, r.y, r.w, r.h, click, 18), ib(cx, r.y + 10, 92, 92, onCard(pics), click, { p: covers.length > 0 }),
+            nt(r.x + 10, r.y + 104, r.w - 20, 22, name, 'geist18', c.ink0, 'Center'), nt(r.x + 10, r.y + 126, r.w - 20, 22, off ? '' : !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', 'geist15', c.ink2, 'Center'));
           return;
         }
         // real covers only, whole and square: four as a 2 x 2 mosaic, fewer as one cover, none as the plain icon. Never
@@ -1238,7 +1317,8 @@ const SCREENS = {
   lights: {
     // One row a light: the card toggles it, minus and plus step its level (Off, 25, 50, 100). Scenes are on Home.
     title: 'Lights', parent: ['home', 5], start: 0,
-    stops: LIGHT_ROWS.map((r, i) => ({ ...r, ok: TA(`zzlt.ok.${i}`), left: TA(`zzlt.sd.${i}`), right: TA(`zzlt.su.${i}`), repeat: true })),
+    stops: [...LIGHT_ROWS.map((r, i) => ({ ...r, ok: TA(`zzlt.ok.${i}`), left: TA(`zzlt.sd.${i}`), right: TA(`zzlt.su.${i}`), repeat: true })),
+      ...(SCENES_ON ? LIGHT_SCENES.map((r, i) => ({ ...r, ok: TA(`zzlt.sc.${i}`) })) : [])],
     keys: { ...VOLKEYS },
     header: (c) => `<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzlt.off')" backgroundColor="${A(c.surface2)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14" font="${hv()}" text="All off" textColor="${A(c.ink1)}" activeTextColor="${A(c.ink0)}"/>`,
     live() {
@@ -1280,6 +1360,8 @@ const SCREENS = {
           ], TA(`zzlt.ok.${i}`), { bg: c.surface, st: c.surface, r: 18 }));
         }
       });
+      // round 16, `scenes`: the three lounge scenes (Home's row holds the house scenes then), the active one marked
+      if (SCENES_ON) { const act = activeScene()?.id; LIGHT_SCENES.forEach((r, i) => { const sc = SCENES[i]; if (sc) els.push(gb(r.x, r.y, r.w, r.h, sc.icon ?? ['sun', 'light', 'scene'][i] ?? 'scene', TA(`zzlt.sc.${i}`), { fg: c.ink1, bg: c.surface2, r: 14, text: sc.name, tfont: 'geist18', vp: 6 }), mark(r.x + r.w / 2, r.y + r.h + 2, sc.id === act)); }); }
       els.push(foot(off ? '' : 'Left and right: level'));
       return els;
     }
@@ -1352,13 +1434,30 @@ const SCREENS = {
     // The alert when the bell rings: amber banner, the still, Refresh and the camera view. BACK goes Home, on the
     // remote itself (round 8; it used to go back to wherever the remote was, through the server).
     title: 'Doorbell', parent: ['home', 0], backNote: true, poke: true, sid: DOOR_SCREEN, onLoad: 'zzdoorbell', start: 0,
-    stops: [{ x: P, y: 488, w: 218, h: TOUCH, ok: TA('zzdoor.refresh') }, { x: 246, y: 488, w: 218, h: TOUCH, ok: `${TA('zzdoor.live')};${GO('zcam')}` }],
+    // round 16, `doorbell`: two quick replies, then Dismiss / Refresh / Camera; Refresh stays the start stop (a stray
+    // OK never sends a message to the door)
+    ...(DOOR_NEW ? { start: 3, stops: [
+      ...DOOR_REPLIES.map((r, i) => ({ ...r, ok: TA(`zzdoor.say.${i}`) })),
+      { ...DOOR_ROW2[0], ok: `${TA('zzleave.door')};${GO('zhome', -1)}` }, { ...DOOR_ROW2[1], ok: TA('zzdoor.refresh') }, { ...DOOR_ROW2[2], ok: `${TA('zzdoor.live')};${GO('zcam')}` }
+    ] } : { stops: [{ x: P, y: 488, w: 218, h: TOUCH, ok: TA('zzdoor.refresh') }, { x: 246, y: 488, w: 218, h: TOUCH, ok: `${TA('zzdoor.live')};${GO('zcam')}` }] }),
     header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kfps]]"/>`,
     keys: { ...VOLKEYS },
     live() {
       const c = T(), rang = isFinite(door.ringAt) ? `Rang ${ago(door.ringAt).replace('Today', 'today')}` : '';
       // round 15, `native`: the amber banner is a native button, the bell glyph of ours over the headline (Geist 22);
       // when it rang is said in the foot
+      // round 16, `doorbell`: the still, two quick replies for the doorbell's LCD (marked while showing), and Dismiss /
+      // Refresh / Camera as glyph buttons. All native: the still is the one picture.
+      if (DOOR_NEW) {
+        const rep = S.doorReply && Date.now() < S.doorReply.until ? S.doorReply.i : -1;
+        return [
+          gb(P, 8, 448, 84, 'bellring', TA('zzdoorbell'), { fg: c.amberInk, bg: c.amber, abg: mix(c.amber, '#000000', 0.15), text: 'Someone\'s at the door', tfont: 'geist22', tfg: c.amberInk }),
+          ...viewer('door', DOORBELL.camera, 'Doorbell', 104, TA('zzdoor.refresh')),
+          ...DOOR_REPLIES.flatMap((r, i) => { const rp = DOORBELL.replies[i]; return rp ? [nb(r.x, r.y, r.w, r.h, rp.label, TA(`zzdoor.say.${i}`), { font: 'geist18' }), mark(r.x + r.w / 2, r.y + r.h + 2, rep === i)] : []; }),
+          ...[['x', 'Dismiss', `${TA('zzleave.door')};${GO('zhome', -1)}`], ['refresh', 'Refresh', TA('zzdoor.refresh')], ['camera', 'Camera', `${TA('zzdoor.live')};${GO('zcam')}`]].map(([g, label, click], i) => gb(DOOR_ROW2[i].x, DOOR_ROW2[i].y, DOOR_ROW2[i].w, DOOR_ROW2[i].h, g, click, { fg: c.ink1, bg: c.surface2, r: 14, text: label, tfont: 'geist15', vp: 4 })),
+          foot([rep >= 0 ? `Doorbell shows: ${DOORBELL.replies[rep].label}` : rang, 'Back goes home'].filter(Boolean).join(' - '))
+        ];
+      }
       if (withNative()) return [
         gb(P, 8, 448, 84, 'bellring', TA('zzdoorbell'), { fg: c.amberInk, bg: c.amber, abg: mix(c.amber, '#000000', 0.15), text: 'Someone\'s at the door', tfont: 'geist22', tfg: c.amberInk }),
         ...viewer('door', DOORBELL.camera, 'Doorbell', 104, TA('zzdoor.refresh')),
@@ -1433,6 +1532,35 @@ function keyXml(id, k) {
 }
 const TRACK_KEYS = { CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') } };
 const NATIVE_KEYS = { lib: { MENU: { p: GO('zqueue') }, ...TRACK_KEYS }, list: { MENU: { p: GO('zqueue') } }, item: { MENU: { p: GO('zqueue') } }, rooms: { MENU: { p: GO('zqueue') }, ...TRACK_KEYS }, queue: { MENU: { p: GO('zrooms') } } };
+// Option word `overtest` (16 Dec, off; a device test for "one picture a page behind see-through buttons"): a screen
+// opened by holding HOME on Home. A: one picture of six lettered tiles with six native buttons on it that have no
+// background, glyph or text. B: the same picture, the buttons with backgroundColor #00000000 and a frame colour.
+// C: a text with backgroundColor #00000000 on a coloured picture. A tap sends zzot.tap.<id>, OK on the focused stop
+// zzot.ok.<id>; the server only logs them ("overtest tap a3"). Nothing else reads the word.
+// Since v4 (docs/FIRMWARE-V4.md) B and C use #00000001: alpha 0 but not 0, the value v4 treats as see-through
+// (#00000000 keeps its stock meaning, "no colour" = black fill).
+if (uiOptions().has('overtest')) {
+  const cells = (y0) => grid(6, 3, P, y0, 148, 114, 2, 4), A = cells(8), B = cells(252);
+  const tiles = (L) => [{ o: 'r', x: 0, y: 0, w: 448, h: 232, r: 0, c: '#101114' }, ...cells(0).flatMap((r, i) => [
+    { o: 'r', x: r.x - P, y: r.y, w: r.w, h: r.h, r: 8, c: ['#b3402e', '#2e7d4f', '#2f5fb3', '#8a4fb0', '#b0882e', '#2e9aa6'][i] },
+    { o: 't', x: r.x - P + r.w / 2, y: r.y + 74, w: r.w, a: 'middle', s: `${L}${i + 1}`, z: 48, wt: 700, c: '#ffffff' }])];
+  SCREENS.ot = {
+    title: 'Overlay test', parent: ['home', 0], start: 0, poke: true,
+    stops: [...A.map((r, i) => ({ ...r, ok: TA(`zzot.ok.a${i + 1}`) })), ...B.map((r, i) => ({ ...r, ok: TA(`zzot.ok.b${i + 1}`) }))],
+    keys: { ...VOLKEYS },
+    live() {
+      const pic = (y, h, ops) => ib(P, y, 448, h, ops, null, { r: 0 }).replace(' onClick="null"', ''); // the picture itself takes no tap
+      const hit = (r, id, extra) => `<button x="${r.x}" y="${r.y}" height="${r.h}" width="${r.w}" onClick="${esc(TA(`zzot.tap.${id}`))}"${extra}/>`;
+      return [
+        pic(8, 232, tiles('A')), ...A.map((r, i) => hit(r, `a${i + 1}`, '')),
+        pic(252, 232, tiles('B')), ...B.map((r, i) => hit(r, `b${i + 1}`, ' backgroundColor="#00000001" activeBackgroundColor="#00000001" frameColor="#FFF4B860"')),
+        pic(496, 120, [{ o: 'r', x: 0, y: 0, w: 448, h: 120, r: 0, c: '#2e7d4f' }, { o: 'r', x: 224, y: 0, w: 224, h: 120, r: 0, c: '#b3402e' }, { o: 't', x: 12, y: 108, w: 300, s: 'picture under C', z: 15, c: '#ffffff' }]),
+        `<textView x="140" y="516" height="60" width="200" alignment="Center" font="${hf('large')}" textColor="#FFFFFFFF" backgroundColor="#00000001" text="C"/>`,
+        foot('Tap and OK each tile; say what A, B and C look like')
+      ];
+    }
+  };
+}
 /** Lock the theme and return every screen of ours for gui_xml. */
 export function uiGuiXml() {
   S.theme = theme().name;
@@ -1449,8 +1577,8 @@ export function uiGuiXml() {
     // 20:19 three served jumps in a row were not acted on by a remote busy with pictures): local first. The screens
     // that can be opened from several places go to their usual parent on the remote itself, at once, and tell the
     // server (zzbl.<screen>) with the same press; the server follows with a jump only when the real way back is
-    // another screen or another row (uiAction). Now playing's BACK key stays with the server (zzbk.np): it is the
-    // Apple TV's back while that screen shows the TV, and a key cannot know; its header arrow is local.
+    // another screen or another row (uiAction). Now playing's BACK key is local too since 16 Dec (option A: always screen back;
+    // the Apple TV's back stays on Home and the Apple TV screen).
     const localBack = d.parent && d.backVia === 'server' && withNative() ? `${TA(`zzbl.${name}`)};${GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1)}` : null;
     const back = !d.parent ? null : localBack ? localBack : d.backVia === 'server' ? TA('zzback') : (d.backNote ? `${TA(`zzleave.${name}`)};` : '') + GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1);
     const head = `<header height="70">`
@@ -1462,7 +1590,7 @@ export function uiGuiXml() {
     variants.sort((a, b) => (b === (d.start ?? 0)) - (a === (d.start ?? 0)));
     for (const k of variants) {
       // option word `fwfont`: holding HOME on Home opens the firmware-font test screen (src/fwfont.js)
-      const keys = { HOME: { p: GO('zhome', name === 'home' ? 0 : -1), ...(name === 'home' && uiOptions().has('fwfont') ? { lp: GO('zfwfont', 1) } : {}) }, POWER: { r: TA('zzpower'), lp: "TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" }, ...(back && !d.keys?.BACK ? { BACK: { p: back } } : {}), ...d.keys };
+      const keys = { HOME: { p: GO('zhome', name === 'home' ? 0 : -1), ...(name === 'home' && uiOptions().has('overtest') ? { lp: GO('zot', 1) } : name === 'home' && uiOptions().has('fwfont') ? { lp: GO('zfwfont', 1) } : {}) }, POWER: { r: TA('zzpower'), lp: `TriggerAction('zzpwlong');ShowPopup('${SMART_KEYS ? NIGHT_POPUP : 'PowerOffConfirm'}')` }, ...(back && !d.keys?.BACK ? { BACK: { p: back } } : {}), ...d.keys };
       // round 15b, `native` (gui_xml is another one with the word anyway): the keys that did nothing on the music
       // screens. MENU = the queue (on the queue: the speakers); CH+ / CH- on Library and Speakers = next / previous
       // track, as on Home and Now playing. Without the word the keys are exactly as before.
@@ -1494,6 +1622,24 @@ export function uiGuiXml() {
   }
   return out.join('');
 }
+/** Round 16, `smartkeys`: POWER held asks this instead of the remote's own power-off question. Built as the brain's
+ *  PowerOffConfirm is (a full-screen popupStyle, locked, three touch buttons, HidePopup to close), in our faces: Night
+ *  (the house scene: music paused, TV off, downstairs lights off), Turn off remote (the stock PowerOff(0), so the
+ *  remote can still be switched off) and Cancel. Touch only, like the stock one. */
+const NIGHT_POPUP = 'zNight';
+/** Our popupStyles for gui_xml (brain.js puts them right after the brain's own, as its file orders them). Call after
+ *  uiGuiXml (the theme is locked there). */
+export const uiPopups = () => (SMART_KEYS ? nightPopup(T()) : '');
+function nightPopup(c) {
+  const btn = (y, h, glyph, label, click, { fg = c.ink0, bg = c.surface2, tfg = c.ink0, font = 'geist22' } = {}) => gb(60, y, 360, h, glyph, click, { fg, afg: fg, bg, abg: mix(bg, '#000000', 0.15), r: 18, text: label, tfont: font, tfg, vp: 8 });
+  return `<popupStyle id="${NIGHT_POPUP}" x="0" y="0" height="800" width="480" backgroundColor="${A(c.bg)}" locked="true">`
+    + `<textView x="40" y="90" height="40" width="400" alignment="Center" font="brico28" textColor="${A(c.ink0)}" text="Good night?"/>`
+    + `<textView x="40" y="134" height="24" width="400" alignment="Center" font="geist15" textColor="${A(c.ink1)}" text="Music paused, TV off, downstairs lights off"/>`
+    + btn(200, 132, 'power', 'Night', `${TA('zzpw.night')};HidePopup()`, { fg: c.amberInk, bg: c.amber, tfg: c.amberInk })
+    + btn(372, 104, 'x', 'Turn off the remote', 'PowerOff(0)', { font: 'geist18' })
+    + btn(516, 104, 'back', 'Cancel', 'HidePopup()', { font: 'geist18' })
+    + '</popupStyle>\n';
+}
 export const uiTheme = () => T();
 
 // ── guidata: variables, the visible screen's content, the poke ────────
@@ -1502,8 +1648,23 @@ export const splitOf = (name) => SCREENS[name].split ?? 0;
 /** The screen's live area(s) as [id, xml]. */
 function liveParts(name) {
   const r = SCREENS[name].live();
-  const wrap = (id, els) => [id, `<screenContent id="${id}">${els.join('')}</screenContent>`];
+  const wrap = (id, els) => [id, `<screenContent id="${id}">${onCards(els.join(''))}</screenContent>`];
   return Array.isArray(r) ? [wrap(`z${name}_live`, r)] : [wrap(`z${name}_live`, r.top), wrap(`z${name}_live2`, r.bottom)];
+}
+/** 16 Dec (photo IMG_2588, v3 firmware): a textView on a card showed as a dark box, because a text's own box is filled
+ *  (the brain's own textViews all carry a backgroundColor). So with `overtext` every text that lies wholly on a native
+ *  button with a background gets that button's colour as its backgroundColor (the innermost such button). */
+function onCards(xml) {
+  if (!overText()) return xml;
+  const num = (t, k) => Number(new RegExp(` ${k}="(-?[\\d.]+)"`).exec(t)?.[1]), cards = [];
+  return xml.replace(/<(button|textView) [^>]*>/g, (t, kind) => {
+    const r = { x: num(t, 'x'), y: num(t, 'y'), w: num(t, 'width'), h: num(t, 'height') };
+    if (kind === 'button') { const bg = / backgroundColor="([^"]+)"/.exec(t)?.[1]; if (bg && !/ image=/.test(t)) cards.push({ ...r, bg }); return t; }
+    if (/ backgroundColor=/.test(t)) return t;
+    let on = null;
+    for (const c of cards) if (r.x >= c.x && r.y >= c.y && r.x + r.w <= c.x + c.w && r.y + r.h <= c.y + c.h) on = c;
+    return on ? t.replace('<textView ', `<textView backgroundColor="${on.bg}" `) : t; // in front: the text stays the tag's last attribute (template())
+  });
 }
 /** gui_xml was fetched: the remote starts on Home with empty live areas. */
 export function uiReset(why = 'reload') { S.has.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.warm.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
@@ -1777,7 +1938,27 @@ function sleepCheck(t) {
     if (k && !k.said) logger(`sleep check: not finished before the remote went quiet again (${k.re} of ${k.held} asked again)`);
     S.wake = { at: t, gap, re: 0, held: S.has.size, said: S.has.size === 0, probeAt: 0 };
     logger(`remote back after ${Math.round(gap / 1000)} s without a poll (asleep or out of reach); it had ${S.has.size} pictures${S.has.size ? ': sleep check in 15 s' : ''}`);
+    try { pickupJump(t); } catch (e) { logger(`pickup failed: ${e.message}`); }
   }
+}
+// Round 16, option word `pickup`. The remote wakes when it is lifted (accelerometer) and then polls again after a gap
+// (sleepCheck). Left alone for PICKUP_IDLE or longer, it is sent to what matters now, in the first answer after the
+// wake: music playing on the living room -> Now playing; the TV on -> the Apple TV screen; else Home. Not when it is
+// there already, not on the doorbell alert or Settings, not while a doorbell minute or another jump is on (they have
+// their own push), and not after a shorter break (picked up again mid-use: it stays where it was).
+const PICKUP_IDLE = 120_000;
+export function pickupJump(t = Date.now()) {
+  if (!pickupOn()) return null;
+  const idle = t - S.lastUser;
+  if (idle < PICKUP_IDLE) { logger(`pickup: idle ${Math.round(idle / 1000)} s, under ${PICKUP_IDLE / 1000} s: stays on ${S.cur}`); return null; }
+  if (!SCREENS[S.cur] || S.cur === 'door' || doorActive() || S.backPush) return null;
+  const np = npState(), tv = tvNow();
+  const to = np.playing && !np.tv ? 'np' : tv.on ? 'atv' : 'home';
+  if (S.cur === to) return null;
+  S.stack = [{ name: 'home', k: 0 }];
+  S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: to === 'home' ? -1 : 1, from: S.cur };
+  logger(`pickup: idle ${Math.round(idle / 1000)} s on ${S.cur}: jump to ${to}`);
+  return to;
 }
 /** The run to work on now, or null. */
 function warmRun(t) {
@@ -1988,6 +2169,27 @@ export function uiGuidata({ peek } = {}) {
 }
 
 // ── actions ───────────────────────────────────────────────────────────
+// Round 16, `smartkeys`. VOL and MUTE: the TV's sound and the living room's music are the living room Sonos (as
+// always); with neither, the first downstairs speaker that plays on its own (not grouped with the living room).
+function volTarget() {
+  if (tvNow().on || npState().playing) return null;
+  const grouped = new Set(lrPlayer()?.group_members ?? []);
+  for (const id of MUSIC.downstairs ?? []) {
+    const p = music.players.get(id);
+    if (id !== MUSIC.player && !grouped.has(id) && p?.available !== false && (p?.playback_state === 'playing' || p?.state === 'playing')) return p;
+  }
+  return null;
+}
+function smartVol(id) {
+  if (id === 'zzmute' && Date.now() - (lastAt.get('mutelong') ?? 0) < 4000) { logger('mute release after the long press: ignored'); return; }
+  const p = volTarget();
+  if (!p) { npAction(id); return; }
+  const nm = p.display_name ?? p.name ?? p.player_id;
+  if (id === 'zzmute') { if (throttle('rmute', 350)) { exec(`room.mute:${p.player_id}`); say(p.volume_muted ? `${nm}: sound on` : `${nm}: muted`); } return; }
+  if (!throttle(`rv.${p.player_id}`, 200)) return; // the Speakers screen's own pace
+  exec(`room.vol${id === 'zzvolup' ? '+' : '-'}:${p.player_id}`);
+  say(`${nm} volume ${Math.max(0, Math.min(100, Math.round((p.volume_level ?? 0) + (id === 'zzvolup' ? 4 : -4))))}`, 2000);
+}
 const enc = (uri) => b64.enc(uri);
 function setLight(l, pct) { S.optLight.set(l.id, { pct, until: Date.now() + 4000 }); }
 /** A TriggerAction id from the remote (UDP :3201 or /shorturl). True when it is one of ours. */
@@ -2043,6 +2245,7 @@ export function uiAction(id) {
     if (verb === 'home') return true; // Home with the TV off: nothing
     id = 'zzback';
   }
+  if (head === 'zzot') { logger(`overtest ${verb === 'ok' ? 'ok' : 'tap'} ${a1 ?? ''}`); return true; } // the overlay test screen: only a log line
   if (head === 'zzbl') {
     // Round 15c: BACK went to the usual parent on the remote itself (gui_xml, localBack). Follow only if the real way
     // back differs: another screen (a jump back to it; the hop over the usual parent leaves the stack alone), or the
@@ -2058,7 +2261,10 @@ export function uiAction(id) {
     if (to.name !== usual) {
       st.pop(); S.backFix = { via: usual, to: to.name, until: t0 + 10_000 };
       S.backPush = { id: vid(to.name, k), at: t0, back: true, okOn: [verb, usual], to: to.name, tries: 0 };
-    } else if (k !== d0.parent[1] && !uiOptions().has('nofocus')) S.backPush = { id: vid(usual, k), at: t0, dir: 0, back: true, okOn: [verb, usual], to: usual, k, tries: 0 };
+    }
+    // 16 Dec: no same-screen row correction any more. The stack's row for Home is often stale (k 0), so it pulled
+    // focus from the Library row back up to the hero, twice (the retry), and BACK felt like it needed more taps.
+    // The usual parent row is the right landing anyway.
     return true;
   }
   if (id === 'zzback') {
@@ -2084,11 +2290,40 @@ export function uiAction(id) {
       if (S.power.on && (S.cur === 'home' || S.cur === 'np')) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // switching on: straight to its remote
       exec('tv.power'); return true;
     }
-    case 'zzvolup': case 'zzvoldn': case 'zzmute': case 'zzplay': case 'zznext': case 'zzprev': npAction(id); return true;
+    case 'zzvolup': case 'zzvoldn': case 'zzmute':
+      // round 16, `smartkeys`: VOL and MUTE go to the speaker that plays (volTarget); the living room as always otherwise
+      if (SMART_KEYS) { smartVol(id); return true; }
+      npAction(id); return true;
+    case 'zzplay': case 'zznext': case 'zzprev': npAction(id); return true;
+    case 'zzmutelong':
+      // round 16, `smartkeys`: MUTE held = pause everything (the release that may follow is ignored, as POWER's)
+      lastAt.set('mutelong', Date.now());
+      if (throttle('pauseall', 2000)) { exec('all.pause'); say('Everything paused'); }
+      return true;
+    case 'zzpw':
+      // round 16, `smartkeys`: our question after POWER held (popup zNight): Night = the house scene `night`
+      if (verb === 'night' && throttle('pw.night', 5000)) {
+        if (HOUSE_SCENES.some((x) => x.key === 'night')) exec('hscene:night'); else { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); }
+        S.scene = { id: 'night', name: 'Night', until: Date.now() + 6000 }; say('Night: everything off');
+        if (S.cur !== 'home' && SCREENS[S.cur]) S.backPush = { id: 'zhome', at: Date.now(), dir: -1, from: S.cur };
+      }
+      return true;
     case 'zzh':
       here('home');
-      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote */ else npAction('zzplay'); }
+      if (verb === 'relax') { const r = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0]; if (r && throttle('h.relax', 1500)) { S.scene = { id: r.id, until: Date.now() + 6000 }; exec(`scene:${r.id}`); say(`${r.name} scene on`); } return true; }
+      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote */ else if (homeContext(tv, np) === 'evening') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else npAction('zzplay'); }
       else if (verb === 'chu' || verb === 'chd') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew'); else npAction(verb === 'chu' ? 'zznext' : 'zzprev'); }
+      else if (verb === 'sc' && SCENES_ON) {
+        // round 16, `scenes`: a house scene (its plan in controller.js) and the remote follows it (Movie: Apple TV,
+        // Music: Now playing); the fourth place may be a lighting scene
+        const sc = homeSceneAt(n);
+        if (!sc || !throttle(`hs.${sc.key}`, 3000)) return true;
+        S.scene = { id: sc.key, name: sc.name, until: Date.now() + 6000 };
+        if (sc.light) { exec(`scene:${sc.light.id}`); say(`${sc.name} scene on`); return true; }
+        exec(`hscene:${sc.key}`); say(`${sc.name} scene on`);
+        const to = { atv: 'zatv', np: 'znp' }[sc.house.screen];
+        if (to) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
+      }
       else if (verb === 'sc') {
         if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say('Downstairs lights off'); }
         else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
@@ -2161,7 +2396,7 @@ export function uiAction(id) {
     case 'zzlt': {
       here('lights');
       if (verb === 'off') { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); say('Downstairs lights off'); return true; }
-      if (verb === 'sc') { if (SCENES[n]) exec(`scene:${SCENES[n].id}`); return true; }
+      if (verb === 'sc') { if (SCENES[n]) { exec(`scene:${SCENES[n].id}`); if (SCENES_ON) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; say(`${SCENES[n].name} scene on`); } } return true; }
       const l = LIGHTS[n];
       if (!l) return true;
       if (verb === 'ok') { setLight(l, lightPct(l) > 0 ? 0 : (l.onOff ? 100 : Math.round(((ha.attr(l.id, 'brightness') ?? 255) / 255) * 100) || 100)); exec(`light.toggle:${l.id}`); }
@@ -2182,6 +2417,13 @@ export function uiAction(id) {
       return true;
     case 'zzdoor':
       if (verb === 'refresh') { here('door'); refreshNow('door', DOORBELL.camera); return true; }
+      // round 16, `doorbell`: a quick reply on the doorbell's LCD (controller doorReplyPlan), marked for its minutes
+      if (verb === 'say') {
+        here('door');
+        const r = DOORBELL.replies?.[n];
+        if (r && DOOR_NEW && throttle(`door.say.${n}`, 3000)) { exec(`door.say:${n}`); S.doorReply = { i: n, until: Date.now() + (DOORBELL.replyMinutes ?? 5) * 60_000 }; say(`Doorbell shows: ${r.label}`); }
+        return true;
+      }
       if (verb === 'close' || verb === 'live') { door.popupUntil = 0; }
       if (verb === 'live') S.cam = Math.max(0, CAMERAS.findIndex((x) => x.id === DOORBELL.camera));
       return true;

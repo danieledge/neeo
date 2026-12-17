@@ -25,7 +25,7 @@ export const STOCK = Object.freeze({
 // build's own files: file offset, the stock bytes that must be there, and the bytes the build puts there. Outside these
 // exact sites, the ROMFS and the header cksum, a patched image must equal stock byte for byte.
 const P = (at, old, nu, what) => Object.freeze({ at, old, new: nu, what });
-export const CODE_PATCHES = Object.freeze({
+export const CODE_PATCHES = {
   v3: Object.freeze([
     P(0x0b9ea, 'ced4', '00bf', 'P2a poll queue every StateManager tick'),
     P(0x0dc40, '4ff4fa72', '4ff0c802', 'P3 first poll after a key at +200 ms'),
@@ -33,7 +33,31 @@ export const CODE_PATCHES = Object.freeze({
     P(0x0ea16, '4ff4fa70', '4ff03200', 'P6 reconnect wait in 50 ms steps'),
     P(0x2198e, '4ff47a70002139f0eefe14f0ff0401d0002ee3d1', '002e07d04ff47a70002139f0ecfee4b2002ce3d1', 'P5 no 1 s sleep after a good ping')
   ])
-});
+};
+// v4 = v3 plus the see-through widget patches (docs/FIRMWARE-V4.md, tools/fw/v4_patches.py): a background colour with
+// alpha 0 and a value other than 0 ("#00RRGGBB", RRGGBB not 000000) paints nothing, and such a widget is redrawn with the
+// whole screen (picture first) instead of alone.
+CODE_PATCHES.v4 = Object.freeze([...CODE_PATCHES.v3,
+  P(0x3a294, '90f87300', '40f008bd', 'P12 see-through dirty widget: full redraw next frame'),
+  P(0x40c96, '2de9ff47', '39f0efbf', 'P10 FillRect: see-through colour paints nothing'),
+  P(0x41602, '2de9f04f', '39f045bb', 'P11 rounded box: see-through colour paints nothing'),
+  P(0x7ac78,
+    '50ea010208bf704730b54ff000050ae050ea010208bf704730b511f0004502d5404261eb41014ff4806404f132045fea915c3ff4d8ae4ff003025feadc0c18bf03325feadc0c18bf033202ebdc02c2f1200300fa03fc20fa02f001fa03fe40ea',
+    'ddf804c01cf07f4f02d1bcf1000f23d12de9ff47c6f705b8ddf804c01cf07f4f02d1bcf1000f17d12de9f04fc6f7afbc93f8730083f8732070b15a6b0ab1120e03d09a6b42b1120e06d1044a12681ab1012082f8c8090020704700bf40220020',
+    'P9 code for P10-P12 over the unused __aeabi_ul2d/__aeabi_l2d')
+]);
+// v5 = v4 plus the Wi-Fi power-policy patches (docs/FIRMWARE-V5.md, tools/fw/v5_patches.py): the CC3100 gets
+// SL_LOW_LATENCY_POLICY instead of SL_NORMAL_POLICY, applied once by raising the CC3100 config version from 2 to 3.
+// v3w = v3 plus the same three patches (the fallback if v4 fails on the device). Pins must stay in offset order.
+const WIFI_PATCHES = [
+  P(0x2c248, '2146', '0121', 'P13 CC3100 power policy LOW_LATENCY (was NORMAL)'),
+  P(0x2c2f6, '0220', '0320', 'P15 CC3100 config version written: 3 (was 2)'),
+  P(0x2c3dc, '0228', '0328', 'P14 CC3100 config update unless version 3 (was 2)')
+];
+const sorted = (pins) => Object.freeze([...pins].sort((a, b) => a.at - b.at));
+CODE_PATCHES.v5 = sorted([...CODE_PATCHES.v4, ...WIFI_PATCHES]);
+CODE_PATCHES.v3w = sorted([...CODE_PATCHES.v3, ...WIFI_PATCHES]);
+Object.freeze(CODE_PATCHES);
 
 export class FwRefused extends Error {}
 const refuse = (why) => { throw new FwRefused(why); };
@@ -115,7 +139,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py or verify_v3.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py or verify_v5.py) has not passed for this exact file');
   return crc;
 }
 
@@ -135,8 +159,10 @@ export async function fwGate({ get, manifestPath, patchedImage, verify, codePatc
 const DIR = new URL('../data/', import.meta.url);
 /** The switch, data/brain/fw-patch, read on every request. `on` = the first patched image (data/firmware/poc, the
  *  PoC of 2026-12-15), `v2` = data/firmware/v2 (adds the app logo fonts and the two disc fonts), `v3` = data/firmware/v3
- *  (v2 plus the pinned CODE_PATCHES.v3). Anything else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3' };
+ *  (v2 plus the pinned CODE_PATCHES.v3), `v4` = data/firmware/v4 (v3 plus CODE_PATCHES.v4, see-through widgets), `v5` =
+ *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same). Anything
+ *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2 and v3.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5 and v3w.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', null], ['v2 v3', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', null], ['v4w', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -244,4 +244,110 @@ test('v3 REFUSED by the whole gate when the brain is not stock', async () => {
   await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
   await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
   await assert.rejects(run({ [`${H}/neeo_release.bin`]: flip(app, CODE_PATCHES.v3[2].at) }), FwRefused);
+});
+
+test('v4: v3 plus the four see-through pins passes the gate; only <crc> differs in the manifest', async () => {
+  const v4 = loadPatched('v4'), v3 = loadPatched('v3');
+  assert.equal(FW_BUILDS.v4, 'v4');
+  assert.equal(v4.codePatches, CODE_PATCHES.v4);
+  assert.equal(v4.codePatches.length, 9);
+  assert.deepEqual(v4.codePatches.slice(0, 5), CODE_PATCHES.v3);                                   // every v3 pin, unchanged
+  assert.deepEqual(v4.codePatches.slice(5).map((p) => p.at), [0x3a294, 0x40c96, 0x41602, 0x7ac78]);
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v4 });
+  assert.equal(g.crc, v4.verify.crc);
+  for (const c of [STOCK.app.crc, '0xe3ab125e', '0xce2af7cf', v3.verify.crc]) assert.notEqual(g.crc, c);
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  assert.equal(v4.patchedImage.length, app.length);
+  assert.equal(v4.patchedImage.subarray(8, 12).toString('hex'), STOCK.versionBytes);
+  // v4 = v3 outside the four v4 sites and the header cksum; the ROMFS is v3's (= v2's)
+  const sites = v4.codePatches.slice(5).flatMap((p) => Array.from({ length: p.old.length / 2 }, (_, i) => p.at + i));
+  for (let i = 4; i < app.length; i++) if (v4.patchedImage[i] !== v3.patchedImage[i]) assert.ok(sites.includes(i), `byte ${i} differs from v3`);
+  for (const p of v4.codePatches) {
+    assert.equal(app.subarray(p.at, p.at + p.old.length / 2).toString('hex'), p.old);
+    assert.equal(v4.patchedImage.subarray(p.at, p.at + p.new.length / 2).toString('hex'), p.new);
+  }
+});
+
+test('v4 REFUSED: with v3\'s pins only, with a v4 pin missing or changed, with any other code byte changed', () => {
+  const v4 = loadPatched('v4'), v3 = loadPatched('v3');
+  const ok = (img, pins = v4.codePatches, vf = v4.verify) => checkPatchedImage(img, app, vf, pins);
+  assert.equal(ok(v4.patchedImage), v4.verify.crc);
+  refused(() => ok(v4.patchedImage, CODE_PATCHES.v3), /before the ROMFS/);                         // v3 pins do not cover v4
+  for (let k = 5; k < 9; k++) refused(() => ok(v4.patchedImage, v4.codePatches.filter((_, i) => i !== k)), /before the ROMFS/);
+  refused(() => ok(v4.patchedImage, v4.codePatches.map((p, i) => (i === 6 ? { ...p, new: '39f0efbe' } : p))), /before the ROMFS/);
+  refused(() => ok(v4.patchedImage, v4.codePatches.map((p, i) => (i === 8 ? { ...p, old: p.new } : p))), /stock bytes/);
+  refused(() => ok(v4.patchedImage, [...v4.codePatches].reverse()), /bad code patch/);
+  refused(() => ok(reheader(flip(v4.patchedImage, CODE_PATCHES.v4[8].at + 40))), /before the ROMFS/); // a byte inside the cave
+  refused(() => ok(reheader(flip(v4.patchedImage, 0x7ace4))), /before the ROMFS/);                    // the byte after the cave
+  refused(() => ok(reheader(flip(v4.patchedImage, STOCK.romOff + 7))), /ROMFS|verification/);        // ROMFS changed: verify.json no longer vouches
+  refused(() => ok(v4.patchedImage, v4.codePatches, v3.verify), /verification/);                     // v3's verify.json does not vouch for v4
+  refused(() => ok(v3.patchedImage, v4.codePatches, v3.verify), /before the ROMFS/);                 // v3 lacks the v4 patches
+  refused(() => ok(v4.patchedImage, v4.codePatches, { ...v4.verify, passed: false }), /verification/);
+});
+
+test('v4 REFUSED by the whole gate when the brain is not stock', async () => {
+  const v4 = loadPatched('v4');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v4 });
+  await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/neeo_release.bin`]: flip(app, CODE_PATCHES.v4[8].at) }), FwRefused);
+});
+
+// v5 = v4 + the Wi-Fi power-policy pins (docs/FIRMWARE-V5.md); v3w = v3 + the same three pins.
+const WIFI = [[0x2c248, '2146', '0121'], [0x2c2f6, '0220', '0320'], [0x2c3dc, '0228', '0328']];
+for (const [name, base, n] of [['v5', 'v4', 9], ['v3w', 'v3', 5]]) {
+  test(`${name}: ${base} plus the three Wi-Fi policy pins passes the gate; only <crc> differs in the manifest`, async () => {
+    const v = loadPatched(name), b = loadPatched(base);
+    assert.equal(FW_BUILDS[name], name);
+    assert.equal(v.codePatches, CODE_PATCHES[name]);
+    assert.equal(v.codePatches.length, n + 3);
+    const key = (p) => `${p.at}:${p.old}:${p.new}`;
+    assert.deepEqual(v.codePatches.filter((p) => !WIFI.some(([at]) => at === p.at)), CODE_PATCHES[base]);  // every base pin, unchanged
+    assert.deepEqual(v.codePatches.filter((p) => WIFI.some(([at]) => at === p.at)).map((p) => [p.at, p.old, p.new]), WIFI);
+    for (let i = 1; i < v.codePatches.length; i++) assert.ok(v.codePatches[i].at > v.codePatches[i - 1].at, 'offset order');
+    assert.equal(new Set(v.codePatches.map(key)).size, v.codePatches.length);
+    const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+    const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+    assert.equal(g.crc, v.verify.crc);
+    for (const c of [STOCK.app.crc, '0xe3ab125e', '0xce2af7cf', '0x3b1613b5', '0xb11fc2c5']) assert.notEqual(g.crc, c);
+    assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+    assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+    assert.equal(v.patchedImage.subarray(8, 12).toString('hex'), STOCK.versionBytes);
+    // = the base outside the three sites and the header cksum
+    const sites = WIFI.flatMap(([at, old]) => Array.from({ length: old.length / 2 }, (_, i) => at + i));
+    for (let i = 4; i < app.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(sites.includes(i), `byte ${i} differs from ${base}`);
+    for (const [at, old, nu] of WIFI) {
+      assert.equal(app.subarray(at, at + 2).toString('hex'), old);
+      assert.equal(v.patchedImage.subarray(at, at + 2).toString('hex'), nu);
+    }
+  });
+
+  test(`${name} REFUSED: with ${base}'s pins only, with a Wi-Fi pin missing or changed, with another byte changed`, () => {
+    const v = loadPatched(name), b = loadPatched(base);
+    const ok = (img, pins = v.codePatches, vf = v.verify) => checkPatchedImage(img, app, vf, pins);
+    assert.equal(ok(v.patchedImage), v.verify.crc);
+    refused(() => ok(v.patchedImage, CODE_PATCHES[base]), /before the ROMFS/);
+    for (const [at] of WIFI) refused(() => ok(v.patchedImage, v.codePatches.filter((p) => p.at !== at)), /before the ROMFS/);
+    refused(() => ok(v.patchedImage, v.codePatches.map((p) => (p.at === 0x2c248 ? { ...p, new: '0321' } : p))), /before the ROMFS/); // ALWAYS_ON is not what was built
+    refused(() => ok(v.patchedImage, v.codePatches.map((p) => (p.at === 0x2c3dc ? { ...p, old: p.new } : p))), /stock bytes/);
+    refused(() => ok(v.patchedImage, [...v.codePatches].reverse()), /bad code patch/);
+    refused(() => ok(reheader(flip(v.patchedImage, 0x2c24a))), /before the ROMFS/);                // the byte after P13
+    refused(() => ok(v.patchedImage, v.codePatches, b.verify), /verification/);                       // the base's verify.json does not vouch
+    refused(() => ok(b.patchedImage, v.codePatches, b.verify), /before the ROMFS/);                   // the base lacks the Wi-Fi patches
+    refused(() => ok(v.patchedImage, v.codePatches, { ...v.verify, passed: false }), /verification/);
+  });
+}
+
+test('v5 and v3w REFUSED by the whole gate when the brain is not stock', async () => {
+  for (const name of ['v5', 'v3w']) {
+    const v = loadPatched(name);
+    const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+    const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
+    await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+    await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+    await assert.rejects(run({ [`${H}/neeo_release.bin`]: flip(app, 0x2c248) }), FwRefused);
+  }
 });

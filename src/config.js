@@ -100,8 +100,55 @@ export const DOORBELL = {
   person: 'binary_sensor.g4_doorbell_pro_person_detected',
   camera: 'camera.g4_doorbell_pro_high_resolution_channel',
   popupSeconds: 60, // how long the ring popup stays up
-  freshMs: 30_000 // a ring older than this when we hear about it is ignored
+  freshMs: 30_000, // a ring older than this when we hear about it is ignored
+  // Round 16, option word `doorbell`: quick replies on the doorbell's own LCD (UniFi Protect through HA, read-only
+  // checked 16 Dec). `text` is the Protect integration's custom-message entity (text.set_value, at most 30 characters),
+  // `select` its preset list (select.select_option; the presets are the select's own options). A reply is put back to
+  // the message that was there before after `replyMinutes`. The doorbell has no microphone path to the remote (the TR2
+  // has none), and HA offers no two-way audio to a phone, so there is no "Talk" button.
+  lcdText: 'text.g4_doorbell_pro_doorbell',
+  lcdSelect: 'select.g4_doorbell_pro_doorbell_text',
+  replyMinutes: 5,
+  replies: [
+    { label: 'Be right back', text: 'BE RIGHT BACK' },
+    { label: 'Leave package', option: 'LEAVE PACKAGE AT DOOR' }
+  ]
 };
+
+// Round 16, option word `scenes`: one-press house scenes (Home's scene row, POWER held = Night with `smartkeys`).
+// The house's own list lives in data/scenes.json (git-ignored, same shape); without it this example is used. Steps run
+// in order, each one a controller call (controller.js housePlan / runHouseScene):
+//   { do: 'lights', set: { '<light>': pct, ... } }    level per light (0 = off)
+//   { do: 'lights.off', ids: 'downstairs' | [...] }   off, only those that are on ('downstairs' = ALL_OFF below)
+//   { do: 'ha', service: 'scene.turn_on', entity: 'scene.x' }   one HA service (scene / script / light / switch only)
+//   { do: 'tv', on: true | false }                    the TV as the POWER key switches it (only if it is not already)
+//   { do: 'atv.app', id: '<bundle id>' }              start an Apple TV app (only once the TV is on)
+//   { do: 'music.resume', player: '<MA id>', join: [] }   group the speakers with it and play its queue
+//   { do: 'music.pause.all' }                          pause every downstairs speaker that plays, and the Apple TV
+// `screen`: where the remote goes after the press (atv, np, home). `icon`: a glyph name of ico28 (tools/fw/glyphs.mjs).
+const HOUSE_SCENES_FILE = new URL('../data/scenes.json', import.meta.url);
+const HOUSE_SCENES_EXAMPLE = [
+  { key: 'movie', name: 'Movie', icon: 'tv', screen: 'atv', steps: [
+    { do: 'lights', set: { 'light.living_room_ceiling': 0, 'light.living_room_dinning_table': 0, 'light.living_room_lamps': 20 } },
+    { do: 'tv', on: true }
+  ] },
+  { key: 'music', name: 'Music', icon: 'music', screen: 'np', steps: [
+    { do: 'music.resume', player: 'RINCON_542A1BE8219A01400', join: [] }
+  ] },
+  { key: 'night', name: 'Night', icon: 'power', screen: 'home', steps: [
+    { do: 'music.pause.all' },
+    { do: 'tv', on: false },
+    { do: 'lights.off', ids: 'downstairs' }
+  ] },
+  // 17 Dec (Daniel): Home's fourth scene button puts the lights back to what the time of day calls for, through the
+  // house's own mode scene script, instead of turning everything off (Night stays for the POWER-held question)
+  { key: 'restore', name: 'Restore', icon: 'refresh', screen: 'home', steps: [
+    { do: 'ha', service: 'script.turn_on', entity: 'script.apply_downstairs_scene' }
+  ] }
+];
+export const HOUSE_SCENES = (() => { try { return JSON.parse(readFileSync(HOUSE_SCENES_FILE, 'utf8')); } catch { return HOUSE_SCENES_EXAMPLE; } })();
+// Home's scene row with `scenes`: house scenes by key, or a lighting scene of SCENES by its id (the fourth place).
+export const HOME_SCENE_ROW = ['movie', 'music', 'scene.lounge_relax', 'restore'];
 
 export const PORT = Number(process.env.NEEO_PORT ?? 3210);
 // Address the remote/browser uses to reach this server (for image URLs).

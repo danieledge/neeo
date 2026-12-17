@@ -12,7 +12,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
-import { nativeFonts, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
@@ -185,6 +185,9 @@ export function buildOursGui(brainXml) {
   const fw2 = uiOptions().has('fwfont2'), fw = fw2 || uiOptions().has('fwfont'), nat = nativeFonts();   // fwfont2: the v2 firmware's fonts and test screen
   const keptX = fw || nat.length ? kept.map((x) => (x.startsWith('<font-styles>') ? x.replace('</font-styles>', `${fwFontStyles(fw ? (fw2 ? 'all' : undefined) : nat)}</font-styles>`) : x)) : kept;
   if ((fw || nat.length) && !keptX.some((x) => x.includes('name="geist22"'))) throw new Error('fwfont: could not add the font styles');
+  // round 16 (`smartkeys`): our own popup goes right after the brain's last popupStyle, where the firmware is used to them
+  const pops = uiPopups();
+  if (pops) { const i = keptX.findLastIndex((x) => x.startsWith('<popupStyle')); if (i < 0) throw new Error('no popupStyle to put ours after'); keptX.splice(i + 1, 0, pops); }
   const xml = `<doc>${keptX.join('')}\n${ours}${fw ? fwTestScreen(t, fw2) : ''}</doc>`;
   // the firmware's rules, checked on what we are about to send (KNOWLEDGE 8e)
   const ids = [...xml.matchAll(/<screen\b[^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
