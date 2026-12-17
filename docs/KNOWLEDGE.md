@@ -1536,3 +1536,74 @@ Daniel: Night turned everything off from a one-press shortcut. The button is now
 HA `script.apply_downstairs_scene` ("Downstairs: Apply Current Mode Scene"), which puts the downstairs lights back to
 the scene the house mode (day / evening / night) calls for. Defined in git-ignored data/scenes.json (example in
 src/config.js); `HOME_SCENE_ROW` ends in `restore`. The Night scene stays only behind the POWER-held question.
+
+### 2026-12-17: crash guard, false trips and auto-recovery (src/brain.js)
+- 20:48 false trip: a reconnect 46 s after a server restart (the reconnect window was 45 s) plus a query-less gui_xml
+  2.6 s after POWER was held and Cancel pressed in our question (no boot: focus reports went on at once). Lights then
+  showed an empty card because relay mode serves none of our content. Now: reconnect window 120 s, and a query-less
+  gui_xml within 30 s of `zzpwlong` is not counted.
+- Auto-recovery: after a trip, once 3 minutes pass with no further boot (boots while relaying are tracked too), the
+  server writes `ours` back and adds `<pushAction callback="ReloadGUI()">` to the next guidata answer, so the remote
+  fetches our interface by itself. At most 3 recoveries an hour; then relay stays until the mode is set by hand.
+
+### 2026-12-17: round 17, instant feedback, volume card, Up next, prefetch, hero art, neutral greys, one picture a page
+
+Each feature is its own option word in `data/brain/ui-options` (all off unless written there). Firmware v5 confirmed on
+the device 17 Dec: `backgroundColor="#00000001"` is see-through (no attribute or `#00000000` stays opaque); a change to a
+see-through element redraws the whole screen, so see-through is kept to text that changes rarely and to touch areas.
+
+- `instant` (layout +256): every focus copy whose key changes a state (Now playing play/pause, Home hero action and the
+  four scene buttons, Lights rows on/off and -/+, Lights scenes, Speakers on/off) has a twin `<copy>_x<tag>`: the same
+  copy with an overlay of the predicted state and an amber focus frame. The copy's key does its action and then
+  `ChangeScreen(twin,0)` on the remote itself, so the change is visible at the key press with no round trip. On the twin
+  a toggle key goes back to the plain copy (a second press undoes visibly), a step key stays. The server tracks the twin
+  (`zzon.<name>.<k>.x<tag>`), fills the overlay values (from the predicted state; the real one once it agrees) and puts
+  the remote back on the plain copy with a quiet push once it has answered twice, 700 ms after the key and 700 ms after
+  the last key (retried 3 times 2.5 s apart). A failed action drops the optimistic state, so the plain copy shows the truth.
+  BACK: Library opened from Now playing, Queue from Library and Speakers from Library have their own copies
+  (`zlib_np-<k>` etc.) whose BACK goes straight to the right parent on the remote; no Home flash then a corrective jump.
+  Chains the copies do not cover (Queue reached via Now playing > Library) still get the quiet server jump.
+  Cost: gui_xml 196 479 B (r16 + fwinfo) to 313 179 B (12 187 B gzip), 85 to 133 screens (28 twins, 26 parent copies).
+  The remote accepted 300 kB+ before (v2 cards); still to be seen on a Reload.
+- `volbar` (layout +512): VOL+/-/MUTE show popup `zVol` (867 B): target name (smartkeys rule), number in stock
+  `xlargelight` (a 139 000 B glyph slot), a bar and a line, hidden 2 s after the last volume key by a pushed
+  `HidePopup()`. The firmware sends touches to the popup and ignores ChangeScreen while it is up, so every binding that
+  changes screen is prefixed `HidePopup();` (safe with no popup), and server pushes are prefixed too while it may be up.
+  `volumePopupTimeout` is ignored by the firmware, hence the server-side hide.
+- `upnext`: Now playing's foot is "Up next: Title - Artist" from the queue. The bar and times already advance on each
+  poll; there is no extra poll (progress is as fine as the poll, within the 90 s poke window).
+- `predict`: when focus rests 400 ms on a Home row, a Library tile or a list row, the server offers the target screen's
+  pictures one at a time as `kn0`, within the slot and warm caps, skipping what the remote has; any key pauses it. In the
+  fenced sim nothing needed offering (the remote already held everything); real numbers come from `uiPredictStats`.
+- `heroart`: Home's hero is one picture per state (448 x 132, the 300 000 B class) with the headline and one line as
+  see-through native text and one round amber action button on the right with a label (Relax / Play / Pause / Turn on /
+  Look). States: music (the cover blurred and darkened as the backdrop), TV on, TV off in art mode (the Frame drawn: walnut
+  frame, slim gap, pale mat, a quiet landscape), evening lights (warm amber glow), day (cooler), doorbell (the still).
+  The TV row says "Art mode" or "Off". The Apple TV screen with the TV off shows the same Frame drawing (card op `svg`).
+  HA has no Frame art image read-only without new credentials (only `entity_picture_local` on media_player.55_the_frame,
+  idle; ha-dash `/api/frame` gives title and artist), so the drawing stays.
+  Cards gained `{o:'svg'}` (raw SVG) and `im` with `bl` (backdrop: shrink to 1/24, modulate, then grow and blur: sharp
+  keeps one resize a pipeline, so it is two pipelines).
+- `neutral` (layout +1024): night greys on exact RGB565 steps (#080808, #101010, #212021, #292829) so the cards stay
+  grey on the remote (the old #1f2127 shows as teal (25,32,33)).
+- `onepic`: Library's six tiles are one 448 x 474 picture (the 720 000 B class) with see-through touch buttons and
+  labels on it: 6 pictures (17.7 kB, est. 1.6 s) become 1 (73.6 kB, est. 0.9 s). The list's covers are one 72 px wide
+  column picture: 3-7 pictures (est. 1.2 s for 3) become 1 (est. 0.9 s). Not done: the album page is already one
+  picture; the camera grid refreshes each still every ~30 s, so one picture would refetch all six each time.
+- `npart`: music with a cover: the cover is a 448 x 392 backdrop (still one picture, the 720 000 B class) darkened at
+  its foot, the title and line see-through on it (one full redraw a track, with the new cover anyway); bar, times and
+  buttons stay opaque below.
+- Checks: `checks/r17.mjs` (fenced, dry) covers twins, the push back, via copies, volbar hide/prefix and predict;
+  overlap allows elements wholly on a picture with these words; keys/native accept the `HidePopup();` prefix and drawn
+  illustrations.
+- Note: `fwinfo` and `scenes` both add 64 to GUI_LAYOUT; harmless while both are always on together, but a change of
+  only one of them would not be noticed as a new layout.
+
+### 2026-12-17: firmware v6 built (offline, not installed): three more ico28 glyphs
+
+- v6 = v5 with only `/rom/fonts/ico28` rebuilt, 41 glyphs. New: `#e126` sofa (Lucide), `#e127` lbpause and `#e128`
+  lbrestore (our own SVGs in `tools/fw/custom-icons/`, `custom:<name>` in `tools/fw/glyphs.mjs`). crc `0x401b07de`.
+  Code, version 0.53.8 and every other ROMFS file are v5's; 1 408 ROMFS bytes left (v5: 2 144), so about 5 more
+  28 px glyphs fit before something else has to give.
+- `tools/fw/build_v6.py`, `verify_v6.py` (35 of 35), `preview_v6.py`; `FW_BUILDS.v6`, `CODE_PATCHES.v6 = v5's`.
+  Details and install steps: docs/FIRMWARE-V6.md. Until a remote runs v6 the three code points draw nothing.

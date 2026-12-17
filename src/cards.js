@@ -227,6 +227,7 @@ async function svgFor(c) {
     else if (op.o === 'r') body.push(`<rect x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}" rx="${op.r ?? 0}" fill="${op.c}"${op.op != null ? ` opacity="${op.op}"` : ''}/>`);
     else if (op.o === 'b') body.push(`<rect x="${op.x + 0.5}" y="${op.y + 0.5}" width="${op.w - 1}" height="${op.h - 1}" rx="${Math.max(0, (op.r ?? 0) - 0.5)}" fill="none" stroke="${op.c}" stroke-width="1"/>`); // 1 px inner border
     else if (op.o === 'c') body.push(`<circle cx="${op.x}" cy="${op.y}" r="${op.r}" fill="${op.c}"/>`);
+    else if (op.o === 'svg') body.push(String(op.s)); // round 17: a drawn illustration (static SVG, our own; no outside pictures)
     else if (op.o === 't') {
       const a = op.a ?? 'start', wt = op.wt ?? 500, id = `k${n++}`;
       const x0 = a === 'middle' ? op.x - op.w / 2 : a === 'end' ? op.x - op.w : op.x;
@@ -276,6 +277,11 @@ async function svgFor(c) {
             const front = await sharp(raw).resize(op.w, op.h, { fit: 'inside' }).png().toBuffer();
             png = await sharp(back).composite([{ input: front, gravity: 'centre' }]).png().toBuffer();
           }
+        } else if (op.bl) {
+          // round 17 (`heroart`): a soft backdrop from a picture's own colours (blurred, darkened), for text laid over it
+          // (sharp applies one resize a pipeline: shrink first, then grow the small copy again and blur it)
+          const small = await sharp(raw).resize(Math.max(6, Math.round(op.w / 24)), Math.max(4, Math.round(op.h / 24)), { fit: 'cover' }).modulate({ brightness: op.br ?? 0.5, saturation: op.sat ?? 1.2 }).png().toBuffer();
+          png = await sharp(small).resize(op.w, op.h, { fit: 'fill', kernel: 'cubic' }).blur(op.bl).png().toBuffer();
         } else png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png().toBuffer();
         // sc on any other picture: half the detail, each pixel doubled (a quick first picture, see ui.js quickPic)
         // and 4 bits a colour: it bands, but it is on screen for two seconds and LZ4 finds far more to repeat

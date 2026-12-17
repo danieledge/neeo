@@ -94,7 +94,7 @@ export function fwTestScreen(c, v2 = false) {
     x += tv(110, 22, 'geist15', 'Small 15: Artist - Album (2011)', c.ink1);
     x += tv(136, 30, 'normal', 'Stock normal 23 for comparison', c.ink2);
   }
-  // ico28: all 38 glyphs, 9 a row
+  // ico28: every glyph of tools/fw/glyphs.mjs, 9 a row (38 in firmware v2 to v5, 41 from v6)
   NAMES.forEach((n, i) => { x += ic(12 + (i % 9) * 51, y0 + Math.floor(i / 9) * 46, 48, 44, 'ico28', fwGlyph(n), c.ink0); });
   // ico40: the 12 transport and action glyphs, 6 a row
   NAMES.slice(0, ICO40_COUNT).forEach((n, i) => { x += ic(12 + (i % 6) * 76, y0 + 240 + Math.floor(i / 6) * 60, 72, 56, 'ico40', fwGlyph(n, 'ico40'), c.ink0); });

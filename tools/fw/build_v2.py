@@ -26,6 +26,7 @@ TTF = os.path.expanduser('~/.local/share/fonts/neeo/')
 STOCK_SHA = '41b3c82015990096f9c47997107ee6a111867b730b15b9af0cca514f49ae6c78'  # /opt/tr2/neeo_release.bin on the brain
 TEXT = [('geist15', 'Geist-Medium.ttf', 15), ('geist18', 'Geist-SemiBold.ttf', 18), ('geist22', 'Geist-SemiBold.ttf', 22), ('brico28', 'BricolageGrotesque-Bold.ttf', 28)]
 ICO_BASE, DISC_BASE, DISCS, ICO40 = 0xE100, 0xE200, [72, 104], 12
+ICO28_V2 = 38   # v2 to v5 carry the first 38 glyphs of tools/fw/glyphs.mjs; the three appended later are v6's (build_v6.py)
 
 
 def run(*a):
@@ -114,7 +115,7 @@ def main():
         info[nm] = dict(ttf=ttf, px=px, **i)
     ic = json.load(open(os.path.join(POC, 'icons.json')))
     assert ic['base'] == ICO_BASE
-    for z, count in ((28, None), (40, ICO40)):  # ico40: only the first 12 (transport, plus, minus, check, x, power, cog)
+    for z, count in ((28, ICO28_V2), (40, ICO40)):  # ico40: only the first 12 (transport, plus, minus, check, x, power, cog)
         newfiles[f'ico{z}'] = nf.icon_font([base64.b64decode(b) for b in ic['sizes'][str(z)][:count]], z, ICO_BASE)
     for name, dm, cp in (('disc', 72, DISC_BASE), ('disc104', 104, DISC_BASE + 1)):   # rows = the diameter exactly
         one = nf.parse(nf.disc_font([dm], cp))
@@ -157,7 +158,7 @@ def main():
     meta = dict(crc='0x%08x' % cksum(out), size=len(out), sha256=hashlib.sha256(out).hexdigest(), version=img.version_str(),
                 stock=dict(crc='0x%08x' % cksum(raw), sha256=STOCK_SHA, size=len(raw)),
                 romfs_free=free, fonts=sizes, text=info, redrawn=redrawn,
-                ico=dict(base=ICO_BASE, names=ic['names'], ico40=ic['names'][:ICO40]), disc=dict(disc=dict(code=DISC_BASE, d=72), disc104=dict(code=DISC_BASE + 1, d=104)),
+                ico=dict(base=ICO_BASE, names=ic['names'][:ICO28_V2], ico40=ic['names'][:ICO40]), disc=dict(disc=dict(code=DISC_BASE, d=72), disc104=dict(code=DISC_BASE + 1, d=104)),
                 logo=dict(base=logos.LOGO_BASE, names=[n for n, _ in logos.LOGOS], colours=dict(logos.LOGOS), sizes=[28, 58]))
     json.dump(meta, open(os.path.join(POC, 'poc.json'), 'w'), indent=1)
     print('built', meta['crc'], meta['size'], 'bytes; ROMFS bytes still free', free)

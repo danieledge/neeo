@@ -4,7 +4,7 @@ import { ha } from './ha.js';
 import * as ma from './ma.js';
 import * as atvb from './atv.js';
 import { isNight } from './theme.js';
-import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES } from './config.js';
+import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES } from './config.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -362,6 +362,9 @@ export async function run(a) {
       lastStep.clear();
       return ha.call('scene', 'turn_on', {}, { entity_id: arg });
     }
+    // lights.pause / lights.resume: the house's lighting automations (config LIGHT_PAUSE; fixed scripts only)
+    case 'lights.pause': return ha.call('script', 'turn_on', {}, { entity_id: LIGHT_PAUSE.pause });
+    case 'lights.resume': return ha.call('script', 'turn_on', {}, { entity_id: LIGHT_PAUSE.resume });
     case 'lights.off': {
       // as the wall tablet's All off: the downstairs lights that are on, in one call; nothing if none is
       lastStep.clear();

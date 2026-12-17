@@ -209,21 +209,42 @@ function checkGuidata(xml) {
 // mode file to relay, so the next boot gets the brain's own interface, and say so in the log.
 const boots = [];
 /** Note a boot; true when it is the second within two minutes. */
+let lastBoot = 0;
 export function bootLoop(now = Date.now()) {
-  boots.push(now);
+  boots.push(now); lastBoot = now;
   while (boots.length && now - boots[0] > 120_000) boots.shift();
   if (boots.length < 2) return false;
   boots.length = 0;
   return true;
 }
 const STARTED = Date.now();
+// Auto-recovery (17 Dec, Daniel: "can we have it auto recover"): after the guard has switched to relay, a remote that
+// then stays up for 3 minutes (no further boot) was not crash-looping. The server goes back to ours and, in the next
+// guidata answer, sends a pushAction ReloadGUI() so the remote fetches our interface by itself (a reload carries
+// ?serial, so it is not counted as a boot). At most 3 recoveries an hour; after that relay stays until a person looks.
+let guardTrip = 0, reloadPending = false;
+const recoveries = [];
+setInterval(() => {
+  if (!guardTrip || Date.now() - Math.max(guardTrip, lastBoot) < 180_000) return; // 3 quiet minutes since the trip or the last boot
+  if (mode() !== 'relay') { guardTrip = 0; return; } // a person already set the mode
+  while (recoveries.length && Date.now() - recoveries[0] > 3_600_000) recoveries.shift();
+  if (recoveries.length >= 3) { log('CRASH GUARD: 3 recoveries in the last hour; staying on relay until data/brain/mode is set by hand'); guardTrip = 0; return; }
+  recoveries.push(Date.now()); guardTrip = 0;
+  try { writeFileSync(MODE, 'ours\n'); reloadPending = true; log('CRASH GUARD recovery: no boot for 3 minutes, back to ours; asking the remote to reload our interface'); }
+  catch (e) { log(`CRASH GUARD recovery could not write the mode file: ${e.message}`); }
+}, 30_000).unref();
 function crashGuard(req, url) {
   if (local(req) || url.search) return;
   // After a restart of THIS server the remote's open connections break and it checks in again with the same
   // query-less fetch without having booted (seen 2026-12-13 22:43:10): that one is not a boot.
-  if (Date.now() - STARTED < 45_000) { log('gui_xml without a query just after our own restart: a reconnect, not counted as a boot'); return; }
+  // 17 Dec: 45 s was too short (a reconnect came 46 s after a restart and counted), now 120 s
+  if (Date.now() - STARTED < 120_000) { log('gui_xml without a query just after our own restart: a reconnect, not counted as a boot'); return; }
+  // 17 Dec 20:48: POWER held, Cancel in our question, and 2.6 s after the hold the remote fetched gui_xml without a
+  // query (no boot: it kept reporting focus at once). A fetch within 30 s of a POWER hold is not counted as a boot.
+  if (Date.now() - (globalThis.__neeoPwLong ?? 0) < 30_000) { log('gui_xml without a query just after POWER was held: not counted as a boot'); return; }
   if (bootLoop()) {
     try { writeFileSync(MODE, 'relay\n'); } catch (e) { log(`CRASH GUARD could not write the mode file: ${e.message}`); }
+    guardTrip = Date.now();
     log('CRASH GUARD: the remote booted twice within 2 minutes on our interface. data/brain/mode is now "relay"; set it back to "ours" once the cause is fixed.');
     throw new Error('crash guard');
   }
@@ -326,7 +347,10 @@ async function serveOurs(req, res, url) {
     const brain = dropStalePush(await brainGuidata(url.pathname));
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
-    const body = Buffer.from(checkGuidata(brain.replace(/<\/update>\s*$/, ours + '</update>')));
+    // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
+    const reload = !local(req) && reloadPending && !oursLoaded ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
+    if (reload) { reloadPending = false; log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
+    const body = Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + ours + '</update>')));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
     send(res, 'text/xml; charset=utf-8', body);
@@ -437,6 +461,8 @@ async function serveFw(req, res, url, build) {
     return false;
   }
   log(`FW-PATCH ${kind} for ${who} [build ${build}]: checks passed (version ${gate.paths.v}, rcrc ${gate.paths.rcrc} and bcrc ${gate.paths.bcrc} stock, recovery and bootloader bytes stock) -> ${kind === 'neeo.xml' ? `manifest with crc ${gate.crc} (the brain's has ${gate.paths.crc})` : kind === 'neeo_release.bin' ? `PATCHED app image, crc ${gate.crc}` : 'the brain\'s stock file, compared byte for byte'}`);
+  // 17 Dec, the Firmware screen (ui.js `fwinfo`): which build the remote last fetched the app image of, and when
+  if (kind === 'neeo_release.bin') try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build, crc: gate.crc, who, at: Date.now() })); } catch {}
   relayHttp(req, res, (buf, r) => {
     if (r.headers['content-encoding']) throw new FwRefused(`${kind}: the brain sent it ${r.headers['content-encoding']}-encoded`);
     return fwBody(kind, gate, r.statusCode, r.headers['content-range'], buf);
@@ -455,6 +481,8 @@ async function handle(req, res) {
     if (build && await serveFw(req, res, url, build)) return;
   }
   let m = mode();
+  // auto-recovery: a boot while relaying after a trip restarts the 3 quiet minutes
+  if (guardTrip && req.method === 'GET' && url.pathname === '/projects/home/tr2/gui_xml' && !url.search && !local(req)) lastBoot = Date.now();
   // from this machine only: ?zzmode=relay|test|ours answers one request in that mode, to check a mode before the
   // remote is switched to it
   if (local(req) && url.searchParams.has('zzmode')) {

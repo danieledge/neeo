@@ -50,6 +50,8 @@ const opt = { playing: null, vol: null, muted: null, skip: null };
  *  skip the remote fetched the cover twice (the optimistic one, then the confirmed one: 100 to 195 kB each time). */
 export const canonArt = (u) => (typeof u === 'string' && /\/imageproxy\/[0-9a-f]+\?/.test(u) ? u.replace(/&fmt=[a-z]+/, '') : u);
 /** An optimistic play/pause, skip, volume or mute is waiting for Music Assistant to confirm it. */
+/** Round 17 (`instant`): an action failed, so no optimistic value may stand. */
+export function npDropOpt() { opt.playing = null; opt.vol = null; opt.muted = null; opt.skip = null; }
 export const npPending = () => !!(live(opt.playing) || live(opt.skip) || live(opt.vol) || live(opt.muted));
 /** The queue item after the one playing (after the one a waiting skip is heading for), or null: what a press of NEXT
  *  will show. Used for the optimistic title and to send the remote its cover ahead of the skip. */

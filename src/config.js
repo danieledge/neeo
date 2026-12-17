@@ -71,9 +71,11 @@ export const LIGHT_LEVELS = [0, 25, 50, 100];
 // The scenes the wall tablet has (ha-dash src/routes/wall/+page.svelte), in its order.
 export const SCENES = [
   { id: 'scene.lounge_bright', name: 'Bright', icon: 'sun' },
-  { id: 'scene.lounge_concentrate', name: 'Focus' },
-  { id: 'scene.lounge_relax', name: 'Relax' }
+  { id: 'scene.lounge_relax', name: 'Relax', icon: 'sofa' } // 17 Dec: Focus (lounge_concentrate) dropped
 ];
+// The Lights screen's third scene place (17 Dec): pause / resume the house's lighting automations, as ha-dash's
+// LightAutomationPause. The timer is active (with finishes_at) while they are paused.
+export const LIGHT_PAUSE = { timer: 'timer.light_automation_disable_timer', pause: 'script.disable_lights_with_timer', resume: 'script.cancel_light_disable_timer', name: 'Pause auto', icon: 'lbpause' };
 // "All off" as on the wall tablet: its downstairs lights plus the ones with no tile of their own; only those that
 // are on are switched off.
 export const ALL_OFF = [
@@ -142,13 +144,13 @@ const HOUSE_SCENES_EXAMPLE = [
   ] },
   // 17 Dec (Daniel): Home's fourth scene button puts the lights back to what the time of day calls for, through the
   // house's own mode scene script, instead of turning everything off (Night stays for the POWER-held question)
-  { key: 'restore', name: 'Restore', icon: 'refresh', screen: 'home', steps: [
+  { key: 'restore', name: 'Restore', icon: 'lbrestore', screen: 'home', steps: [
     { do: 'ha', service: 'script.turn_on', entity: 'script.apply_downstairs_scene' }
   ] }
 ];
 export const HOUSE_SCENES = (() => { try { return JSON.parse(readFileSync(HOUSE_SCENES_FILE, 'utf8')); } catch { return HOUSE_SCENES_EXAMPLE; } })();
 // Home's scene row with `scenes`: house scenes by key, or a lighting scene of SCENES by its id (the fourth place).
-export const HOME_SCENE_ROW = ['movie', 'music', 'scene.lounge_relax', 'restore'];
+export const HOME_SCENE_ROW = ['movie', 'scene.lounge_bright', 'scene.lounge_relax', 'restore']; // 17 Dec: Bright replaces Music (it repeated the Music row)
 
 export const PORT = Number(process.env.NEEO_PORT ?? 3210);
 // Address the remote/browser uses to reach this server (for image URLs).

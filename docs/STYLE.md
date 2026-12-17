@@ -501,6 +501,29 @@ Everything else is native text (3.3a) and glyphs of our own icon font. Icons are
 - **Repeat presses**: the same "start" within 5 s is ignored; power has an 8 s lock-out; held keys are thinned (see 10.1).
 - **Swaps, not rebuilds**: changing content goes through variables (`text`, `image`, `value`) so the area is not rebuilt and
   nothing flashes its placeholder. A new picture is preloaded and swapped only when it has arrived.
+- **Round 17 (option words, off unless written in `data/brain/ui-options`; v4+ firmware for the see-through ones):**
+  - `instant`: a key that changes a state (play / pause, light on / off and steps, scene, speaker on / off) shows the
+    result **on the remote, in the same press**: the copy's key switches to a twin screen whose overlay shows the
+    predicted state and whose focus frame is **amber** (amber frame = "done, the house is catching up"). The server
+    puts the remote back on the plain copy within about a second, and if the action failed the plain copy shows the
+    real state. Never show a predicted state for long: a twin is left after one confirmed answer.
+  - `volbar`: VOL / MUTE show a centred card (440 x 230, surface colour, radius 22): the target's name (Geist 22, ink1),
+    the number (stock `xlargelight` 54 px, ink0) or MUTE, an amber bar 16 px high on the track colour, one quiet line
+    (Geist 15, ink2). No picture. Gone 2 s after the last volume key, or at once with any screen-changing key or a tap.
+  - `upnext`: Now playing's foot says "Up next: Title - Artist" (native, set in place).
+  - `heroart`: Home's hero is one picture a state with the words on it (see-through text, two lines at most: headline
+    Bricolage 28 or Geist 22, one Geist 15 line, never instructions such as "Button: Relax"), and one round action button
+    (72 px disc, amber) on the picture's right with a Geist 15 label under it (Relax, Play, Pause, Turn on, Look). Backdrops:
+    the cover's own colours blurred and darkened (music, TV), a warm amber glow (evening lights), the Frame drawn on a
+    dusk wall (TV off in art mode), the doorbell still darkened. The Frame drawing: walnut frame, slim dark gap, pale mat,
+    a quiet landscape with an amber moon. The TV row says "Art mode" / "Off", never a long caption.
+  - `neutral`: night greys that sit on exact RGB565 steps (#212021, #292829, page #101010 to #080808), so cards stay
+    neutral on the remote (the web greys turned teal: red keeps 5 bits, green 6).
+  - `onepic`: a page of many small pictures becomes one picture with see-through native buttons and labels on it
+    (Library grid, the list's cover column). Only texts that change rarely may be see-through (a change redraws the whole
+    screen); bars and buttons whose state changes stay opaque.
+  - `npart`: Now playing's cover is the backdrop (448 x 392), darkened at its foot, with the title and the line under it
+    on it; the bar, times and buttons stay below, opaque.
 
 ---
 

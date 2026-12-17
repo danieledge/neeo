@@ -57,6 +57,8 @@ const WIFI_PATCHES = [
 const sorted = (pins) => Object.freeze([...pins].sort((a, b) => a.at - b.at));
 CODE_PATCHES.v5 = sorted([...CODE_PATCHES.v4, ...WIFI_PATCHES]);
 CODE_PATCHES.v3w = sorted([...CODE_PATCHES.v3, ...WIFI_PATCHES]);
+// v6 = v5 with only the font /rom/fonts/ico28 rebuilt, 41 glyphs instead of 38 (docs/FIRMWARE-V6.md): the same code.
+CODE_PATCHES.v6 = CODE_PATCHES.v5;
 Object.freeze(CODE_PATCHES);
 
 export class FwRefused extends Error {}
@@ -139,7 +141,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py or verify_v5.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py or verify_v6.py) has not passed for this exact file');
   return crc;
 }
 
@@ -160,9 +162,10 @@ const DIR = new URL('../data/', import.meta.url);
 /** The switch, data/brain/fw-patch, read on every request. `on` = the first patched image (data/firmware/poc, the
  *  PoC of 2026-12-15), `v2` = data/firmware/v2 (adds the app logo fonts and the two disc fonts), `v3` = data/firmware/v3
  *  (v2 plus the pinned CODE_PATCHES.v3), `v4` = data/firmware/v4 (v3 plus CODE_PATCHES.v4, see-through widgets), `v5` =
- *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same). Anything
+ *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same), `v6` =
+ *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore). Anything
  *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

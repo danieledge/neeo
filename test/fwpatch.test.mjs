@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5 and v3w.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w and v6.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', null], ['v4w', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -350,4 +350,51 @@ test('v5 and v3w REFUSED by the whole gate when the brain is not stock', async (
     await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
     await assert.rejects(run({ [`${H}/neeo_release.bin`]: flip(app, 0x2c248) }), FwRefused);
   }
+});
+
+// v6 = v5 with only /rom/fonts/ico28 rebuilt: 41 glyphs, three appended (docs/FIRMWARE-V6.md). Same code, same pins.
+test('v6: the v5 code and pins, only the ROMFS differs; passes the gate; only <crc> differs in the manifest', async () => {
+  const v = loadPatched('v6'), b = loadPatched('v5');
+  assert.equal(FW_BUILDS.v6, 'v6');
+  assert.equal(v.codePatches, CODE_PATCHES.v5);
+  assert.equal(CODE_PATCHES.v6, CODE_PATCHES.v5);
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, v.verify.crc);
+  assert.equal(g.crc, JSON.parse(rd('v6/build.json')).crc);
+  for (const c of [STOCK.app.crc, '0xe3ab125e', '0xce2af7cf', '0x3b1613b5', '0xb11fc2c5', '0x8a980ea2', '0x0091dfd2']) assert.notEqual(g.crc, c);
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  assert.equal(v.patchedImage.length, b.patchedImage.length);
+  const a = STOCK.romOff, e = STOCK.romOff + STOCK.romUsed;
+  assert.ok(v.patchedImage.subarray(4, a).equals(b.patchedImage.subarray(4, a)), 'code and version = v5');
+  assert.ok(v.patchedImage.subarray(e).equals(b.patchedImage.subarray(e)), 'after the ROMFS = v5');
+  assert.ok(!v.patchedImage.subarray(a, e).equals(b.patchedImage.subarray(a, e)), 'the ROMFS differs');
+  assert.ok(v.verify.passed && v.verify.sha256 !== b.verify.sha256);
+});
+
+test('v6 REFUSED: with v3/v4 pins, with a Wi-Fi pin missing, a code byte changed, or v5\'s verify.json', async () => {
+  const v = loadPatched('v6'), b = loadPatched('v5');
+  const ok = (img, pins = v.codePatches, vf = v.verify) => checkPatchedImage(img, app, vf, pins);
+  assert.equal(ok(v.patchedImage), v.verify.crc);
+  refused(() => ok(v.patchedImage, CODE_PATCHES.v4), /before the ROMFS/);
+  refused(() => ok(v.patchedImage, v.codePatches.filter((p) => p.at !== 0x2c248)), /before the ROMFS/);
+  refused(() => ok(reheader(flip(v.patchedImage, 0x2c24a))), /before the ROMFS/);
+  refused(() => ok(reheader(flip(v.patchedImage, STOCK.romOff + STOCK.romUsed + 5))), /after the ROMFS/);
+  refused(() => ok(reheader(flip(v.patchedImage, STOCK.romOff + 1000))), /verification/);   // a ROMFS byte: no longer the verified file
+  refused(() => ok(v.patchedImage, v.codePatches, b.verify), /verification/);
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
+  await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+});
+
+test('v6: ico28 code points of the three new glyphs (tools/fw/glyphs.mjs, only ever appended)', async () => {
+  const { fwGlyph } = await import('../src/fwfont.js');
+  const { GLYPHS, ICO28_V5_COUNT } = await import('../tools/fw/glyphs.mjs');
+  assert.equal(GLYPHS.length, 41);
+  assert.equal(ICO28_V5_COUNT, 38);
+  assert.deepEqual(['offline', 'sofa', 'lbpause', 'lbrestore'].map((n) => fwGlyph(n)), ['e125', 'e126', 'e127', 'e128']);
+  assert.throws(() => fwGlyph('sofa', 'ico40'));
+  assert.deepEqual(JSON.parse(rd('v6/build.json')).ico28.added.map((x) => x.code), ['#e126', '#e127', '#e128']);
 });
