@@ -111,6 +111,16 @@ export async function itemInfo(uri) {
   itemIndex.set(uri, i);
   return i;
 }
+/** A single track or station in full (item_by_uri, read-only): its artists, album and length, which the lists' thin
+ *  entries (Recently played) lack. Cached; the item screen asks once per item. */
+const fullCache = new Map();
+export async function itemFull(uri) {
+  if (fullCache.has(uri)) return fullCache.get(uri);
+  const i = await ma.getItem(uri);
+  fullCache.set(uri, i);
+  if (fullCache.size > 60) fullCache.delete(fullCache.keys().next().value);
+  return i;
+}
 export async function itemChildren(uri) {
   const k = 'children|' + uri;
   const c = libCache.get(k);

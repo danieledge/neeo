@@ -18,6 +18,7 @@ import { atvNow } from './screens.js';
 import { iconFor } from './atv.js';
 import { img } from './images.js';
 import sharp from 'sharp';
+import { ditherOn } from './fourzl.js';
 
 const argb = (hex) => '#FF' + hex.replace('#', '').slice(0, 6).toUpperCase();
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -188,7 +189,7 @@ const artSource = new Map(); // hash -> source URL (the remote only ever sees th
 const artCache = new Map(); // `${hash}/${size}` -> Promise<Buffer> (4ZL)
 const remember = (map, k, v, max) => { map.delete(k); map.set(k, v); while (map.size > max) map.delete(map.keys().next().value); };
 function artHash(url) {
-  const h = createHash('sha1').update(url).digest('hex').slice(0, 12);
+  const h = createHash('sha1').update(url + (ditherOn() ? '|d3' : '')).digest('hex').slice(0, 12);
   remember(artSource, h, url, 64);
   return h;
 }

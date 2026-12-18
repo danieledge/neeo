@@ -98,6 +98,13 @@ look must be pre-mixed or drawn into a picture.
 - **Lit** (`lit` fill + `litLine` edge): a card whose thing is on (a light, the room that plays, the playing queue row). Always
   paired with amber ink inside it, because lit and surface differ by only 1.4:1.
 - **Device on/off.** On = amber (TV icon, power glyph, light icons). Off = `ink1`. Do not use `good` or `sky` for "on".
+- **Home's greeting banner** (theme token `hero`, 17 Dec). Its picture follows the theme, its words the clock. Night: a
+  radial amber dusk `#6e421a` -> `#2e1c0e` with a crescent moon and stars. Day: the wall tablet's slate sky, a vertical
+  fade `#4c6585` -> `#3c516d` (a step lighter than the page) with the amber rayed sun. Text `ink0` / `ink1` on it.
+  Panel rules learned on the device: flat colours and fades within one hue are safe; a fade that changes hue (warm to
+  slate) bands green and pink; orange on the slate page clashes.
+- **Pictures with transparency on see-through screens** get the page behind them (`ib(..., { page: true })`): the
+  remote showed the greeting banner's transparent rounded corners as black.
 - **good / bad**: health only (connected, offline, battery, LIVE dot). Always with a word or icon, never colour alone.
 - **Disabled**: avoid. Hide what cannot work. If it must show (play while music is offline), draw it in `surface2` with an
   `ink3` icon, never amber, and keep focus off it.

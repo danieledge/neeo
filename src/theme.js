@@ -25,6 +25,9 @@ const NIGHT = {
   amber: '#f4b860', amberInk: '#1d1509',
   lit: '#3a3227', litLine: '#6b5534', // lit tile: amber fill ~0.16 + amber border 0.35, flattened
   good: '#92c884', bad: '#e07a6b', sky: '#7fb3ff', violet: '#a78bfa',
+  // Home's greeting banner (ui.js heroState): a radial amber dusk, centre (top right, behind the moon) to edge. One hue
+  // family, so it stays clean on the RGB565 panel (Daniel liked it on the device, 17 Dec)
+  hero: { c0: '#6e421a', c1: '#2e1c0e', at: 'radial' },
   scrim: '#000000'
 };
 
@@ -45,6 +48,10 @@ const DAY = {
   amber: '#ffbf5e', amberInk: '#1d1509',
   lit: '#5a5246', litLine: '#a08458',
   good: '#8fdc95', bad: '#ff9a8a', sky: '#a8ccff', violet: '#c4b0ff',
+  // Home's greeting banner: the wall tablet's slate sky (ha-dash +layout.svelte, data-bg="slate": #4c6585 -> #3a4f6b),
+  // a vertical fade top to bottom, a step lighter than the page so it reads as a window of sky, with the amber sun.
+  // Slate to slate only: warm-to-slate fades banded green and pink on the panel, and the orange card clashed (17 Dec)
+  hero: { c0: '#4c6585', c1: '#3c516d', at: 'linear' },
   scrim: '#000000'
 };
 

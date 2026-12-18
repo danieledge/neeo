@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { ha } from './ha.js';
-import { music, lrPlayer, libList, itemInfo, itemChildren, door, b64, tvAwake, tvExtra, run, bus } from './controller.js';
+import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus } from './controller.js';
 import { maImage } from './ma.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
 import { atvNow } from './screens.js';
@@ -66,7 +66,7 @@ export const uiOptions = () => { const o = optFile('ui-options'); for (const w o
 // Round 16 (each read only with `native`, each another gui_xml): +32 `doorbell` (the alert's buttons), +64 `scenes`
 // (the Lights screen's scene row), +128 `smartkeys` (MUTE held, POWER held -> our Night question). `adaptive` and
 // `pickup` change no gui_xml.
-if (uiOptions().has('native')) GUI_LAYOUT = 11 + (uiOptions().has('overtest') ? 16 : 0) + (uiOptions().has('fwinfo') ? 64 : 0) + (uiOptions().has('applogos') ? 1 : 0) + (uiOptions().has('overdisc') && uiOptions().has('fwv2') ? 2 : 0)
+if (uiOptions().has('native')) GUI_LAYOUT = 4096 + 11 + (uiOptions().has('overtest') ? 16 : 0) + (uiOptions().has('fwinfo') ? 64 : 0) + (uiOptions().has('applogos') ? 1 : 0) + (uiOptions().has('overdisc') && uiOptions().has('fwv2') ? 2 : 0)
   + (uiOptions().has('doorbell') ? 32 : 0) + (uiOptions().has('scenes') ? 64 : 0) + (uiOptions().has('smartkeys') ? 128 : 0)
   // Round 17 (each read only with `native`, each another gui_xml): +256 `instant` (twin screens and the parent copies
   // of Library / Queue / Speakers), +512 `volbar` (the volume popup and HidePopup before every jump key).
@@ -165,12 +165,40 @@ function libCovers(items) {
 }
 const KINDS = [['recent', 'Recently played'], ['favourites', 'Favourites'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['radios', 'Radio']];
 const listItems = (kind) => { ensure('lib|' + kind, () => libList(kind), (items) => lib.set(kind, items)); return lib.get(kind); };
+/** A single track or station (not a list of tracks): the item screen shows it with its facts and, in the rows, its
+ *  album's tracks, the artist's top tracks or the other stations. */
+const isSingle = (it) => !['album', 'playlist', 'artist'].includes(it?.type);
+/** The item screen's data: { it, tracks } for an album, playlist or artist. For a single track or station (18 Dec):
+ *  it = the list's entry filled in from the full item (artists, album, length: the lists' entries lack them), tracks =
+ *  what the rows show, from = 'album' | 'artist' | 'radios' | null, at = this track's place in its album, startPage =
+ *  the rows' page that holds it. Read-only Music Assistant calls only. */
+async function loadItem(uri) {
+  const it0 = await itemInfo(uri);
+  if (!isSingle(it0)) return { it: it0, tracks: (await itemChildren(uri)).tracks };
+  const full = await itemFull(uri).catch(() => null);
+  const it = { ...it0, ...Object.fromEntries(Object.entries(full ?? {}).filter(([, v]) => v != null && v !== '')) };
+  const kids = (u) => itemChildren(u).then((k) => k.tracks).catch(() => []);
+  let tracks = [], from = null;
+  if (it.type === 'radio') { tracks = (await libList('radios').catch(() => [])).filter((x) => x.uri !== uri).slice(0, 30); from = 'radios'; }
+  else if (it.albumUri) { tracks = await kids(it.albumUri); from = 'album'; }
+  if (from === 'album' && tracks.length < 2) tracks = []; // a single's album is only this track: the artist's instead
+  if (!tracks.length && it.type !== 'radio' && it.artistUri) { tracks = (await kids(it.artistUri)).filter((x) => x.uri !== uri); from = 'artist'; }
+  if (!tracks.length) from = null;
+  const at = from === 'album' ? tracks.findIndex((x) => x.uri === uri || x.name === it.name) : -1;
+  return { it, tracks, from, at, startPage: at > 0 ? Math.floor(at / ITEM_PER) : 0 };
+}
 function itemNow() {
   const uri = S.item;
   if (!uri) return null;
-  ensure('item|' + uri, async () => ({ it: await itemInfo(uri), tracks: (await itemChildren(uri)).tracks }), (d) => { itemData.set(uri, d); while (itemData.size > 30) itemData.delete(itemData.keys().next().value); });
+  ensure('item|' + uri, () => loadItem(uri), (d) => {
+    itemData.set(uri, d); while (itemData.size > 30) itemData.delete(itemData.keys().next().value);
+    if (S.item === uri && !S.page.item && d.startPage) S.page.item = d.startPage; // the album's page with this track
+  });
   return itemData.get(uri) ?? null;
 }
+/** A single item's second button (in Shuffle's place): play its album from this track, or the artist; null = none
+ *  (then Play is drawn twice as wide over both places, and both stops play). */
+const itemSecond = (d) => (!d || !isSingle(d.it) ? 'Shuffle' : d.from === 'album' && d.it.albumUri ? 'Album' : d.from === 'artist' && d.it.artistUri ? 'Artist' : null);
 
 // ── feedback ──────────────────────────────────────────────────────────
 // A line at the foot of every screen: the screen's hint, or for a few seconds what an action just did ("Added to
@@ -215,7 +243,7 @@ export const uiStack = () => S.stack.map((x) => x.name);
 // ── XML pieces ────────────────────────────────────────────────────────
 const DIRECT = new Set(); // card URLs to show at once (ib option `now`)
 /** Image button: a pre-rendered card over a native rounded background (which gives the pressed state). */
-function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = false } = {}) {
+function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = false, edge = true, page = false } = {}) {
   const c = T(), flat = uiOptions().has('flat');
   // st = a card whose colour shows a state (a light that is on, the track that is playing): the native background
   // stays the plain surface and the state's colour is drawn in the card, so a change of state is only a new picture,
@@ -224,7 +252,7 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   if (st) bg = st;
   // a hairline inside every surface card, so it has an edge on the dark page; pressed = the lit colour
   const plain = bg === c.surface || bg === c.surface2;
-  if (plain || (st && bg)) ops = [...ops, { o: 'b', x: 0, y: 0, w, h, r, c: mix(c.surface2, '#ffffff', 0.06) }];
+  if (edge && (plain || (st && bg))) ops = [...ops, { o: 'b', x: 0, y: 0, w, h, r, c: mix(c.surface2, '#ffffff', 0.06) }];
   if (plain && !abg) abg = c.lit;
   if (flat && bg) ops = [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }, ...ops];
   // Round 12 (`jpeg`, `rgb3`): a card sent without transparency. The page behind it (the remote's two-colour gradient
@@ -232,6 +260,11 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   // corners look as before. The native background stays in the layout (it shows until the picture is there), but the
   // pressed colour no longer shows through, as with `flat`.
   const q = picFormat(ops, w, h, p);
+  // page (17 Dec, black corners): a 4-byte card on a screen with see-through widgets (v4) showed black where it is
+  // transparent (the rounded corners of Home's greeting banner, on the device). Every redraw of such a screen is a full
+  // one, and transparent pixels came out black there; the round buttons and the Apple TV frame, on screens without
+  // see-through widgets, never did. So such a card carries the page behind it, as the opaque ones below do.
+  if (page && !q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...ops];
   if (q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...(bg && !flat ? [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }] : []), ...ops];
   const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(q ? { q } : {}) });
   prewarm(url);
@@ -430,12 +463,14 @@ const nt = (x, y, w, h, text, font, color, align = 'Left') => tx(x, y, w, h, fwC
  *  label's own box is the button's height less the padding and the glyph's cell, and a label lower than its font's
  *  cell is not drawn at all: height - vp - 29 must be at least the label face's cell (17 / 20 / 24). */
 // 17 Dec: glyphs only firmware v6 has (sofa, lbpause, lbrestore) draw as a stand-in until the remote has fetched v6
-// (data/brain/fw-served.json, written when it downloads a build), so a v5 remote never shows a blank button
+// (data/brain/fw-running), so a v5 remote never shows a blank button
 const V6_STANDIN = { sofa: 'scene', lbpause: 'pause', lbrestore: 'refresh' };
 let fwSeen = { at: 0, v6: false };
 function remoteHasV6() {
   if (Date.now() - fwSeen.at > 10_000) {
-    let b = ''; try { b = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')).build ?? ''; } catch { /* none yet */ }
+    // data/brain/fw-running: the build the remote RUNS (written by hand once an install is confirmed; fw-served.json
+    // only says it downloaded one, and on 17 Dec the icons went blank between the download and the bootloader step)
+    let b = ''; try { b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); } catch { /* none yet */ }
     fwSeen = { at: Date.now(), v6: /^v(\d+)/.test(b) && Number(/^v(\d+)/.exec(b)[1]) >= 6 };
   }
   return fwSeen.v6;
@@ -744,7 +779,7 @@ const grid = (n, cols, x0, y0, w, h, gx = G, gy = G) => Array.from({ length: n }
 // The stops keep their order (hero, TV, power, Music, Library, Lights, Cameras, scenes), so the way back from each
 // screen lands where it did. Without the word exactly as before (2 x 2 tiles).
 const HOME_MIX = withNative(), HERO_H = HOME_MIX ? 132 : 164;
-const HOME_TV = HOME_MIX ? { x: P, y: 152, w: 368, h: 72 } : { x: P, y: 184, w: 344, h: 76 };
+const HOME_TV = HOME_MIX ? { x: P, y: 152, w: 448, h: 72 } : { x: P, y: 184, w: 344, h: 76 };
 const HOME_POWER = HOME_MIX ? { x: 392, y: 152, w: 72, h: 72 } : { x: 368, y: 184, w: 96, h: 76 };
 const HOME_TILES = HOME_MIX ? grid(4, 1, P, 232, 448, 72, 8, 8) : grid(4, 2, P, 272, 218, 112);
 // Bright, Focus, Relax, All off: native buttons (round 6); the scene that is on has an amber bar under it (SCENE_MARK_Y)
@@ -773,7 +808,7 @@ function lightPause() {
   const end = Date.parse(ha.attr(LIGHT_PAUSE.timer, 'finishes_at') ?? '');
   return { on: true, left: end ? Math.max(1, Math.ceil((end - Date.now()) / 60_000)) : 0 };
 }
-const pauseLabel = (lp) => !lp.on ? LIGHT_PAUSE.name : !lp.left ? 'Paused' : lp.left >= 60 ? `Paused ${Math.floor(lp.left / 60)}h ${String(lp.left % 60).padStart(2, '0')}m` : `Paused ${lp.left}m`;
+const pauseLabel = (lp) => (lp.on ? 'Paused' : LIGHT_PAUSE.name); // 17 Dec: just "Paused" (the time left did not fit)
 const CAM_THUMBS = grid(5, 3, P, 272, 141, 104, 12.5);
 // round 16, `doorbell`: the alert's buttons under the still (its line ends at 474): two replies, then three
 const DOOR_REPLIES = grid(2, 2, P, 488, 218, TOUCH);
@@ -892,7 +927,7 @@ function heroNative({ u, icon, opt = {}, to, where, live, paused, title, sub, th
 /** The Samsung Frame, drawn: a walnut frame with a slim dark gap, a pale mat and a quiet landscape in Moonlit colours.
  *  Static SVG (no outside picture), so a card that holds it is fetched once. w wide, 16:9, top left at x, y. */
 function frameSvg(x, y, w, id = 'f') {
-  const h = Math.round(w * 9 / 16), b = Math.max(3, Math.round(w * 0.05)), gap = Math.max(1, Math.round(w * 0.012)), mat = Math.max(4, Math.round(w * 0.075));
+  const h = Math.round(w * 9 / 16), b = Math.max(2, Math.round(w * 0.028)) /* 17 Dec: thinner walnut frame */, gap = Math.max(1, Math.round(w * 0.012)), mat = Math.max(4, Math.round(w * 0.075));
   const ax = x + b + gap + mat, ay = y + b + gap + mat, aw = w - 2 * (b + gap + mat), ah = h - 2 * (b + gap + mat);
   const P2 = (pts) => pts.map(([u, v]) => `${(ax + u * aw).toFixed(1)},${(ay + v * ah).toFixed(1)}`).join(' ');
   return `<defs><linearGradient id="${id}w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5a34"/><stop offset="0.45" stop-color="#6b4226"/><stop offset="1" stop-color="#4a2c18"/></linearGradient>`
@@ -917,11 +952,28 @@ function heroState(np, tv) {
   const glow = (c0, c1, at = '0.85') => ({ o: 'svg', s: `<defs><radialGradient id="hg" cx="${at}" cy="0.2" r="1.1"><stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></radialGradient></defs><rect width="448" height="${HERO_H}" fill="url(#hg)"/>` });
   const backdrop = (u, opt = {}) => (u ? [{ o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 0, c: c.surface }, { o: 'im', u, x: 0, y: 0, w: 448, h: HERO_H, bl: 14, br: day ? 0.55 : 0.34, sat: 0.9 }, { o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 0, c: '#000000', op: day ? 0.2 : 0.3 }, { o: 'im', u, x: 16, y: 16, w: 100, h: 100, r: 10, ...opt }] : [glow(day ? '#3e5270' : '#1f2230', day ? '#2b3a50' : '#0d0e12')]);
   if (doorActive()) return { kind: 'door', head: 'Someone at the door', line: `Rang ${ago(door.ringAt).replace('Today', 'today')}`, btn: ['camera', 'Look', GO(DOOR_SCREEN), true], click: GO(DOOR_SCREEN) };
-  if (ctx === 'evening') {
-    const on = LIGHTS.filter((l) => lightPct(l) > 0).length, sc = activeScene(), relax = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0];
-    return { kind: 'evening', bg: [glow(on ? '#6a4520' : '#3a2a1a', '#100c08', '0.9'), { o: 'svg', s: `<circle cx="70" cy="66" r="42" fill="#f4b860" opacity="${on ? 0.18 : 0.08}"/><circle cx="70" cy="66" r="24" fill="#f4b860" opacity="${on ? 0.22 : 0.1}"/>` }, { o: 'i', n: 'light', x: 52, y: 48, z: 36, c: on ? c.amber : '#a08a6a' }],
-      head: 'Evening', line: `${on ? `${on} light${on > 1 ? 's' : ''} on` : 'Lights off'}${sc ? ` - ${sc.name}` : ''}`, btn: ['light', relax ? relax.name : 'Relax', TA('zzh.relax'), !!relax && ha.connected], art: true };
-  }
+  // 17 Dec (Daniel): with nothing playing and the TV off, no button: a greeting by the time of day and the lights' state;
+  // a touch (or OK) opens Lights
+  const greeting = () => {
+    const hr = process.env.NEEO_GREET_HOUR ? +process.env.NEEO_GREET_HOUR : new Date().getHours(), on = LIGHTS.filter((l) => lightPct(l) > 0).length, sc = activeScene(); // NEEO_GREET_HOUR: preview another time of day
+    const head = hr < 5 || hr >= 18 ? 'Good evening' : hr < 12 ? 'Good morning' : 'Good afternoon';
+    // The words follow the clock, the picture follows the theme (17 Dec, theme review). The theme is ha-dash's rule
+    // (the sun above or below the horizon), so the sun is drawn exactly while it is up: night = the amber dusk with a
+    // crescent moon and stars (liked on the device), day = the wall tablet's slate sky with the amber sun. Never orange
+    // on the slate page (it clashed), and each banner fades within one hue (warm-to-slate banded green and pink).
+    // Colours: theme.js `hero`.
+    const g = c.hero, sky = (g.at === 'linear'
+      ? `<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></linearGradient></defs>`
+      : `<defs><radialGradient id="gm" cx="0.9" cy="0.2" r="1.2"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></radialGradient></defs>`)
+      + `<rect width="448" height="${HERO_H}" rx="18" fill="url(#gm)"/>` // rx: rounded like every other card (17 Dec: square corners looked off)
+      + (!day
+        ? `<mask id="mm"><rect width="448" height="${HERO_H}" fill="#fff"/><circle cx="403" cy="42" r="19" fill="#000"/></mask><circle cx="392" cy="50" r="22" fill="#f5e6c4" mask="url(#mm)"/>`
+          + [[330, 30, 1.6], [356, 88, 1.2], [420, 96, 1.4], [300, 70, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.ink0}" opacity="0.7"/>`).join('')
+        // a drawn sun (17 Dec): amber disc and eight rounded rays, the theme's sun glyph at hero size
+        : `<circle cx="392" cy="54" r="15" fill="${c.amber}"/>` + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = (a * Math.PI) / 180, [x1, y1, x2, y2] = [392 + 23 * Math.cos(r), 54 + 23 * Math.sin(r), 392 + 32 * Math.cos(r), 54 + 32 * Math.sin(r)]; return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.amber}" stroke-width="5" stroke-linecap="round"/>`; }).join(''));
+    return { kind: 'greet', bg: [{ o: 'svg', s: sky }], head, line: `${on ? `${on} light${on > 1 ? 's' : ''} on` : 'Lights off'}${sc ? ` - ${sc.name}` : ''}`, btn: null, art: false, click: GO('zlights') };
+  };
+  if (ctx === 'evening') return greeting();
   if (tvHero) {
     const live = tv.playing;
     return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art };
@@ -931,17 +983,19 @@ function heroState(np, tv) {
     return { kind: 'frame', bg: [{ o: 'svg', s: wallSvg(448, HERO_H) }, { o: 'svg', s: frameSvg(14, 30, 112) }], head: 'Art mode', line: p?.title ? `The Frame - ${p.title}` : 'The Frame', btn: ['power', 'Turn on', TA('zzpower'), ha.connected], art: true, click: GO('zatv') };
   }
   const live = np.playing;
+  if (np.ok && !np.title && !live) return greeting();
   return { kind: 'music', bg: backdrop(np.art), head: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), line: np.title ? [np.artist, live ? null : 'paused'].filter(Boolean).join(' - ') : np.ok ? 'Pick from the library' : 'Reconnecting...', btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), np.ok], art: !!np.art };
 }
 /** A see-through native text (v4). */
 const ntSee = (...a) => nt(...a).replace('<textView ', `<textView backgroundColor="${SEE}" `);
-const HERO_BTN = { x: 376, y: 18, d: 72 };
+const HERO_BTN = { x: 376, y: 24, d: 72 }; // 17 Dec: circle + label (100 px) centred in the 132 px hero: 16 px above and below, 16 px to the right
 function heroArtCard(np, tv) {
-  const c = T(), h = heroState(np, tv), x = h.art ? P + 132 : P + 24, w = HERO_BTN.x - 14 - x, click = h.click ?? TA('zzh.play');
+  const c = T(), h = heroState(np, tv), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 448 - 24) - x, click = h.click ?? TA('zzh.play');
   const bg = h.kind === 'door'
     ? stillPic('home.door', DOORBELL.camera, (src) => ib(P, 8, 448, HERO_H, [...(src ? [{ o: 'im', ...src.op, x: 0, y: 0, w: 448, h: HERO_H, r: 18 }] : [{ o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: c.surface }]), { o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: '#000000', op: 0.35 }], click, { bg: c.surface, p: true }))
-    : ib(P, 8, 448, HERO_H, h.bg, click, { bg: c.surface, p: h.kind !== 'evening' && h.kind !== 'frame' });
+    : ib(P, 8, 448, HERO_H, h.bg, click, { bg: c.surface, edge: false, page: true }); // 17 Dec: always 4ZL (dithered), never JPEG: a JPEG of the smooth wash bands on the 16-bit panel
   const big = fwTextWidth('brico28', asc(h.head)) <= w;
+  if (!h.btn) return [bg, big ? ntSee(x, 8 + 30, w, 34, h.head, 'brico28', c.ink0) : ntSee(x, 8 + 34, w, 26, h.head, 'geist22', c.ink0), ntSee(x, 8 + 74, w, 22, h.line, 'geist15', c.name === 'day' ? c.ink1 : '#d8d2c6')]; // the greeting: the theme's inks (day: cool white, as ha-dash's day text)
   const [b, label, bclick, can] = h.btn, fill = can ? c.amber : c.surface2, ink = can ? c.amberInk : c.ink3, down = mix(fill, '#000000', 0.2), z = 44, o = (HERO_BTN.d - z) / 2;
   const disc = gb(P + HERO_BTN.x - P, HERO_BTN.y, HERO_BTN.d, HERO_BTN.d, null, bclick, { font: fwDiscFont(72), code: fwDisc(72), fg: fill, afg: down }).replace(' frameColor="#00000000"', ` frameColor="#00000000" backgroundColor="${SEE}" activeBackgroundColor="${SEE}"`);
   const sign = gb(HERO_BTN.x + o, HERO_BTN.y + o, z, z, b, bclick, { font: has40(b) ? 'ico40' : 'ico28', fg: ink, afg: ink, bg: fill, abg: down, r: 0 });
@@ -976,7 +1030,7 @@ function libOnePic(c) {
     els.push(hit(r.x, r.y, r.w, r.h, click, 18),
       ntSee(r.x + 10, r.y + 104, r.w - 20, 22, name, 'geist18', c.ink0, 'Center'), ntSee(r.x + 10, r.y + 126, r.w - 20, 22, !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', 'geist15', c.ink2, 'Center'));
   });
-  return [ib(P, gy, 448, gh, ops, `${TA('zzlib.ok.0')};${GO('zlist')}`, { p: any }), ...els];
+  return [ib(P, gy, 448, gh, ops, `${TA('zzlib.ok.0')};${GO('zlist')}`, { p: any, page: true }), ...els];
 }
 function listOnePic(rows, c) {
   const cells = rows.map((_, i) => round(LIST_CELLS[i])), y0 = cells[0].y + 4, h = cells[cells.length - 1].y + 4 + 72 - y0, ops = [], els = [];
@@ -985,7 +1039,7 @@ function listOnePic(rows, c) {
     ops.push(...art(it.image, 0, r.y + 4 - y0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c));
     els.push(hit(r.x, r.y + 4, 72, 72, click, 10), ...under(r.x + 80, r.y + 4, 368, 72, click), ...rowText(r.x + 96, r.y + 4, 340, it.name, it.sub ?? kind, c));
   });
-  return [ib(cells[0].x, y0, 72, h, ops, `${TA('zzl.ok.0')};${GO('zitem')}`, { p: rows.some((it) => it.image) }), ...els];
+  return [ib(cells[0].x, y0, 72, h, ops, `${TA('zzl.ok.0')};${GO('zitem')}`, { p: rows.some((it) => it.image), page: true }), ...els];
 }
 /** A row of Home with `native` (Mix 1): a card 72 high with the glyph, the name (Geist 22), the state right-aligned
  *  (Geist 15; amber while the thing is on: two texts in one place, one of them empty, so on / off is set in place),
@@ -1024,8 +1078,7 @@ const SCREENS = {
     poke: true, start: 0,
     stops: [
       { x: P, y: 8, w: 448, h: HERO_H, ok: TA('zzh.play') },
-      { ...HOME_TV, ok: GO('zatv') },
-      { ...HOME_POWER, ok: TA('zzpower') },
+      { ...HOME_TV, ok: GO('zatv') }, // 17 Dec: the small power button beside the TV row is gone (the TV row's full width)
       ...HOME_TILES.map((r, i) => ({ ...r, ok: GO(['znp', 'zlib', 'zlights', 'zcams'][i]) })),
       ...HOME_SCENES.map((r, i) => ({ ...r, ok: TA(`zzh.sc.${i}`) }))
     ],
@@ -1084,8 +1137,7 @@ const SCREENS = {
         // round 15b, Mix 1: one row as the four under it. Off: "TV" and why ("Off - Frame showing art"); on: "Apple TV
         // remote" with "On" (or "Playing" while music is the hero) in amber, amber glyphs and the bar at the left.
         const st = pend ? (pend.on ? 'Turning on' : 'Turning off') : tv.on ? (!tvHero && tv.playing ? 'Playing' : 'On') : HERO2() ? (tv.display === 'art' ? 'Art mode' : 'Off') : ['Off', tvOffSub(tv)].filter(Boolean).join(' - ');
-        els.push(...homeRow(HOME_TV.y, HOME_TV.w, 'tv', tv.on ? 'Apple TV remote' : 'TV', st, tv.on && !pend, GO('zatv'), tv.on ? c.amber : c.ink1),
-          gb(HOME_POWER.x, HOME_POWER.y, HOME_POWER.w, HOME_POWER.h, 'power', TA('zzpower'), { fg: tv.on ? c.amber : c.ink0, bg: c.surface2, r: 14 }));
+        els.push(...homeRow(HOME_TV.y, HOME_TV.w, 'tv', tv.on ? 'Apple TV remote' : 'TV', st, tv.on && !pend, GO('zatv'), tv.on ? c.amber : c.ink1));
       } else if (withIcons()) {
         // round 12: the TV glyph is a native button of its own (the small icon font), side by side with the card that
         // holds the two lines; the power button is the firmware's power glyph. Same place, same focus stops, one
@@ -1145,7 +1197,7 @@ const SCREENS = {
   np: {
     // Arrows move the focus like everywhere: previous / play / next, and under them Queue / Library / Speakers.
     // OK presses the focused one. CH+ / CH- are next / previous track from any focus.
-    title: 'Now playing', parent: ['home', 3], backVia: 'server', poke: true, start: 1,
+    title: 'Now playing', parent: ['home', 2], backVia: 'server', poke: true, start: 1,
     stops: [
       { x: 84, y: 460, w: 80, h: 80, ok: TA('zzprev') }, { x: 188, y: 448, w: 104, h: 104, ok: TA('zzplay') }, { x: 316, y: 460, w: 80, h: 80, ok: TA('zznext') },
       ...QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) }))
@@ -1218,7 +1270,7 @@ const SCREENS = {
       const c = T(), tv = tvNow(), els = [], pend = tv.pending;
       if (tv.on) els.push(roundBtn(384, 6, 80, 'power', TA('zzpower'))); // TV power, drawn like Home's (off: the big button is the power)
       // round 17, `heroart`: off (or showing art), the Frame itself, drawn (one static picture, fetched once)
-      if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: wallSvg(248, 248, 'aw', 14) }, { o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV' }));
+      if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV' })); // 17 Dec: no wall square behind it (it showed as a box above the Frame)
       else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV' }));
       const sub = !ha.connected ? HA_OFF[2] : pend ? 'One moment' : tv.on ? [tv.app !== tv.title ? tv.app : null, tv.sub].filter(Boolean).join(' · ') : tvOffSub(tv);
       const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || 'Apple TV' : 'Turn on the TV';
@@ -1282,7 +1334,7 @@ const SCREENS = {
   },
 
   lib: {
-    title: 'Library', parent: ['home', 4], backVia: 'server', start: 0,
+    title: 'Library', parent: ['home', 3], backVia: 'server', start: 0,
     stops: [...LIB_CELLS.map((r, i) => ({ ...r, ok: `${TA(`zzlib.ok.${i}`)};${GO('zlist')}` })), { x: P, y: 500, w: 218, h: TOUCH, ok: GO('zqueue') }, { x: 246, y: 500, w: 218, h: TOUCH, ok: GO('zrooms') }],
     keys: { ...VOLKEYS },
     live() {
@@ -1367,9 +1419,34 @@ const SCREENS = {
     live() {
       const c = T(), d = itemNow(), els = [];
       if (!d) return [block(P, 8, 448, 132, ...(!S.item ? ['music', 'Nothing chosen', 'Back returns to the list'] : npState().ok ? ['music', 'Loading', 'One moment'] : MUSIC_OFF), GO('zlist', -1)), foot()];
-      const { it, tracks } = d, single = !['album', 'playlist', 'artist'].includes(it.type);
+      const { it, tracks } = d, single = isSingle(it);
       const what = single ? (it.type === 'radio' ? 'Radio station' : 'Track') : it.type === 'artist' ? `${tracks.length} top tracks` : `${tracks.length} tracks`;
-      if (withNative()) {
+      const go = `${TA('zzi.play')};${GO('znp')}`, sec = itemSecond(d);
+      if (withNative() && single) {
+        // 18 Dec: a single track or station. The cover (132 px, the 65 536 B class) straight on the page, no grey card;
+        // beside it the title (Bricolage 28, two lines at most), the artist and "Album - 4:57" (a station: "Live radio"),
+        // the block centred on the cover. No "Track" line: the header says it.
+        const radio = it.type === 'radio', tx0 = 164, tw0 = 300;
+        els.push(ib(P, 8, 132, 132, art(it.image, 0, 0, 132, 12, radio ? 'radio' : 'music', c), go, { p: !!it.image }));
+        const [l1, l2] = fwWrap('brico28', asc(it.name), tw0, 2);
+        const a = radio ? 'Live radio' : it.sub ?? '', b = radio ? '' : [it.album && (clean(it.album) === clean(it.name) ? 'Single' : it.album), fmtTime(it.duration)].filter(Boolean).join(' - ');
+        let y = 8 + Math.round((132 - (l2 ? 66 : 34) - (a ? 28 : 0) - (b ? 24 : 0)) / 2);
+        els.push(nt(tx0, y, tw0, 34, l1, 'brico28', c.ink0)); y += l2 ? 32 : 34;
+        if (l2) { els.push(nt(tx0, y, tw0, 34, l2, 'brico28', c.ink0)); y += 34; }
+        if (a) { els.push(nt(tx0, y + 2, tw0, 26, a, 'geist18', c.ink1)); y += 28; }
+        if (b) els.push(nt(tx0, y + 2, tw0, 22, b, 'geist15', c.ink2));
+        // the buttons keep the four places (the focus stops are fixed): Play, then in Shuffle's place Album (the album
+        // from this track) or Artist (when the rows are the artist's); with neither, Play spans both places
+        const pl = ITEM_PILLS;
+        if (sec) els.push(nb(pl[0].x, pl[0].y, pl[0].w, pl[0].h, 'Play', go, { primary: true }), nb(pl[1].x, pl[1].y, pl[1].w, pl[1].h, sec, `${TA('zzi.shuffle')};${GO('znp')}`));
+        else els.push(nb(pl[0].x, pl[0].y, pl[1].x + pl[1].w - pl[0].x, pl[0].h, 'Play', go, { primary: true }));
+        els.push(nb(pl[2].x, pl[2].y, pl[2].w, pl[2].h, 'Up next', TA('zzi.next')), nb(pl[3].x, pl[3].y, pl[3].w, pl[3].h, 'Add', TA('zzi.add')));
+        // nothing for the rows (no album, artist or other station known): the first row says where it will play
+        if (!tracks.length) {
+          const r = ITEM_ROWS[0];
+          els.push(gb(r.x, r.y, 72, 72, 'speaker', go, { fg: c.ink0, bg: c.surface2, r: 14 }), ...under(r.x + 80, r.y, 368, 72, go), ...rowText(r.x + 96, r.y, 336, `Plays on ${npState().name}`, 'OK: play here', c));
+        }
+      } else if (withNative()) {
         // round 15: the cover alone is the picture (104 x 104, the 500-slot class at 3 bytes a pixel); the title in
         // Bricolage 28 on two lines (wrapped here by the font's widths) and the two lines under it are native text
         const tx0 = overText() ? 150 : 136, tw0 = overText() ? 298 : 316; // on the card: cover at 30, 16 px, the words, 16 px to the card's edge
@@ -1386,8 +1463,8 @@ const SCREENS = {
       ], `${TA('zzi.play')};${GO('znp')}`, { bg: c.surface, p: !!it.image }));
       // native buttons (round 6): Play is the screen's one amber fill. "Up next" because "Play next" does not fit 103 px
       // in the firmware's bold 23
-      const acts = ['Play', 'Shuffle', 'Up next', 'Add'];
-      ITEM_PILLS.forEach((r, i) => els.push(nb(r.x, r.y, r.w, r.h, acts[i], i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`), { primary: i === 0 })));
+      const acts = ['Play', sec ?? 'Play', 'Up next', 'Add'];
+      if (!(withNative() && single)) ITEM_PILLS.forEach((r, i) => els.push(nb(r.x, r.y, r.w, r.h, acts[i], i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`), { primary: i === 0 })));
       const { pg, total } = pageOf('item', tracks.length, ITEM_PER);
       tracks.slice(pg * ITEM_PER, pg * ITEM_PER + ITEM_PER).forEach((tr, i) => {
         const r = ITEM_ROWS[i];
@@ -1396,7 +1473,7 @@ const SCREENS = {
         if (withNative()) {
           const click = `${TA(`zzi.ok.${i}`)};${GO('znp')}`;
           els.push(gb(r.x, r.y, 72, 72, 'play', click, { fg: c.ink0, bg: c.surface2, r: 14 }), ...under(r.x + 80, r.y, 368, 72, click),
-            nt(r.x + 88, r.y + 25, 30, 22, String(pg * ITEM_PER + i + 1), 'geist15', c.ink2, 'Right'), ...rowText(r.x + 130, r.y, 246, tr.name, tr.sub ?? '', c),
+            nt(r.x + 88, r.y + 25, 30, 22, d.from === 'radios' ? '' : String(pg * ITEM_PER + i + 1), 'geist15', c.ink2, 'Right'), ...rowText(r.x + 130, r.y, 246, tr.name, single && pg * ITEM_PER + i === d.at ? 'This track' : tr.sub ?? '', c),
             nt(r.x + 380, r.y + 25, 56, 22, fmtTime(tr.duration), 'geist15', c.ink2, 'Right'));
           return;
         }
@@ -1406,6 +1483,7 @@ const SCREENS = {
           { o: 't', x: 432, y: 41, w: 56, s: fmtTime(tr.duration), z: TYPE.xs, c: c.ink2, a: 'end', ...NUM }
         ], `${TA(`zzi.ok.${i}`)};${GO('znp')}`, { bg: c.surface, r: 14 }));
       });
+      if (withNative() && single) return [...els, foot([tracks.length ? `Plays on ${npState().name}` : '', total > 1 ? `${pg + 1} / ${total}` : '', total > 1 ? 'CH: page' : ''].filter(Boolean).join(' - '))];
       return [...els, foot(keyHint(pagerHint(pg, total, ''), total > 1 ? 'CH: page' : ''))];
     }
   },
@@ -1502,7 +1580,7 @@ const SCREENS = {
 
   lights: {
     // One row a light: the card toggles it, minus and plus step its level (Off, 25, 50, 100). Scenes are on Home.
-    title: 'Lights', parent: ['home', 5], start: 0,
+    title: 'Lights', parent: ['home', 4], start: 0,
     stops: [...LIGHT_ROWS.map((r, i) => ({ ...r, ok: TA(`zzlt.ok.${i}`), left: TA(`zzlt.sd.${i}`), right: TA(`zzlt.su.${i}`), repeat: true })),
       ...(SCENES_ON ? LIGHT_SCENES.map((r, i) => ({ ...r, ok: TA(`zzlt.sc.${i}`) })) : [])],
     keys: { ...VOLKEYS },
@@ -1559,7 +1637,7 @@ const SCREENS = {
     // round 8: stills. Each picture loads once on opening (half detail, then sharp one at a time) and is refreshed one at
     // a time, each about every 30 s, never within 5 s of a key (planStills). One native line says how old they are.
     // BACK is native (Home's Cameras tile): it used to ask the server, whose jump got lost while the remote was busy.
-    title: 'Cameras', parent: ['home', 6], backNote: true, start: 0, poke: true,
+    title: 'Cameras', parent: ['home', 5], backNote: true, start: 0, poke: true,
     stops: [{ x: P, y: 8, w: 448, h: 252, ok: `${TA('zzcams.ok.0')};${GO('zcam')}` }, ...CAM_THUMBS.map((r, i) => ({ ...round(r), ok: `${TA(`zzcams.ok.${i + 1}`)};${GO('zcam')}` }))],
     keys: { ...VOLKEYS },
     live() {
@@ -1857,13 +1935,13 @@ function instantOf(name, k) {
   if (name === 'np' && k === 1) return [{ key: 'OK', tag: 'o', toggle: true, els: (now) => { const s = npState(), pl = now ? s.playing : !s.playing; return [ppFace(188, 448, 104, pl ? 'pause' : 'play', TA('zzplay'), s.ok !== false)]; } }];
   if (name === 'home' && k === 0) return [{ key: 'OK', tag: 'o', toggle: true, els: (now) => {
     const np = npState(), tv = tvNow(), tvHero = tv.on && (np.tv || !np.playing), y = 8 + (HERO_H - 104) / 2;
-    if (HERO2()) { const h = heroState(np, tv), music = h.kind === 'music' && np.ok; return [ppFace(HERO_BTN.x, HERO_BTN.y, HERO_BTN.d, music && !now ? (np.playing ? 'play' : 'pause') : h.btn[0], h.btn[2], h.btn[3])]; }
+    if (HERO2()) { const h = heroState(np, tv), music = h.kind === 'music' && np.ok; return [ppFace(HERO_BTN.x, HERO_BTN.y, HERO_BTN.d, music && !now ? (np.playing ? 'play' : 'pause') : (h.btn?.[0] ?? "play"), h.btn[2], h.btn[3])]; }
     if (homeContext(tv, np) === 'evening') return [ppFace(360, y, 104, 'light', TA('zzh.relax'), ha.connected)];
     const live = tvHero ? tv.playing : np.playing, show = now || tvHero ? live : !live; // the TV hero's OK opens its remote: no change
     return [ppFace(360, y, 104, show ? 'pause' : 'play', TA('zzh.play'), tvHero || np.ok)];
   } }];
-  if (name === 'home' && k >= 7 && k < 7 + HOME_SCENES.length) {
-    const i = k - 7;
+  if (name === 'home' && k >= 6 && k < 6 + HOME_SCENES.length) {
+    const i = k - 6;
     return [{ key: 'OK', tag: 's', els: (now) => HOME_SCENES.map((r, j) => mark(r.x + r.w / 2, SCENE_MARK_Y, now ? sceneOn(j) : j === i && (SCENES_ON ? !!homeSceneAt(i) : !!SCENES[i]))) }];
   }
   if (name === 'lights' && k < Math.min(LIGHTS.length, LIGHT_ROWS.length)) {
@@ -2028,12 +2106,20 @@ export const uiPopups = () => (SMART_KEYS ? nightPopup(T()) : '') + (VOLBAR ? vo
 // hides it before a jump of its own, and the whole popup is one button that hides it when touched.
 const VOL_POPUP = 'zVol';
 function volPopup(c) {
-  return `<popupStyle id="${VOL_POPUP}" x="20" y="250" height="230" width="440" backgroundColor="${A(c.surface)}" edgeRadius="22">`
-    + `<button x="0" y="0" height="230" width="440" onClick="HidePopup()" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.surface)}" edgeRadius="22"/>`
-    + `<textView x="24" y="22" height="30" width="392" alignment="Center" font="geist22" backgroundColor="${A(c.surface)}" textColor="${A(c.ink1)}" text="[[kvbn]]"/>`
-    + `<textView x="24" y="62" height="72" width="392" alignment="Center" font="xlargelight" backgroundColor="${A(c.surface)}" textColor="${A(c.ink0)}" text="[[kvbv]]"/>`
-    + `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(c.track)}" frameColor="${A(c.track)}" x="40" y="160" height="16" width="360" value="[[kvbp]]"/>`
-    + `<textView x="24" y="190" height="24" width="392" alignment="Center" font="geist15" backgroundColor="${A(c.surface)}" textColor="${A(c.ink2)}" text="[[kvbs]]"/>`
+  // 17 Dec redesign (Daniel: "make this look nicer"): a dark card with a thin edge, the speaker's name and its state on
+  // one line, the number large on the left, and a clear track with the quieter/louder glyphs at its ends
+  const bg = mix(c.bg, '#000000', 0.35), edge = mix(c.ink0, bg, 0.82), trough = mix(c.ink0, bg, 0.84), W = 440, H = 200;
+  const tv = (x, y, w, h, font, col, text, al = 'Left') => `<textView x="${x}" y="${y}" height="${h}" width="${w}" alignment="${al}" font="${font}" backgroundColor="${A(bg)}" textColor="${A(col)}" text="${text}"/>`;
+  return `<popupStyle id="${VOL_POPUP}" x="20" y="300" height="${H}" width="${W}" backgroundColor="${A(edge)}" edgeRadius="24">`
+    + `<button x="0" y="0" height="${H}" width="${W}" onClick="HidePopup()" backgroundColor="${A(edge)}" activeBackgroundColor="${A(edge)}" edgeRadius="24"/>`
+    + `<button x="2" y="2" height="${H - 4}" width="${W - 4}" onClick="HidePopup()" backgroundColor="${A(bg)}" activeBackgroundColor="${A(bg)}" edgeRadius="22"/>`
+    + `<button x="24" y="22" height="28" width="28" icoChar="#${fwGlyph('speaker')}" font="ico28" textColor="${A(c.amber)}" activeTextColor="${A(c.amber)}" backgroundColor="${A(bg)}" activeBackgroundColor="${A(bg)}"/>`
+    + tv(62, 24, 230, 26, 'geist18', c.ink0, '[[kvbn]]')
+    + tv(296, 26, 120, 22, 'geist15', c.ink2, '[[kvbs]]', 'Right')
+    + tv(24, 62, 392, 72, 'xlargelight', c.ink0, '[[kvbv]]', 'Center')
+    + `<button x="20" y="140" height="36" width="36" icoChar="#${fwGlyph('vol-')}" font="ico28" textColor="${A(c.ink2)}" activeTextColor="${A(c.ink2)}" backgroundColor="${A(bg)}" activeBackgroundColor="${A(bg)}"/>`
+    + `<progressBar progressBarColor="${A(c.amber)}" backgroundColor="${A(trough)}" frameColor="${A(trough)}" x="66" y="152" height="12" width="308" value="[[kvbp]]"/>`
+    + `<button x="384" y="140" height="36" width="36" icoChar="#${fwGlyph('vol+')}" font="ico28" textColor="${A(c.ink2)}" activeTextColor="${A(c.ink2)}" backgroundColor="${A(bg)}" activeBackgroundColor="${A(bg)}"/>`
     + '</popupStyle>\n';
 }
 /** The keys of one screen copy with `volbar`: VOL and MUTE also show the popup, every key that changes screen hides it first. */
@@ -2415,7 +2501,7 @@ function warmPics(name) {
 // cannot be taken back; nothing new is offered). Home's Cameras row is left out on purpose (stills are made on demand).
 const PREDICT_MS = 400;
 const PF = { name: null, k: null, at: 0, cur: null, tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
-const PREDICT_TO = { home: { 1: 'atv', 3: 'np', 4: 'lib', 5: 'lights' }, np: { 3: 'queue', 4: 'lib', 5: 'rooms' }, lib: { 6: 'queue', 7: 'rooms' }, atv: {}, queue: {} };
+const PREDICT_TO = { home: { 1: 'atv', 2: 'np', 3: 'lib', 4: 'lights' }, np: { 3: 'queue', 4: 'lib', 5: 'rooms' }, lib: { 6: 'queue', 7: 'rooms' }, atv: {}, queue: {} };
 function predictFocus(name, k) { if (PF.name !== name || PF.k !== k) { PF.name = name; PF.k = k; PF.at = Date.now(); PF.tried.clear(); } }
 /** The pictures the screen behind a stop will show. Library tiles and list rows set what the next screen shows only
  *  when pressed, so the server builds it as it would then be and puts its own state back. */
@@ -2825,7 +2911,7 @@ export function uiAction(id) {
     case 'zzh':
       here('home');
       if (verb === 'relax') { const r = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0]; if (r && throttle('h.relax', 1500)) { S.scene = { id: r.id, until: Date.now() + 6000 }; exec(`scene:${r.id}`); say(`${r.name} scene on`); } return true; }
-      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote */ else if (homeContext(tv, np) === 'evening') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* round 17, heroart: the Frame hero opens the TV screen */ else npAction('zzplay'); }
+      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote */ else if (heroState(np, tv).kind === 'greet') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* round 17, heroart: the Frame hero opens the TV screen */ else npAction('zzplay'); }
       else if (verb === 'chu' || verb === 'chd') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew'); else npAction(verb === 'chu' ? 'zznext' : 'zzprev'); }
       else if (verb === 'sc' && SCENES_ON) {
         // round 16, `scenes`: a house scene (its plan in controller.js) and the remote follows it (Movie: Apple TV,
@@ -2867,7 +2953,7 @@ export function uiAction(id) {
       if (verb === 'pgn' || verb === 'pgp') { here('list'); S.page.list += verb === 'pgn' ? 1 : -1; S.at.list = Date.now(); return true; }
       const it = (lib.get(S.listKind) ?? [])[(S.page.list ?? 0) * LIST_PER + n];
       if (!it) { if (verb === 'ok') S.item = null; return true; }
-      if (verb === 'ok') { S.item = it.uri; S.page.item = 0; } else if (verb === 'add') { exec(`play:add:${enc(it.uri)}`); say(`Added to queue: ${it.name}`); }
+      if (verb === 'ok') { S.item = it.uri; S.page.item = itemData.get(it.uri)?.startPage ?? 0; } else if (verb === 'add') { exec(`play:add:${enc(it.uri)}`); say(`Added to queue: ${it.name}`); }
       return true;
     }
     case 'zzi': {
@@ -2876,14 +2962,31 @@ export function uiAction(id) {
       const d = S.item ? itemData.get(S.item) : null;
       if (!d) return true;
       const starting = (name, image) => { S.starting = { name, art: canonArt(image), was: npState().title, until: Date.now() + 8000 }; };
+      // 18 Dec, a single track or station: Shuffle's place is Album (its album from this track), Artist, or a second Play
+      if (verb === 'shuffle' && a1 == null && isSingle(d.it)) {
+        const sec = itemSecond(d);
+        starting(d.it.name, d.it.image);
+        if (sec === 'Album') exec(`playfrom:${enc(d.it.albumUri)}:${enc(d.tracks[d.at]?.uri ?? S.item)}`);
+        else if (sec === 'Artist') exec(`play:play:${enc(d.it.artistUri)}`);
+        else exec(`play:play:${enc(S.item)}`);
+        return true;
+      }
       if (['play', 'shuffle', 'next', 'add'].includes(verb) && a1 == null) {
         if (verb === 'play' || verb === 'shuffle') starting(d.it.name, d.it.image); else say(verb === 'next' ? 'Playing next' : 'Added to queue');
         exec(`play:${verb}:${enc(S.item)}`); return true;
       }
-      const tr = d.tracks[(S.page.item ?? 0) * ITEM_PER + n];
+      const tr = d.tracks[(S.page.item ?? 0) * ITEM_PER + n], single = isSingle(d.it);
+      // a single item with nothing in its rows: the first row ("Plays on ...") plays it
+      if (!tr && single && !d.tracks.length && n === 0) {
+        if (verb === 'add') { exec(`play:add:${enc(S.item)}`); say(`Added to queue: ${d.it.name}`); }
+        else if (verb === 'ok') { starting(d.it.name, d.it.image); exec(`play:play:${enc(S.item)}`); }
+        return true;
+      }
       if (!tr) return true;
+      // the rows of a single track are its album's (played from that track), the artist's or other stations (alone)
+      const from = single ? (d.from === 'album' ? d.it.albumUri : null) : d.it.type === 'artist' ? null : S.item;
       if (verb === 'add') { exec(`play:add:${enc(tr.uri)}`); say(`Added to queue: ${tr.name}`); }
-      else if (verb === 'ok') { starting(tr.name, tr.image ?? d.it.image); exec(d.it.type === 'artist' ? `play:play:${enc(tr.uri)}` : `playfrom:${enc(S.item)}:${enc(tr.uri)}`); }
+      else if (verb === 'ok') { starting(tr.name, tr.image ?? d.it.image); exec(from ? `playfrom:${enc(from)}:${enc(tr.uri)}` : `play:play:${enc(tr.uri)}`); }
       return true;
     }
     case 'zzq': {

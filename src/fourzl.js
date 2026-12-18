@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // The remote's image format (KNOWLEDGE 8e): 16-byte header '4ZL\0', w u16, h u16, raw size u32, then byte 12 = frame
 // count (1), byte 13 = pixel format (0 = BGRA with straight alpha, 4 bytes; 1 = BGR, 3 bytes, opaque), two zero bytes;
 // then one LZ4 block of the pixels. Compressed like the brain's own (its 100x80 icons are ~2 KB).
@@ -42,6 +43,27 @@ export function lz4Block(src, stride = 0) {
 // (the order uJPEG's output has in this firmware: its converter @ 0x0812c018 stores blue first; REMOTE-ASSETS 6). The
 // picture must be opaque: any transparency is flattened onto black. Header byte 12 is the frame count (1).
 // The 2-byte formats (2 to 8) are not written: their layout is not known.
+// 17 Dec (option word `dither`): the panel is RGB565, so a smooth dark gradient (the Home hero art, the Now playing
+// backdrop) shows bands. A 4x4 ordered (Bayer) dither before the cut to 5/6/5 bits spreads each step over a fine
+// pattern instead. 4ZL only: dithering before JPEG made dark areas blotchy. The flag is part of every picture's URL hash (cards.js,
+// nowplaying.js), so the remote fetches the dithered pictures instead of keeping its cached ones.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+let dith = { at: 0, on: false };
+export function ditherOn() {
+  if (Date.now() - dith.at > 5000) {
+    let on = false;
+    try { on = /(^|\s)dither(\s|$)/.test(readFileSync(new URL('../data/brain/ui-options', import.meta.url), 'utf8')) || /(^|\s)dither(\s|$)/.test(process.env.NEEO_UI_OPTIONS ?? ''); } catch { /* no options */ }
+    dith = { at: Date.now(), on };
+  }
+  return dith.on;
+}
+/** In place: ordered dither of 8-bit channels toward 5/6/5 (channel order does not matter: R and B both have 5 bits). */
+export function dither565(data, w, h, bpp) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const t = BAYER[(x & 3) + ((y & 3) << 2)] / 16, i = (y * w + x) * bpp;
+    data[i] = Math.min(255, data[i] + t * 8) & 0xf8; data[i + 1] = Math.min(255, data[i + 1] + t * 8) & 0xf8; /* 17 Dec: green on R/B's 5-bit steps too: its finer 6-bit steps fell out of step with them and tinted dark gradients green and magenta on the device */ data[i + 2] = Math.min(255, data[i + 2] + t * 8) & 0xf8;
+  }
+}
 export async function to4zl(input, w, h, { rgb565 = false, bpp = 4 } = {}) {
   if (bpp !== 3 && bpp !== 4) throw new Error(`4ZL: ${bpp} bytes a pixel is not supported`);
   let img = sharp(input).resize(w, h, { fit: 'cover' }).toColourspace('srgb');
@@ -49,7 +71,8 @@ export async function to4zl(input, w, h, { rgb565 = false, bpp = 4 } = {}) {
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   if (info.channels !== bpp || data.length !== w * h * bpp) throw new Error(`4ZL: got ${info.channels} channels, ${data.length} B for ${w}x${h}x${bpp}`);
   for (let i = 0; i < data.length; i += bpp) { const r = data[i]; data[i] = data[i + 2]; data[i + 2] = r; } // RGB(A) -> BGR(A)
-  if (rgb565) for (let i = 0; i < data.length; i += bpp) { data[i] &= 0xf8; data[i + 1] &= 0xfc; data[i + 2] &= 0xf8; }
+  if (ditherOn()) dither565(data, w, h, bpp);
+  else if (rgb565) for (let i = 0; i < data.length; i += bpp) { data[i] &= 0xf8; data[i + 1] &= 0xfc; data[i + 2] &= 0xf8; }
   const head = Buffer.alloc(16);
   head.write('4ZL\0', 0, 'latin1'); head.writeUInt16LE(w, 4); head.writeUInt16LE(h, 6); head.writeUInt32LE(data.length, 8);
   head[12] = 1; head[13] = bpp === 3 ? 1 : 0;
@@ -63,7 +86,9 @@ export async function to4zl(input, w, h, { rgb565 = false, bpp = 4 } = {}) {
  *  whatever is not opaque is flattened onto `background`. Decoded on the remote it is 3 bytes a pixel (B G R). */
 const JFIF = Buffer.from('ffe000104a46494600010100000100010000', 'hex'); // APP0 "JFIF" 1.1, no density, no thumbnail
 export async function toJpeg(input, w, h, { quality = 76, background = '#000000' } = {}) {
-  const j = await sharp(input).resize(w, h, { fit: 'cover' }).toColourspace('srgb').flatten({ background })
+  let src = sharp(input).resize(w, h, { fit: 'cover' }).toColourspace('srgb').flatten({ background });
+  // no dither before JPEG: its 8x8 blocks turn the fine pattern into blotches in dark areas (17 Dec, album backdrop)
+  const j = await src
     .jpeg({ quality, progressive: false, chromaSubsampling: '4:2:0', optimiseCoding: false, mozjpeg: false, trellisQuantisation: false, overshootDeringing: false, optimiseScans: false })
     .toBuffer();
   // sharp leaves the JFIF header out; every JPEG in the firmware's ROM has one, so ours do too (18 bytes)

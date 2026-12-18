@@ -1607,3 +1607,29 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   28 px glyphs fit before something else has to give.
 - `tools/fw/build_v6.py`, `verify_v6.py` (35 of 35), `preview_v6.py`; `FW_BUILDS.v6`, `CODE_PATCHES.v6 = v5's`.
   Details and install steps: docs/FIRMWARE-V6.md. Until a remote runs v6 the three code points draw nothing.
+
+### 2026-12-17: banding on the 16-bit panel, option word `dither`
+- The panel is RGB565. Round 17's large smooth dark pictures (Home hero art, Now playing art backdrop) showed visible
+  colour bands that small pictures never made noticeable. `dither` (src/fourzl.js) applies a 4x4 Bayer ordered dither
+  before the cut to 5/6/5 bits, for 4ZL only (dither before JPEG made dark areas blotchy; big JPEGs now quality 90). The flag is in every card/art URL hash, so toggling it
+  makes the remote fetch fresh pictures.
+- `instant` switched off the same evening: screens opened noticeably slower with its 330 kB / 133-screen gui_xml.
+
+### 2026-12-17: theme review against ha-dash, day banner, black banner corners
+- Token check (src/theme.js vs ha-dash app.css, +layout.svelte .day, the Car Thing's :global(.day)): DAY surface,
+  surface2, line, track and inks are exactly the Car Thing's day values pre-mixed on the slate (#28384e = rgba(16,24,38,
+  .30) etc.); amber #ffbf5e, bad/sky/good as ha-dash day. NIGHT differs on purpose: surfaces one step lighter (LCD
+  crushes dark greys) and, with `neutral`, pure RGB565 greys. NIGHT `good` is ha-dash's ok-ink #92c884 (its --color-good
+  is #9bd17a). Day `lit` #5a5246 is warmer than a straight flattening of the Car Thing's lit fill (~#515252); kept.
+- Home's greeting banner: colours now in theme `hero`. Its art follows the theme, not the clock (the theme follows
+  sun.sun, so the sun shows exactly while it is up): night = the liked amber dusk with moon; day = the wall tablet's
+  slate sky #4c6585 -> #3c516d (vertical, one hue family) with the amber sun. Gone: the orange sun card a night theme
+  showed before 18:00, and the flat #3b5273 day card. Greeting text uses the theme inks.
+- Black corners: the banner is a 4-byte 4ZL whose rounded corners are transparent; on the device they showed black.
+  Home has see-through (v4) texts over it, so its redraws are full ones, and transparent pixels evidently come out black
+  there (the transparent Apple TV frame card and the round buttons, on screens without see-through widgets, look right).
+  Fix: `ib(..., { page: true })` draws the page gradient at that height under the card, so it is opaque; used for the
+  hero and for Library's and List's one-picture cards when they have no cover (then they are 4-byte too). Cause inferred,
+  not proven; the fix holds either way.
+- Previews (panel simulated: 4x4 Bayer + 5-bit cut): scratchpad/build/theme/out/sheet-day.png, sheet-night.png,
+  banner-*.png.

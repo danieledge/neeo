@@ -138,7 +138,9 @@ export function toItem(i) {
   const sub = i.artists?.length ? i.artists.map((a) => a.name).join(', ')
     : i.media_type === 'playlist' ? i.owner
     : i.media_type === 'radio' ? 'Radio' : undefined;
-  return { uri: i.uri, name: i.name, sub, type: i.media_type, itemId: i.item_id, provider: i.provider, image: maImage(i), duration: i.duration };
+  // album / albumUri / artistUri: only a full track (item_by_uri) has them; the item screen uses them for a single track
+  return { uri: i.uri, name: i.name, sub, type: i.media_type, itemId: i.item_id, provider: i.provider, image: maImage(i), duration: i.duration,
+    ...(i.album?.uri ? { album: i.album.name, albumUri: i.album.uri } : {}), ...(i.artists?.[0]?.uri ? { artistUri: i.artists[0].uri } : {}) };
 }
 
 // ── library ───────────────────────────────────────────────────────────

@@ -30,7 +30,7 @@ import { readFileSync, writeFile } from 'node:fs';
 import { ICONS } from './icons.js';
 import { ha } from './ha.js';
 import { maUrl } from './ma.js';
-import { to4zl, toJpeg } from './fourzl.js';
+import { to4zl, toJpeg, ditherOn } from './fourzl.js';
 import { CAMERAS, DOORBELL, PORT, PUBLIC_HOST } from './config.js';
 
 const PHOTO_BYTES = 120_000;
@@ -64,7 +64,7 @@ const touch = (map, k, v, max) => { map.delete(k); map.set(k, v); while (map.siz
 /** Register a card and return its URL path (relative to the brain root, as the remote wants it). */
 export function card(c) {
   if (!slotFor(c.w, c.h, specBpp(c))) throw new Error(`card ${c.w}x${c.h} is larger than any image slot`);
-  const hash = createHash('sha1').update(JSON.stringify(c)).digest('hex').slice(0, 16);
+  const hash = createHash('sha1').update(JSON.stringify(c) + (ditherOn() ? '|d3' : '')).digest('hex').slice(0, 16);
   const isNew = !specs.has(hash);
   touch(specs, hash, c, 900);
   if (isNew) saveSoon();
@@ -98,7 +98,7 @@ export function render(hash) {
         clog(`${hash} ${c.w}x${c.h} ${fmt} ${z.length} B instead of 4ZL ${base.length} B: saved ${base.length - z.length} B (${Math.round((1 - z.length / base.length) * 100)} %), decoded ${specBytes(c)} B instead of ${c.w * c.h * 4}`);
       }).catch(() => {});
       if (c.q === 'j') {
-        const j = await toJpeg(png, c.w, c.h);
+        const j = await toJpeg(png, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 90 : 76 }); // big pictures (hero, album backdrop): fewer block artefacts
         await note('jpeg', j);
         return { png, z: j };
       }
@@ -280,8 +280,12 @@ async function svgFor(c) {
         } else if (op.bl) {
           // round 17 (`heroart`): a soft backdrop from a picture's own colours (blurred, darkened), for text laid over it
           // (sharp applies one resize a pipeline: shrink first, then grow the small copy again and blur it)
-          const small = await sharp(raw).resize(Math.max(6, Math.round(op.w / 24)), Math.max(4, Math.round(op.h / 24)), { fit: 'cover' }).modulate({ brightness: op.br ?? 0.5, saturation: op.sat ?? 1.2 }).png().toBuffer();
-          png = await sharp(small).resize(op.w, op.h, { fit: 'fill', kernel: 'cubic' }).blur(op.bl).png().toBuffer();
+          // 17 Dec: the blurred cover showed as hard green and magenta patches on the device. Now a calm wash: the
+          // cover's average colour, darkened, fading left to right into near black (smooth, so `dither` keeps it clean)
+          const { dominant } = await sharp(raw).stats(), k = op.br ?? 0.5;
+          const [r, g, b] = [dominant.r, dominant.g, dominant.b].map((v) => Math.round(v * k));
+          const col = `rgb(${r},${g},${b})`, end = `rgb(${Math.round(r * 0.25)},${Math.round(g * 0.25)},${Math.round(b * 0.25)})`;
+          png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${op.w}" height="${op.h}"><defs><linearGradient id="w" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${end}"/></linearGradient></defs><rect width="${op.w}" height="${op.h}" fill="url(#w)"/></svg>`)).png().toBuffer();
         } else png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png().toBuffer();
         // sc on any other picture: half the detail, each pixel doubled (a quick first picture, see ui.js quickPic)
         // and 4 bits a colour: it bands, but it is on screen for two seconds and LZ4 finds far more to repeat
