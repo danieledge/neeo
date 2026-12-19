@@ -1189,7 +1189,7 @@ const SCREENS = {
         else
         els.push(nb(r.x, r.y, r.w, r.h, sc ? sc.name : 'All off', TA(`zzh.sc.${i}`)), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
       });
-      els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? 'Back and Menu: Apple TV' : 'Back = Apple TV back') : withNative() ? 'Menu: lights' : ''));
+      els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? 'Back and Menu: Apple TV' : 'Back = Apple TV back') : withNative() ? 'Menu: TV' : ''));
       return els;
     }
   },
@@ -2829,7 +2829,7 @@ export function uiAction(id) {
     if (SCREENS[verb]) here(verb);
     const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
     if (tvCtx) { if (throttle('atv.home', 300)) exec('atv:home'); }
-    else if (verb === 'home') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur };
+    else if (verb === 'home') S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, Daniel: MENU on Home opens the TV, not Lights
     else if (verb === 'np' && withNative()) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
     return true;
   }

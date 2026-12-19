@@ -420,7 +420,7 @@ Screens, images, key presses and live updates now go remote ↔ our server over 
 
 | Screen | What it shows | Keys |
 |---|---|---|
-| `zhome` (start) | Clock and date in the header. Hero: the TV while it is on, else music (the doorbell for a minute after a ring), with play/pause. TV row + power. Music, Library, Lights, Cameras. Six scene buttons | OK play/pause on the hero; CH± next/previous track (±10 s on TV); MENU Lights |
+| `zhome` (start) | Clock and date in the header. Hero: the TV while it is on, else music (the doorbell for a minute after a ring), with play/pause. TV row + power. Music, Library, Lights, Cameras. Six scene buttons | OK play/pause on the hero; CH± next/previous track (±10 s on TV); MENU the Apple TV screen (its Home button while the TV is on) |
 | `znp` | Art, title, progress, previous / play / next, Queue / Library / Speakers | OK play/pause; ◀ ▶ and CH± tracks; ▲ Queue; ▼ Library; MENU Speakers |
 | `zatv` | What's on, progress, −10 s / play (power when off) / +10 s, Home / Apps / Control Centre (round 10: iPlayer / Netflix / Apps / Control) | Arrows and OK → Apple TV (held arrows repeat; held OK = long press); BACK = Menu; MENU = TV Home (held: Control Centre); CH± ±10 s |
 | `zapps` | 12 apps a page with App Store icons | OK launches and returns to `zatv`; CH± pages |
@@ -1633,3 +1633,25 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   not proven; the fix holds either way.
 - Previews (panel simulated: 4x4 Bayer + 5-bit cut): scratchpad/build/theme/out/sheet-day.png, sheet-night.png,
   banner-*.png.
+
+## 11. Running without the hardware brain, and dev/prod (19 Dec)
+
+- **Standalone** (`data/brain/standalone` = `on`, or `NEEO_STANDALONE=1`): the server never contacts the brain. Mode is
+  always `ours`; the base is the brain's last gui_xml/guidata (`data/brain/last-brain-*.xml`); `checkAirkey` is
+  answered `OK`, log uploads 200 (kept in guilogger.log), `/systeminfo` from its last copy, anything else 404.
+  Firmware comes from `data/firmware/stock` (+ the patched build named in `fw-patch`) through the same pinned sha256
+  checks (`fwGate` with a local `get`). Verified 19 Dec: all four firmware answers, a Range request, airkey, guidata
+  and gui_xml identical to the brain-backed answers. The crash guard only logs (no brain to fall back on).
+- Without the standalone switch, a relay error on `checkAirkey`, log uploads or `/systeminfo` is now answered
+  locally, so an unplugged brain no longer stops a boot.
+- **What only the brain's radio can do:** re-pairing (a reset remote, a new Wi-Fi password, a new server address) and
+  the doorbell radio jump (built, never exercised; the Wi-Fi pushAction still opens the doorbell screen on the next
+  poll of an awake remote). Keys, actions, live data and firmware are all Wi-Fi.
+- **Dev/prod switch:** the remote keeps one server address, so prod is that address; while prod's
+  `data/brain/upstream` names a host, prod passes every HTTP request and UDP datagram on to it (`x-neeo-via` stops a
+  loop). `tools/brain-switch dev|prod|status` flips it and makes the remote reload from the new side.
+- **Container:** `deploy/Dockerfile` (node:22-alpine, house fonts, 426 MB, ~34 MB RAM idle; cards rendered in it are
+  byte-identical to the dev box's), `deploy/compose.yml` (host network, data volume), `tools/deploy-nas` (ships HEAD,
+  writes `neeo.env` chmod 600 from the environment, `--first` seeds the data dir).
+- **The brain's hardware (read 19 Dec):** 2 × Cortex-A7 (A20), 1 GB RAM (~660 MB free with the stock stack), 1.3 GB
+  free on /, glibc 2.27, Node 8.11. Our server (Node 22 + sharp) would need its own Debian armhf root there.

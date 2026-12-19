@@ -1,0 +1,23 @@
+# Prod brain on the NAS. Host networking: the remote talks to the NAS's own address on :3000 (HTTP) and :3201 (UDP).
+# Standalone (no hardware brain) is data/brain/standalone = on in the data volume (src/brain.js).
+# Secrets come from neeo.env next to this file's deployed copy (chmod 600, copied from the dev box by tools/deploy-nas).
+services:
+  neeo:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: neeo-brain:latest
+    container_name: neeo-brain
+    network_mode: host
+    restart: unless-stopped
+    user: "${NEEO_UID:-1027}:${NEEO_GID:-100}"
+    env_file: ../../neeo.env
+    environment:
+      NEEO_PUBLIC_HOST: "${NEEO_PUBLIC_HOST:-172.24.1.245}"
+    volumes:
+      - ../../data:/app/data
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }

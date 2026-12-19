@@ -1,0 +1,11 @@
+node_modules
+data
+docs
+logs
+test
+tools/*
+!tools/fw
+tools/fw/*.py
+tools/fw/__pycache__
+*.log
+.git

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Switch the remote between the dev server (this box, run by hand) and the prod brain (the remote's fixed address).
+#   tools/brain-switch dev     prod passes everything on to this box; the remote reloads from it
+#   tools/brain-switch prod    prod serves the remote itself again; the remote reloads from it
+#   tools/brain-switch status  which one is serving
+# The remote keeps one server address (only a radio re-pair changes it), so prod is that address and data/brain/upstream
+# on prod names the host to pass the remote on to (src/brain.js, "dev/prod switch").
+# Settings (environment): NEEO_PROD_SSH (ssh host of prod), NEEO_PROD_DATA (prod's data dir), NEEO_DEV_IP (this box).
+set -euo pipefail
+PROD_SSH=${NEEO_PROD_SSH:-synology-nas}
+PROD_DATA=${NEEO_PROD_DATA:-/volume1/docker/neeo/data}
+DEV_IP=${NEEO_DEV_IP:-172.24.1.62}
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+
+dev_up() { curl -s -m 3 -o /dev/null "http://127.0.0.1:3000/projects/home/tr2/guidata_xml"; }
+
+case "${1:-status}" in
+  dev)
+    dev_up || { echo "The dev server is not answering on :3000 here. Start it first (node src/server.js)."; exit 1; }
+    touch "$HERE/data/brain/reload-now"   # the next poll, which now reaches dev, carries ReloadGUI()
+    ssh "$PROD_SSH" "echo $DEV_IP > '$PROD_DATA/brain/upstream'"
+    echo "Remote now goes to dev ($DEV_IP). It reloads on its next poll (wake it if it is asleep)."
+    ;;
+  prod)
+    ssh "$PROD_SSH" "rm -f '$PROD_DATA/brain/upstream'; touch '$PROD_DATA/brain/reload-now'"
+    rm -f "$HERE/data/brain/reload-now"
+    echo "Remote now served by prod. It reloads on its next poll (wake it if it is asleep)."
+    ;;
+  status)
+    up=$(ssh "$PROD_SSH" "cat '$PROD_DATA/brain/upstream' 2>/dev/null" || true)
+    if [ -n "$up" ]; then echo "dev: prod passes the remote on to $up"; else echo "prod: prod serves the remote itself"; fi
+    ;;
+  *) echo "usage: $0 dev|prod|status"; exit 2 ;;
+esac

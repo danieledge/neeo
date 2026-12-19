@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Promote the committed code (HEAD) to the prod brain on the NAS and restart its container.
+#   tools/deploy-nas          code only (prod's data/brain state is never overwritten)
+#   tools/deploy-nas --first  also seed prod's data dir from this box (first install only)
+# Layout on the NAS: /volume1/docker/neeo/{app,data,neeo.env}. Secrets go in neeo.env (chmod 600), written from the
+# environment of this shell (run with ~/.secrets sourced); never from a file in git.
+set -euo pipefail
+NAS=${NEEO_PROD_SSH:-synology-nas}
+ROOT=${NEEO_PROD_ROOT:-/volume1/docker/neeo}
+DOCKER=${NEEO_PROD_DOCKER:-sudo -n /usr/local/bin/docker}
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+cd "$HERE"
+
+[ -z "$(git status --porcelain src deploy tools/fw package.json package-lock.json)" ] || { echo "Commit first: deploy ships HEAD only."; exit 1; }
+for v in HA_URL HA_TOKEN MA_URL MA_TOKEN; do [ -n "${!v:-}" ] || { echo "$v is not set: run with ~/.secrets sourced."; exit 1; }; done
+
+ssh "$NAS" "mkdir -p '$ROOT/app' '$ROOT/data/brain'"
+# code: HEAD as an archive, unpacked over a clean app dir
+git archive --format=tar HEAD src sim tools/fw deploy package.json package-lock.json .dockerignore \
+  | ssh "$NAS" "rm -rf '$ROOT/app.new' && mkdir '$ROOT/app.new' && tar -x -C '$ROOT/app.new' && rm -rf '$ROOT/app' && mv '$ROOT/app.new' '$ROOT/app'"
+
+# secrets: written through ssh's stdin, never on a command line
+{ umask 077
+  printf 'HA_URL=%s\nHA_TOKEN=%s\nMA_URL=%s\nMA_TOKEN=%s\n' "$HA_URL" "$HA_TOKEN" "$MA_URL" "$MA_TOKEN"
+  printf 'HA_DASH_URL=%s\n' "${NEEO_HA_DASH_URL:-http://172.24.1.62:5179}"
+  [ -n "${ATV_BRIDGE_URL:-}" ] && printf 'ATV_BRIDGE_URL=%s\n' "$ATV_BRIDGE_URL"
+  true
+} | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
+
+if [ "${1:-}" = "--first" ]; then
+  # the brain's last answers, card hashes, theme, options; firmware; the house's local lists and the image key
+  tar -c -C data brain/last-brain-gui.xml brain/last-brain-guidata.xml brain/systeminfo.json brain/card-specs.json \
+      brain/ui-options brain/fw-patch brain/fw-running brain/theme-last brain/mode firmware/stock firmware/v6 \
+      atv-apps.json atv-icons.json cameras.json scenes.json img-key 2>/dev/null \
+    | ssh "$NAS" "umask 077; tar -x -C '$ROOT/data'"
+fi
+# the image is built and the container replaced; a failed build leaves the running one alone
+ssh "$NAS" "cd '$ROOT/app/deploy' && $DOCKER compose build && $DOCKER compose up -d && sleep 5 && $DOCKER logs --tail 5 neeo-brain"
