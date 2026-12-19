@@ -1636,6 +1636,13 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 
 ## 11. Running without the hardware brain, and dev/prod (19 Dec)
 
+- **Moved to the NAS (Verified 19 Dec 13:40).** `overrideBrainHost/172.24.1.245`, then the pairing dance. Gotcha: with the
+  dev server standalone, unplugging the brain does *not* make the remote show "Reconnecting…" (its server still
+  answers over Wi-Fi); stop the server it is on as well. After the brain reboots, resend `overrideBrainHost` once it
+  answers. "Change brain" appears on the "can't communicate with brain" screen (tap a tile from the cached home screen
+  to reach it), not in the home screen. Prod saved fresh `last-brain-*.xml` on the first boot, then standalone was
+  switched on there; the brain can be unplugged.
+
 - **Standalone** (`data/brain/standalone` = `on`, or `NEEO_STANDALONE=1`): the server never contacts the brain. Mode is
   always `ours`; the base is the brain's last gui_xml/guidata (`data/brain/last-brain-*.xml`); `checkAirkey` is
   answered `OK`, log uploads 200 (kept in guilogger.log), `/systeminfo` from its last copy, anything else 404.

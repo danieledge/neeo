@@ -59,6 +59,13 @@ CODE_PATCHES.v5 = sorted([...CODE_PATCHES.v4, ...WIFI_PATCHES]);
 CODE_PATCHES.v3w = sorted([...CODE_PATCHES.v3, ...WIFI_PATCHES]);
 // v6 = v5 with only the font /rom/fonts/ico28 rebuilt, 41 glyphs instead of 38 (docs/FIRMWARE-V6.md): the same code.
 CODE_PATCHES.v6 = CODE_PATCHES.v5;
+// v7 = v6 plus the keepalive patches (docs/FIRMWARE-V7.md, tools/fw/v7_patches.py): the JN5168 keepalive reset in the
+// JnAsyncHandler thread runs only while the 6LoWPAN flag (0x20000369, gui_xml neeolink) is 1.
+CODE_PATCHES.v7 = sorted([...CODE_PATCHES.v6,
+  P(0x25f48, '0c9b2a689b1a092b', 'c14a527a55f0e2ba', 'P17 check_keepalive: load the 6LoWPAN flag, go to the cave'),
+  P(0x7b514, '50ea010208bf704711f0004302d5404261eb4101', '0c9b22b12a689b1a092baaf717bdaaf724bd00bf',
+    'P16 keepalive test only when the flag is 1, over the unused head of __aeabi_l2f')
+]);
 Object.freeze(CODE_PATCHES);
 
 export class FwRefused extends Error {}
@@ -141,7 +148,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py or verify_v6.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py or verify_v7.py) has not passed for this exact file');
   return crc;
 }
 
@@ -163,9 +170,10 @@ const DIR = new URL('../data/', import.meta.url);
  *  PoC of 2026-12-15), `v2` = data/firmware/v2 (adds the app logo fonts and the two disc fonts), `v3` = data/firmware/v3
  *  (v2 plus the pinned CODE_PATCHES.v3), `v4` = data/firmware/v4 (v3 plus CODE_PATCHES.v4, see-through widgets), `v5` =
  *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same), `v6` =
- *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore). Anything
+ *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore), `v7` = data/firmware/v7 (v6 plus
+ *  the JN keepalive reset only while the 6LoWPAN flag is on). Anything
  *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

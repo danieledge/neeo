@@ -15,7 +15,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
-import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
@@ -187,6 +187,8 @@ export function buildOursGui(brainXml) {
         .replace(/backgroundGradientColorTop="[^"]*"/, `backgroundGradientColorTop="${argb(t.gradTop)}"`)
         .replace(/backgroundGradientColorBottom="[^"]*"/, `backgroundGradientColorBottom="${argb(t.gradBottom)}"`);
     }
+    // 19 Dec: the brain radio switch (ui.js radioOn, the Firmware screen); firmware v7 stops the JN resets while false
+    if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     if (it.name === 'screen' && it.id === 'settings') {
       // Settings is reached from Home's gear: its back goes there, not to the brain's Welcome screen. It tells us

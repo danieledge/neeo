@@ -12,7 +12,7 @@
 //  - Nothing here acts on the house except through exec(): with the word `dryrun` in data/brain/ui-options (or
 //    NEEO_DRYRUN=1) actions are only logged.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus } from './controller.js';
@@ -1828,12 +1828,21 @@ if (uiOptions().has('overtest')) {
   };
 }
 // Option word `fwinfo` (17 Dec, Daniel: "the firmware version instead of the test screen when holding HOME"): every
-// build says 0.53.8, so the screen shows what the server offers and two live signs of what actually runs:
-//   see-through (v4, v5): a text with the v4 see-through colour #00000001 on a green/red picture; with v4 or later the
-//     colours show behind the words, before v4 the text sits in a dark box
+// build says 0.53.8, so the screen shows which server answers, what it offers, what the remote last downloaded and
 //   Wi-Fi (v5, v3w): the median ping to the remote, measured while the screen is open; the low-latency policy answers
 //     in a few ms, the stock power save in ~60-150 ms
 // Held HOME on Home opens it (instead of the overlay test). The server reads data/brain/fw-served.json (brain.js).
+// 19 Dec, Daniel: a switch for the remote's brain radio (JN5168) on this screen. data/brain/radio = on | off (default
+// off: the brain is unplugged). brain.js writes it into gui_xml's appConfig as neeolink="true|false"; firmware v7
+// (docs/FIRMWARE-V7.md) skips the 10 s "Keepalive timeout, resetting JN" while it is false. Pairing turns the radio
+// flag back on inside the remote by itself. Changing it asks the remote to reload (data/brain/reload-now).
+const RADIO = new URL('../data/brain/radio', import.meta.url);
+export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
+function radioSet(on) {
+  writeFileSync(RADIO, on ? 'on\n' : 'off\n');
+  writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
+  logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
+}
 const FWI = { ping: null, pingAt: 0, busy: false };
 function fwPing() {
   if (FWI.busy || Date.now() - FWI.pingAt < 15_000) return;
@@ -1849,7 +1858,7 @@ function fwPing() {
 if (uiOptions().has('fwinfo')) {
   SCREENS.fw = {
     title: 'Firmware', parent: ['home', 0], start: 0, poke: true,
-    stops: [{ x: P, y: 560, w: 448, h: TOUCH, ok: TA('zzfw.ping') }],
+    stops: [{ x: P, y: 290, w: 448, h: TOUCH, ok: TA('zzfw.ping') }, { x: P, y: 470, w: 448, h: TOUCH, ok: TA('zzfw.radio') }],
     keys: { ...VOLKEYS },
     live() {
       const c = T();
@@ -1861,23 +1870,20 @@ if (uiOptions().has('fwinfo')) {
       try { crc = JSON.parse(readFileSync(new URL(`../data/firmware/${offered}/build.json`, import.meta.url), 'utf8')).crc ?? ''; } catch {}
       const when = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${d.toTimeString().slice(0, 5)}`; };
       const p = FWI.ping, wifi = !p ? 'Measuring...' : p.med == null ? 'No reply from the remote' : `${Math.round(p.med)} ms median`;
-      // 17 Dec, first v5 reading on the device: median 31-76 ms (v3: ~105 ms average), not the few ms hoped for, so
-      // no verdict from the number alone; the see-through check below is the sure sign of v4/v5
-      const fast = p?.med != null ? `v3 measured about 105 ms; lower is better` : '';
+      // 17 Dec, first v5 reading on the device: median 31-76 ms (v3: ~105 ms average), not the few ms hoped for
+      const where = existsSync('/.dockerenv') ? 'NAS (prod)' : 'Dev box';
       const row = (y, k, v, col = c.ink0) => [nt(P, y, 448, 22, k, 'geist15', c.ink2), nt(P, y + 22, 448, 30, v, 'geist22', col)];
-      const pic = ib(P, 400, 448, 120, [{ o: 'r', x: 0, y: 0, w: 448, h: 120, r: 0, c: '#2e7d4f' }, { o: 'r', x: 224, y: 0, w: 224, h: 120, r: 0, c: '#b3402e' }], null, { r: 12 }).replace(' onClick="null"', '');
+      // 19 Dec, Daniel: the see-through picture and the "every build says 0.53.8" line taken off this screen
       return [
-        ...row(8, 'Version reported', '0.53.8 (every build says this)', c.ink1),
-        ...row(76, 'Offered by the server', offered ? `${offered}${crc ? `  crc ${crc}` : ''}` : 'stock (patching off)'),
+        ...row(8, 'Server', where),
+        ...row(76, 'Firmware offered', offered ? `${offered}${crc ? `  crc ${crc}` : ''}` : 'stock (patching off)'),
         ...row(144, 'Remote last downloaded', served ? `${served.build}  ${when(served.at)}` : 'not recorded yet'),
         ...row(212, 'Wi-Fi reply time', wifi, c.ink0),
-        nt(P, 266, 448, 22, fast, 'geist15', c.ink1),
-        nt(P, 340, 448, 22, 'See-through check (v4 and later)', 'geist15', c.ink2),
-        nt(P, 362, 448, 22, 'Green and red behind the words = running', 'geist15', c.ink1),
-        pic,
-        `<textView x="${P + 64}" y="430" height="60" width="320" alignment="Center" font="${hf('geist22')}" textColor="#FFFFFFFF" backgroundColor="#00000001" text="SEE-THROUGH"/>`,
-        `<button x="${P}" y="560" height="${TOUCH}" width="448" onClick="${esc(TA('zzfw.ping'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
-        nt(P + 16, 560 + (TOUCH - 30) / 2, 416, 30, 'Measure Wi-Fi again', 'geist18', c.ink0, 'Center'),
+        `<button x="${P}" y="290" height="${TOUCH}" width="448" onClick="${esc(TA('zzfw.ping'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
+        nt(P + 16, 290 + (TOUCH - 30) / 2, 416, 30, 'Measure Wi-Fi again', 'geist18', c.ink0, 'Center'),
+        ...row(392, 'Brain radio', radioOn() ? 'On: for pairing with the brain' : 'Off: Wi-Fi only', radioOn() ? c.amber : c.ink0),
+        `<button x="${P}" y="470" height="${TOUCH}" width="448" onClick="${esc(TA('zzfw.radio'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
+        nt(P + 16, 470 + (TOUCH - 30) / 2, 416, 30, radioOn() ? 'Turn radio off' : 'Turn radio on', 'geist18', c.ink0, 'Center'),
         foot('Hold HOME on Home to open this screen')
       ];
     }
@@ -2845,6 +2851,7 @@ export function uiAction(id) {
     if (verb === 'home') return true; // Home with the TV off: nothing
     id = 'zzback';
   }
+  if (head === 'zzfw' && verb === 'radio') { radioSet(!radioOn()); return true; } // Firmware screen: the radio switch
   if (head === 'zzfw') { FWI.pingAt = 0; fwPing(); return true; } // Firmware screen: measure the Wi-Fi again
   if (head === 'zzot') { logger(`overtest ${verb === 'ok' ? 'ok' : 'tap'} ${a1 ?? ''}`); return true; } // the overlay test screen: only a log line
   if (head === 'zzbl') {

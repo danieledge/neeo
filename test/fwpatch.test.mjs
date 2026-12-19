@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w and v6.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6 and v7.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -397,4 +397,47 @@ test('v6: ico28 code points of the three new glyphs (tools/fw/glyphs.mjs, only e
   assert.deepEqual(['offline', 'sofa', 'lbpause', 'lbrestore'].map((n) => fwGlyph(n)), ['e125', 'e126', 'e127', 'e128']);
   assert.throws(() => fwGlyph('sofa', 'ico40'));
   assert.deepEqual(JSON.parse(rd('v6/build.json')).ico28.added.map((x) => x.code), ['#e126', '#e127', '#e128']);
+});
+
+// v7 = v6 plus the keepalive pins (docs/FIRMWARE-V7.md): the JN5168 keepalive reset only while the 6LoWPAN flag is on.
+const KEEPALIVE = [[0x25f48, '0c9b2a689b1a092b', 'c14a527a55f0e2ba'],
+  [0x7b514, '50ea010208bf704711f0004302d5404261eb4101', '0c9b22b12a689b1a092baaf717bdaaf724bd00bf']];
+test('v7: v6 plus the two keepalive pins passes the gate; same ROMFS as v6; only <crc> differs in the manifest', async () => {
+  const v = loadPatched('v7'), b = loadPatched('v6');
+  assert.equal(FW_BUILDS.v7, 'v7');
+  assert.equal(v.codePatches, CODE_PATCHES.v7);
+  assert.equal(v.codePatches.length, CODE_PATCHES.v6.length + 2);
+  assert.deepEqual(v.codePatches.filter((p) => !KEEPALIVE.some(([at]) => at === p.at)), CODE_PATCHES.v6);  // every v6 pin, unchanged
+  assert.deepEqual(v.codePatches.filter((p) => KEEPALIVE.some(([at]) => at === p.at)).map((p) => [p.at, p.old, p.new]), KEEPALIVE);
+  for (let i = 1; i < v.codePatches.length; i++) assert.ok(v.codePatches[i].at > v.codePatches[i - 1].at, 'offset order');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, v.verify.crc);
+  assert.equal(g.crc, JSON.parse(rd('v7/build.json')).crc);
+  for (const c of [STOCK.app.crc, '0xe3ab125e', '0xce2af7cf', '0x3b1613b5', '0xb11fc2c5', '0x8a980ea2', '0x0091dfd2', '0x401b07de']) assert.notEqual(g.crc, c);
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+  assert.equal(v.patchedImage.subarray(8, 12).toString('hex'), STOCK.versionBytes);
+  const sites = KEEPALIVE.flatMap(([at, old]) => Array.from({ length: old.length / 2 }, (_, i) => at + i));
+  for (let i = 4; i < app.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(sites.includes(i), `byte ${i} differs from v6`);
+  for (const [at, old, nu] of KEEPALIVE) {
+    assert.equal(app.subarray(at, at + old.length / 2).toString('hex'), old);
+    assert.equal(v.patchedImage.subarray(at, at + nu.length / 2).toString('hex'), nu);
+  }
+});
+
+test('v7 REFUSED: with v6\'s pins only, a keepalive pin missing, a cave byte changed, or v6\'s verify.json', async () => {
+  const v = loadPatched('v7'), b = loadPatched('v6');
+  const ok = (img, pins = v.codePatches, vf = v.verify) => checkPatchedImage(img, app, vf, pins);
+  assert.equal(ok(v.patchedImage), v.verify.crc);
+  refused(() => ok(v.patchedImage, CODE_PATCHES.v6), /before the ROMFS/);
+  for (const [at] of KEEPALIVE) refused(() => ok(v.patchedImage, v.codePatches.filter((p) => p.at !== at)), /before the ROMFS/);
+  refused(() => ok(reheader(flip(v.patchedImage, 0x7b514 + 10))), /before the ROMFS/);           // a byte inside the cave
+  refused(() => ok(reheader(flip(v.patchedImage, 0x25f50))), /before the ROMFS/);                // the stock ble after P17
+  refused(() => ok(v.patchedImage, v.codePatches, b.verify), /verification/);
+  refused(() => ok(b.patchedImage, v.codePatches, b.verify), /before the ROMFS/);                // v6 lacks the keepalive patches
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
+  await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
 });
