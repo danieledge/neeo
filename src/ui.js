@@ -12,7 +12,7 @@
 //  - Nothing here acts on the house except through exec(): with the word `dryrun` in data/brain/ui-options (or
 //    NEEO_DRYRUN=1) actions are only logged.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus } from './controller.js';
@@ -104,7 +104,7 @@ const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?
 
 // ── state ─────────────────────────────────────────────────────────────
 const S = {
-  theme: 'night', // locked when gui_xml is built: the native parts can't change until the next reload
+  theme: (() => { try { return readFileSync(new URL('../data/brain/theme-last', import.meta.url), 'utf8').trim() === 'day' ? 'day' : 'night'; } catch { return 'night'; } })(), // locked when gui_xml is built: the native parts can't change until the next reload. 19 Dec: kept across restarts (data/brain/theme-last), so the pictures match the layout the remote already has
   cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
   listKind: 'recent', page: { list: 0, item: 0, queue: 0, apps: 0 }, item: null, cam: 0,
   optLight: new Map(), power: null,
@@ -534,7 +534,7 @@ function liveValue(ry, rh, text, pct) {
 /** TV programme art (our image server's Apple TV / HA pictures) uncropped, for a card that shows the whole picture. */
 const wholeArt = (u) => (u && /\/img\/[^/]+\/(atv\?|ent\/)/.test(u) ? { u: `${u}&fit=inside`, ct: 1 } : {});
 const art = (u, x, y, z, r, fallbackIcon, c, opt = {}) => [
-  { o: 'r', x, y, w: z, h: z, r, c: c.surface2 }, { o: 'i', n: fallbackIcon, x: x + z / 2 - z * 0.19, y: y + z / 2 - z * 0.19, z: z * 0.38, c: c.ink2 },
+  { o: 'r', x, y, w: z, h: z, r: u && opt.ic && opt.r ? opt.r : r, c: c.surface2 }, /* 19 Dec: an app icon's rounder corners showed the square tile behind as dark corners */ { o: 'i', n: fallbackIcon, x: x + z / 2 - z * 0.19, y: y + z / 2 - z * 0.19, z: z * 0.38, c: c.ink2 },
   ...(u ? [{ o: 'im', u, x, y, w: z, h: z, r, ...opt }] : [])
 ];
 
@@ -978,12 +978,12 @@ function heroState(np, tv) {
     const live = tv.playing;
     return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art };
   }
-  if (!tv.on && tv.display === 'art' && !np.playing) {
+  if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (Daniel): art mode shows the greeting; the TV row already says Art mode
     const p = tvExtra.painting;
     return { kind: 'frame', bg: [{ o: 'svg', s: wallSvg(448, HERO_H) }, { o: 'svg', s: frameSvg(14, 30, 112) }], head: 'Art mode', line: p?.title ? `The Frame - ${p.title}` : 'The Frame', btn: ['power', 'Turn on', TA('zzpower'), ha.connected], art: true, click: GO('zatv') };
   }
   const live = np.playing;
-  if (np.ok && !np.title && !live) return greeting();
+  if (!live) return greeting(); // 19 Dec: paused or stopped music is not shown; the Music row says what is queued
   return { kind: 'music', bg: backdrop(np.art), head: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), line: np.title ? [np.artist, live ? null : 'paused'].filter(Boolean).join(' - ') : np.ok ? 'Pick from the library' : 'Reconnecting...', btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), np.ok], art: !!np.art };
 }
 /** A see-through native text (v4). */
@@ -1270,7 +1270,7 @@ const SCREENS = {
       const c = T(), tv = tvNow(), els = [], pend = tv.pending;
       if (tv.on) els.push(roundBtn(384, 6, 80, 'power', TA('zzpower'))); // TV power, drawn like Home's (off: the big button is the power)
       // round 17, `heroart`: off (or showing art), the Frame itself, drawn (one static picture, fetched once)
-      if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV' })); // 17 Dec: no wall square behind it (it showed as a box above the Frame)
+      if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV', p: true, page: true })); // 19 Dec: opaque (a smaller picture class): the 300 kB see-through one was never fetched after a reload // 17 Dec: no wall square behind it (it showed as a box above the Frame)
       else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV' }));
       const sub = !ha.connected ? HA_OFF[2] : pend ? 'One moment' : tv.on ? [tv.app !== tv.title ? tv.app : null, tv.sub].filter(Boolean).join(' · ') : tvOffSub(tv);
       const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || 'Apple TV' : 'Turn on the TV';
@@ -2007,7 +2007,8 @@ function instantBack(t) {
 }
 /** Lock the theme and return every screen of ours for gui_xml. */
 export function uiGuiXml() {
-  S.theme = theme().name;
+  // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
+  if (ha.connected) { S.theme = theme().name; try { writeFileSync(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
   const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
   INSTANT_ACTS.clear();
   for (const [name, d] of Object.entries(SCREENS)) {

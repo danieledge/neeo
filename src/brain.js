@@ -7,7 +7,7 @@
 //          (firmware manifest, checkAirkey, the remote's log uploads) still relayed
 import http from 'node:http';
 import dgram from 'node:dgram';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
@@ -254,6 +254,7 @@ function crashGuard(req, url) {
 // has, so they are only sent once the remote has fetched it (or sends an action only our screens have). Kept in a
 // file, so a server restart does not leave a remote that is on our screens without content.
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
+const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
 let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0;
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
 // which layout of our screens the remote has (ui.js GUI_LAYOUT): after a restart with a newer one, its focus stops
@@ -348,7 +349,10 @@ async function serveOurs(req, res, url) {
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
-    const reload = !local(req) && reloadPending && !oursLoaded ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
+    // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
+    const asked = !local(req) && existsSync(RELOAD_NOW);
+    if (asked) { try { unlinkSync(RELOAD_NOW); } catch { /* gone */ } log('reload-now: ReloadGUI() sent to the remote'); }
+    const reload = asked || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
     if (reload) { reloadPending = false; log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
     const body = Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + ours + '</update>')));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent

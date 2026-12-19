@@ -12,6 +12,7 @@ class HA extends EventEmitter {
   #seq = 0;
   #pending = new Map();
   #retry = 1000;
+  #openedAt = 0;
 
   start() {
     if (!HA_URL || !HA_TOKEN) throw new Error('HA_URL / HA_TOKEN not set');
@@ -21,12 +22,16 @@ class HA extends EventEmitter {
     setInterval(() => {
       const ws = this.#ws;
       if (this.connected && ws) this.send({ type: 'ping' }, 10_000).catch(() => this.#drop(ws));
+      // 19 Dec: a socket that never got to auth_ok (HA restarting, or a stalled open) left us "offline" for hours
+      // with no retry: one still not connected 30 s after opening is dropped and opened again
+      else if (ws && !this.connected && Date.now() - this.#openedAt > 30_000) { console.warn('[ha] stuck before auth_ok: reconnecting'); this.#drop(ws); }
     }, 30_000).unref();
   }
 
   #open() {
     const ws = new WebSocket(`${HA_URL.replace(/^http/, 'ws')}/api/websocket`);
     this.#ws = ws;
+    this.#openedAt = Date.now();
     // #onMessage is async: a rejection there (socket closed between auth_ok and get_states, as when HA restarts)
     // was unhandled and took the whole process down. Treat it as a lost connection instead.
     ws.onmessage = (ev) => {

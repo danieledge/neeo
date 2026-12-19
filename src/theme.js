@@ -51,7 +51,7 @@ const DAY = {
   // Home's greeting banner: the wall tablet's slate sky (ha-dash +layout.svelte, data-bg="slate": #4c6585 -> #3a4f6b),
   // a vertical fade top to bottom, a step lighter than the page so it reads as a window of sky, with the amber sun.
   // Slate to slate only: warm-to-slate fades banded green and pink on the panel, and the orange card clashed (17 Dec)
-  hero: { c0: '#4c6585', c1: '#3c516d', at: 'linear' },
+  hero: { c0: '#506a8c', c1: '#465d7e', at: 'linear' }, // 19 Dec: bottom lifted, so the rounded corners show against the page (it matched the page there and looked square)
   scrim: '#000000'
 };
 
