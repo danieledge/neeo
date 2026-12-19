@@ -522,11 +522,12 @@ function localFw(path) {
 }
 async function serveFwLocal(req, res, url, build) {
   const kind = FW_PATH.exec(url.pathname)[1], who = req.socket.remoteAddress, folder = url.pathname.slice(0, 41);
-  let want;
+  let want, crc = null;
   try {
     if (build) {
       const gate = await fwGate({ get: localFw, manifestPath: `${folder}/neeo.xml`, ...loadPatched(build) });
       want = kind === 'neeo.xml' ? gate.manifest : kind === 'neeo_release.bin' ? gate.image : kind === 'recovery_release.bin' ? gate.recovery : gate.bootloader;
+      crc = gate.crc;
     } else {
       want = await localFw(url.pathname);
       if (kind !== 'neeo.xml') checkStockFile(kind === 'neeo_release.bin' ? 'app' : kind === 'recovery_release.bin' ? 'recovery' : 'bootloader', want);
@@ -543,6 +544,8 @@ async function serveFwLocal(req, res, url, build) {
     res.end(want.subarray(a, b + 1));
   } else send(res, type, want);
   log(`FW local ${kind} for ${who} [${build ?? 'stock'}] -> ${want.length}B${r ? ` range ${req.headers.range}` : ''}`);
+  // 19 Dec: the Firmware screen's "Remote last downloaded" in standalone too (as serveFw does)
+  if (kind === 'neeo_release.bin' && !r) try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build: build ?? 'stock', crc, who, at: Date.now() })); } catch {}
 }
 
 // ── dev/prod switch (19 Dec) ──────────────────────────────────────────────────────────────────────────────────
