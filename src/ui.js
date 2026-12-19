@@ -946,11 +946,20 @@ function frameSvg(x, y, w, id = 'f') {
 }
 /** A wall for the Frame: a dusk gradient with a faint warm glow (night) or a cool slate (day). */
 const wallSvg = (w, h, id = 'wl', r = 0) => { const day = T().name === 'day'; return `<defs><radialGradient id="${id}" cx="0.3" cy="0.35" r="0.9"><stop offset="0" stop-color="${day ? '#4a5c74' : '#2a2420'}"/><stop offset="1" stop-color="${day ? '#2b3a50' : '#0c0b0a'}"/></radialGradient></defs><rect width="${w}" height="${h}" rx="${r}" fill="url(#${id})"/>`; };
+/** The hero's sky: theme.js `hero` (night amber dusk, day slate), rounded like every other card (17 Dec). */
+function skySvg() {
+  const g = T().hero;
+  return (g.at === 'linear'
+    ? `<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></linearGradient></defs>`
+    : `<defs><radialGradient id="gm" cx="0.9" cy="0.2" r="1.2"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></radialGradient></defs>`)
+    + `<rect width="448" height="${HERO_H}" rx="18" fill="url(#gm)"/>`;
+}
 /** The hero's state: { kind, bg ops, headline, line, button }. */
 function heroState(np, tv) {
   const c = T(), day = c.name === 'day', tvHero = tv.on && (np.tv || !np.playing), ctx = homeContext(tv, np);
-  const glow = (c0, c1, at = '0.85') => ({ o: 'svg', s: `<defs><radialGradient id="hg" cx="${at}" cy="0.2" r="1.1"><stop offset="0" stop-color="${c0}"/><stop offset="1" stop-color="${c1}"/></radialGradient></defs><rect width="448" height="${HERO_H}" fill="url(#hg)"/>` });
-  const backdrop = (u, opt = {}) => (u ? [{ o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 0, c: c.surface }, { o: 'im', u, x: 0, y: 0, w: 448, h: HERO_H, bl: 14, br: day ? 0.55 : 0.34, sat: 0.9 }, { o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 0, c: '#000000', op: day ? 0.2 : 0.3 }, { o: 'im', u, x: 16, y: 16, w: 100, h: 100, r: 10, ...opt }] : [glow(day ? '#3e5270' : '#1f2230', day ? '#2b3a50' : '#0d0e12')]);
+  // 19 Dec (Daniel): playing = the greeting's sky (same colours by day and by night) without the sun or moon, the
+  // cover on it; it was a blurred, darkened copy of the cover
+  const backdrop = (u, opt = {}) => [{ o: 'svg', s: skySvg() }, ...(u ? [{ o: 'im', u, x: 16, y: 16, w: 100, h: 100, r: 10, ...opt }] : [])];
   if (doorActive()) return { kind: 'door', head: 'Someone at the door', line: `Rang ${ago(door.ringAt).replace('Today', 'today')}`, btn: ['camera', 'Look', GO(DOOR_SCREEN), true], click: GO(DOOR_SCREEN) };
   // 17 Dec (Daniel): with nothing playing and the TV off, no button: a greeting by the time of day and the lights' state;
   // a touch (or OK) opens Lights
@@ -962,10 +971,7 @@ function heroState(np, tv) {
     // crescent moon and stars (liked on the device), day = the wall tablet's slate sky with the amber sun. Never orange
     // on the slate page (it clashed), and each banner fades within one hue (warm-to-slate banded green and pink).
     // Colours: theme.js `hero`.
-    const g = c.hero, sky = (g.at === 'linear'
-      ? `<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></linearGradient></defs>`
-      : `<defs><radialGradient id="gm" cx="0.9" cy="0.2" r="1.2"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></radialGradient></defs>`)
-      + `<rect width="448" height="${HERO_H}" rx="18" fill="url(#gm)"/>` // rx: rounded like every other card (17 Dec: square corners looked off)
+    const sky = skySvg()
       + (!day
         ? `<mask id="mm"><rect width="448" height="${HERO_H}" fill="#fff"/><circle cx="403" cy="42" r="19" fill="#000"/></mask><circle cx="392" cy="50" r="22" fill="#f5e6c4" mask="url(#mm)"/>`
           + [[330, 30, 1.6], [356, 88, 1.2], [420, 96, 1.4], [300, 70, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.ink0}" opacity="0.7"/>`).join('')
@@ -988,7 +994,7 @@ function heroState(np, tv) {
 }
 /** A see-through native text (v4). */
 const ntSee = (...a) => nt(...a).replace('<textView ', `<textView backgroundColor="${SEE}" `);
-const HERO_BTN = { x: 376, y: 24, d: 72 }; // 17 Dec: circle + label (100 px) centred in the 132 px hero: 16 px above and below, 16 px to the right
+const HERO_BTN = { x: 376, y: 8 + (132 - 72) / 2, d: 72 }; // 19 Dec (Daniel): no label under the circle; the circle centred in the 132 px hero, 16 px to the right
 function heroArtCard(np, tv) {
   const c = T(), h = heroState(np, tv), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 448 - 24) - x, click = h.click ?? TA('zzh.play');
   const bg = h.kind === 'door'
@@ -1002,8 +1008,7 @@ function heroArtCard(np, tv) {
   return [bg,
     big ? ntSee(x, 8 + 30, w, 34, h.head, 'brico28', '#f5f1e8') : ntSee(x, 8 + 34, w, 26, h.head, 'geist22', '#f5f1e8'),
     ntSee(x, 8 + 74, w, 22, h.line, 'geist15', '#d8d2c6'),
-    disc, sign,
-    ntSee(HERO_BTN.x - 10, HERO_BTN.y + HERO_BTN.d + 6, HERO_BTN.d + 20, 22, label, 'geist15', '#f5f1e8', 'Center')];
+    disc, sign];
 }
 // ── round 17, `onepic`: one picture a page, see-through native buttons and labels on it ─────────────────────────────
 // A page's pictures cost the remote one fetch each (~0.15 s and a slot each, KNOWLEDGE 8e). With v4 see-through
