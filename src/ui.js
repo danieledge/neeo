@@ -982,7 +982,7 @@ function heroState(np, tv) {
   if (ctx === 'evening') return greeting();
   if (tvHero) {
     const live = tv.playing;
-    return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art, click: TA('zzh.tv') }; // 19 Dec (Daniel): the button plays / pauses and opens the TV; the rest of the banner only opens it
+    return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // 19 Dec (Daniel): a touch on the banner plays / pauses and opens the TV (the picture takes the touch, not the round button, so they cannot differ)
   }
   if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (Daniel): art mode shows the greeting; the TV row already says Art mode
     const p = tvExtra.painting;
