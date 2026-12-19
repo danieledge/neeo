@@ -982,7 +982,7 @@ function heroState(np, tv) {
   if (ctx === 'evening') return greeting();
   if (tvHero) {
     const live = tv.playing;
-    return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // 19 Dec (Daniel): a touch on the banner plays / pauses and opens the TV (the picture takes the touch, not the round button, so they cannot differ)
+    return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || 'Apple TV', line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // the picture takes the touch, not the round button: a touch opens the TV screen
   }
   if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (Daniel): art mode shows the greeting; the TV row already says Art mode
     const p = tvExtra.painting;
@@ -2924,8 +2924,7 @@ export function uiAction(id) {
     case 'zzh':
       here('home');
       if (verb === 'relax') { const r = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0]; if (r && throttle('h.relax', 1500)) { S.scene = { id: r.id, until: Date.now() + 6000 }; exec(`scene:${r.id}`); say(`${r.name} scene on`); } return true; }
-      if (verb === 'tv') { S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; return true; } // the TV banner, not its button
-      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) { if (throttle('atv.pp', 350)) exec('atv:play_pause'); S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; } /* the TV is the hero: its button (and OK) plays / pauses and opens its remote (19 Dec, Daniel) */ else if (heroState(np, tv).kind === 'greet') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* round 17, heroart: the Frame hero opens the TV screen */ else { npAction('zzplay'); if (npState().ok) S.backPush = { id: 'znp', at: Date.now(), fwd: true, from: S.cur }; } /* 19 Dec (Daniel): music, as the TV: play / pause and open Now Playing */ }
+      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote (19 Dec, Daniel: open only, no play / pause) */ else if (heroState(np, tv).kind === 'greet') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* round 17, heroart: the Frame hero opens the TV screen */ else S.backPush = { id: 'znp', at: Date.now(), fwd: true, from: S.cur }; /* 19 Dec (Daniel): music opens Now Playing, no play / pause */ }
       else if (verb === 'chu' || verb === 'chd') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew'); else npAction(verb === 'chu' ? 'zznext' : 'zzprev'); }
       else if (verb === 'sc' && SCENES_ON) {
         // round 16, `scenes`: a house scene (its plan in controller.js) and the remote follows it (Movie: Apple TV,
