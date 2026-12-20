@@ -15,11 +15,11 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
-import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
-import { fwFontStyles, fwTestScreen } from './fwfont.js';
+import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
 export const REAL_BRAIN = BRAIN.ip; // config brain.ip, or NEEO_BRAIN_IP
@@ -168,6 +168,15 @@ export function topLevel(xml) {
 
 const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo', 'regulatory'];
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
+/** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
+ *  one row lower (y 250). */
+function settingsButton(about, x, click, text, glyph) {
+  let b = about;
+  // our icon from ico28 (declared with the native fonts), else no icon rather than About's
+  try { b = b.replace(/icoFont="[^"]*"/, 'icoFont="ico28"').replace(/icoChar="[^"]*"/, `icoChar="#${fwGlyph(glyph)}"`); } catch { b = b.replace(/\sicoFont="[^"]*"|\sicoChar="[^"]*"/g, ''); }
+  return b.replace(/\sx="\d+"/, ` x="${x}"`).replace(/\sy="\d+"/, ' y="250"').replace(/onClick="[^"]*"/, `onClick="${click}"`)
+    .replace(/text="[^"]*"/, `text="${text}"`);
+}
 export function buildOursGui(brainXml, { keepTheme = false } = {}) {
   const items = topLevel(brainXml);
   const one = (name) => { const x = items.filter((it) => it.name === name); if (x.length !== 1) throw new Error(`brain gui_xml: ${x.length} <${name}>`); return x[0]; };
@@ -192,11 +201,19 @@ export function buildOursGui(brainXml, { keepTheme = false } = {}) {
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockAwake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
+    // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
+    if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
     if (it.name === 'screen' && it.id === 'settings') {
       // Settings is reached from Home's gear: its back goes there, not to the brain's Welcome screen. It tells us
       // when it opens, so nothing of ours is sent while the remote sits in the brain's own screens.
       x = x.split(`ChangeScreen('0',-1)`).join(`ChangeScreen('zhome',-1)`);
       if (!/^<screen[^>]*onLoad=/.test(x)) x = x.replace(/^<screen /, `<screen onLoad="TriggerAction('zzon.sys')" `);
+      // 20 Dec (Daniel): the brain radio and the dock's stay-awake (firmware v7 / v8) as two more buttons under the
+      // brain's three, in their style; each press flips it and reloads the layout (ui.js radioSet / dockSet), so the
+      // labels say the state. They replace the held-HOME Firmware screen
+      x = x.replace(/(<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>)/, (about) => about
+        + settingsButton(about, 15, `TriggerAction('zzfw.radio')`, radioOn() ? 'RADIO ON' : 'RADIO OFF', 'offline')
+        + settingsButton(about, 175, `TriggerAction('zzfw.dock')`, dockAwake() ? 'DOCK: AWAKE' : 'DOCK: SLEEP', 'sun'));
     }
     return x;
   });

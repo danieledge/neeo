@@ -173,6 +173,12 @@ function source(u) {
       if (!CAMERAS.some((c) => c.id === entity) && entity !== DOORBELL.camera) throw new Error('bad camera');
       return cameraStill(entity);
     }
+    // asset:<name>: a picture shipped with the server (assets/<name>.png, e.g. the NEEO Reborn logo)
+    if (u.startsWith('asset:')) {
+      const name = u.slice(6);
+      if (!/^[a-z0-9-]{1,40}$/.test(name)) throw new Error('bad asset');
+      return readFileSync(new URL(`../assets/${name}.png`, import.meta.url));
+    }
     if (!allowed(u)) throw new Error('source not allowed');
     const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(`source ${r.status}`);

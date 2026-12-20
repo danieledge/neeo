@@ -13,6 +13,7 @@ RUN fc-cache -f
 COPY src ./src
 COPY sim ./sim
 COPY admin ./admin
+COPY assets ./assets
 COPY tools ./tools
 ENV NODE_ENV=production TZ=Europe/London
 CMD ["node", "src/server.js"]

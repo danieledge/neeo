@@ -14,6 +14,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
+import { networkInterfaces } from 'node:os';
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus, setRoom } from './controller.js';
 import { maImage } from './ma.js';
@@ -1659,6 +1660,60 @@ export function radioSet(on) {
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
 }
+// ── About (20 Dec, Daniel) ───────────────────────────────────────────────────────────────────────────────────────
+// The brain's own About screen (systeminfo) listed the brain's version, hostname and IP: wrong once a server stands in
+// for it. brain.js swaps it for this one: the remote's facts (live variables the firmware fills in: [[tr2.*]], the
+// guiClock), the firmware build last served, and the server's version, address, mode and start time. Generic: nothing
+// about where the server runs. The <key> elements, the Wi-Fi region and the uptime clock come from the brain's screen.
+const STARTED_AT = new Date();
+let BUILD = process.env.NEEO_BUILD ?? '';
+if (!BUILD) {
+  // a dev checkout: the commit from .git itself (no process: the tests forbid them)
+  try {
+    const g = (f) => readFileSync(new URL(`../.git/${f}`, import.meta.url), 'utf8').trim();
+    const head = g('HEAD'), ref = /^ref: (.+)$/.exec(head)?.[1];
+    let id = ref ? (() => { try { return g(ref); } catch { return /^([0-9a-f]{40}) (.+)$/m.exec(g('packed-refs').split('\n').find((l) => l.endsWith(' ' + ref)) ?? '')?.[1] ?? ''; } })() : head;
+    BUILD = id.slice(0, 7);
+  } catch { /* no git */ }
+}
+const PKG_VERSION = (() => { try { return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version; } catch { return ''; } })();
+function lanAddress() {
+  for (const list of Object.values(networkInterfaces())) for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) return a.address;
+  return '';
+}
+export function uiAboutXml(orig, { mode = '' } = {}) {
+  const c = T(), nat = withNative(), f = nat ? 'geist18' : 'normal', fs = nat ? 'geist15' : 'small';
+  const open = /^<screen[^>]*>/.exec(orig)?.[0] ?? '<screen type="Custom" id="systeminfo">';
+  const keys = (orig.match(/<key\b[^>]*\/>/g) ?? []).join('');
+  const region = /text="WIFI REGION: "[^>]*\/>\s*<textView[^>]*text="([^"]*)"/.exec(orig)?.[1] ?? '';
+  let fw = 'Stock'; try { const b = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')).build; if (b && b !== 'stock') fw = `Patched ${b}`; } catch { /* none served */ }
+  const when = STARTED_AT.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
+  const page = A(c.gradTop);
+  const lab = (y, t) => tx(P, y, 448, 22, t.toUpperCase(), fs, c.ink2).replace('<textView ', `<textView backgroundColor="${page}" `);
+  const RH = 34; // row height: the logo and both sections fit one screen
+  const row = (y, k, v) => tx(P, y, 190, RH, k, f, c.ink1).replace('<textView ', `<textView backgroundColor="${page}" `)
+    + tx(P + 190, y, 258, RH, v, f, c.ink0, 'Right').replace('<textView ', `<textView backgroundColor="${page}" `);
+  const varRow = (y, k, v) => row(y, k, '').replace(/text=""\/>$/, `text="${v}"/>`);
+  // the NEEO Reborn logo (assets/logo.png, 20 Dec), the page colour behind it so its edges match the page
+  let out = ib(160, 0, 160, 152, [{ o: 'im', u: 'asset:logo', x: 0, y: 0, w: 160, h: 152 }], '', { page: true, edge: false }), y = 164;
+  out += lab(y, 'Remote'); y += 26;
+  out += varRow(y, 'Version', '[[tr2.appversion]]'); y += RH;
+  out += row(y, 'Firmware', fw); y += RH;
+  out += varRow(y, 'Serial', '[[tr2.deviceserial]]'); y += RH;
+  out += varRow(y, 'Radio', '[[tr2.jn5168version]]'); y += RH;
+  out += varRow(y, 'Wi-Fi signal (dBm)', '[[tr2.wifi_rssi]]'); y += RH;
+  out += tx(P, y, 190, RH, 'Uptime', f, c.ink1).replace('<textView ', `<textView backgroundColor="${page}" `)
+    + `<guiClock x="${P + 190}" y="${y}" height="${RH}" width="258" font="${f}" alignment="Right" textColor="${A(c.ink0)}" backgroundColor="${page}" text=""/>`; y += 44;
+  out += lab(y, 'Server'); y += 26;
+  out += row(y, 'Version', [PKG_VERSION, BUILD].filter(Boolean).join(' - ') || 'unknown'); y += RH;
+  const ip = lanAddress(); if (ip) { out += row(y, 'Address', ip); y += RH; }
+  if (mode) { out += row(y, 'Mode', mode); y += RH; }
+  out += row(y, 'Running since', when); y += RH + 16;
+  out += nb(P + 88, y, 272, 72, 'Regulatory', "ChangeScreen('regulatory',1)");
+  const head = `<header height="70"><textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(c.ink0)}" text="About"/>`
+    + `<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('settings',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" /></header>`;
+  return `${open}${keys}${head}${out}</screen>`;
+}
 const FWI = { ping: null, pingAt: 0, busy: false };
 function fwPing() {
   if (FWI.busy || Date.now() - FWI.pingAt < 15_000) return;
@@ -1866,7 +1921,7 @@ export function uiGuiXml({ keepTheme = false } = {}) {
       variants.sort((a, b) => (b === (d.start ?? 0)) - (a === (d.start ?? 0)));
       for (const k of variants) {
         // option word `fwfont`: holding HOME on Home opens the firmware-font test screen (src/fwfont.js)
-        const keys = { HOME: { p: GO('zhome', name === 'home' ? 0 : -1), ...(name === 'home' && uiOptions().has('fwinfo') ? { lp: GO('zfw', 0) } : name === 'home' && uiOptions().has('overtest') ? { lp: GO('zot', 1) } : name === 'home' && uiOptions().has('fwfont') ? { lp: GO('zfwfont', 1) } : {}) }, POWER: { r: TA('zzpower'), lp: `TriggerAction('zzpwlong');ShowPopup('${SMART_KEYS ? NIGHT_POPUP : 'PowerOffConfirm'}')` }, ...(back && !d.keys?.BACK ? { BACK: { p: back } } : {}), ...d.keys };
+        const keys = { HOME: { p: GO('zhome', name === 'home' ? 0 : -1), ...(name === 'home' && uiOptions().has('overtest') ? { lp: GO('zot', 1) } : name === 'home' && uiOptions().has('fwfont') ? { lp: GO('zfwfont', 1) } : {}) }, POWER: { r: TA('zzpower'), lp: `TriggerAction('zzpwlong');ShowPopup('${SMART_KEYS ? NIGHT_POPUP : 'PowerOffConfirm'}')` }, ...(back && !d.keys?.BACK ? { BACK: { p: back } } : {}), ...d.keys };
         // round 15b, `native` (gui_xml is another one with the word anyway): the keys that did nothing on the music
         // screens. MENU = the queue (on the queue: the speakers); CH+ / CH- on Library and Speakers = next / previous
         // track, as on Home and Now playing. Without the word the keys are exactly as before.

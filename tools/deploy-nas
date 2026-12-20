@@ -21,7 +21,7 @@ NEEO_CONFIG="$HERE/data/config.yaml" node -e "import('./src/settings.js').catch(
 
 ssh "$NAS" "mkdir -p '$ROOT/app' '$ROOT/data/brain'"
 # code: HEAD as an archive, unpacked over a clean app dir
-git archive --format=tar HEAD src sim admin tools/fw deploy package.json package-lock.json .dockerignore \
+git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json package-lock.json .dockerignore \
   | ssh "$NAS" "rm -rf '$ROOT/app.new' && mkdir '$ROOT/app.new' && tar -x -C '$ROOT/app.new' && rm -rf '$ROOT/app' && mv '$ROOT/app.new' '$ROOT/app'"
 
 # secrets: written through ssh's stdin, never on a command line
@@ -29,6 +29,7 @@ git archive --format=tar HEAD src sim admin tools/fw deploy package.json package
   printf 'HA_URL=%s\nHA_TOKEN=%s\nMA_URL=%s\nMA_TOKEN=%s\n' "$HA_URL" "$HA_TOKEN" "$MA_URL" "$MA_TOKEN"
   printf 'HA_DASH_URL=%s\n' "${NEEO_HA_DASH_URL:-http://172.24.1.62:5179}"
   [ -n "${ATV_BRIDGE_URL:-}" ] && printf 'ATV_BRIDGE_URL=%s\n' "$ATV_BRIDGE_URL"
+  printf 'NEEO_BUILD=%s\n' "$(git log -1 --format=%h)"   # the About screen's server version
   [ -n "${NEEO_ADMIN_TOKEN:-}" ] && printf 'NEEO_ADMIN_TOKEN=%s\n' "$NEEO_ADMIN_TOKEN"   # the setup page (Vaultwarden: NEEO admin)
   true
 } | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
