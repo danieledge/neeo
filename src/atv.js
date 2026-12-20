@@ -1,7 +1,8 @@
 // Apple TV through ha-dash's native bridge (ha-dash/tools/appletv/atv_bridge.py: pyatv, Companion + AirPlay,
 // its address is apple_tv.bridge_url in the config, or ATV_BRIDGE_URL). Faster and richer than HA's apple_tv integration:
 // live now playing with artwork, hold (long press), app launch by bundle id, seek.
-// If the bridge is down, controller.js falls back to HA's remote.send_command / select_source.
+// If the bridge is down, the Apple TV provider (providers/appletv.js) falls back to HA's remote.send_command /
+// select_source; with providers.apple_tv: ha (or no bridge_url) this file never connects at all.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { APPLE_TV } from './config.js';
 
@@ -11,7 +12,7 @@ const ICONS_FILE = new URL('../data/atv-icons.json', import.meta.url);
 
 export const atv = {
   state: null, // { paired, connected, power, app: {name,id}, playing: {state,title,sub,duration,position,at,art}, keyboard, volume }
-  apps: load(APPS_FILE, []), // [{ name, id }] last good list
+  apps: BRIDGE ? load(APPS_FILE, []) : [], // [{ name, id }] last good list (the bridge's; HA only: none, HA's source_list is used)
   icons: load(ICONS_FILE, {}), // bundle id -> App Store icon URL (or null)
   ok: false
 };
@@ -79,16 +80,15 @@ export async function refreshApps() {
   return atv.apps;
 }
 
-async function post(path, body) {
+/** POST to the bridge. Only the sink (providers/sink.js) calls it: the Apple TV provider's press / power / launch. */
+export async function bridgePost(path, body) {
   if (!BRIDGE) throw new Error('no Apple TV bridge configured');
   const r = await fetch(`${BRIDGE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error((await r.text()) || `bridge ${r.status}`);
 }
-// name: up down left right select menu home play_pause skip_forward skip_backward next previous
-export const press = (name, hold = false) => post('/command', { name, hold });
-export const power = (on) => post('/power', { on });
-export const launch = (id) => post('/launch', { id });
-export const seek = (position) => post('/seek', { position });
+// The bridge's commands (/command { name, hold }, /power { on }, /launch { id }, /seek { position }) are sent by the
+// Apple TV provider, src/providers/appletv.js. name: up down left right select menu home play_pause skip_forward
+// skip_backward next previous.
 
 /**
  * The artwork with id `key` (the bridge's `playing.art`), or null if that isn't what the bridge holds.

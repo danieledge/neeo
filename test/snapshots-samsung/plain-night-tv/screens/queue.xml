@@ -1,0 +1,20 @@
+<element key="kclock">22:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zqueue_live">
+<button x="16" y="8" height="72" width="141" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzq.shuffle')" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Shuffle" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="170" y="8" height="72" width="141" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzq.repeat')" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Repeat" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="323" y="8" height="72" width="141" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzq.clear')" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Clear" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button image="neeo/c/b2fc37f71a70d035" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.0')" x="16" y="92" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/638ca385f3ca88fc" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.1')" x="16" y="172" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/850bbac0abec4a2b" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.2')" x="16" y="252" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/513162b451ed9aee" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.3')" x="16" y="332" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/ebafe1b5f27b4a04" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.4')" x="16" y="412" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/179916e30c65f6bf" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzq.ok.5')" x="16" y="492" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text=""/>
+</screenContent>

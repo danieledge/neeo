@@ -22,7 +22,7 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, REMOTE, TIMEZONE, cap } from './config.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 
 const W = 480, H = 700, P = 16, G = 12;
@@ -2790,6 +2790,14 @@ function smartVol(id) {
   exec(`room.vol${id === 'zzvolup' ? '+' : '-'}:${p.player_id}`);
   say(`${nm} volume ${Math.max(0, Math.min(100, Math.round((p.volume_level ?? 0) + (id === 'zzvolup' ? 4 : -4))))}`, 2000);
 }
+// Phase 2: with tv.routes.volume set to the TV's remote, IR or an entity (not `music`), VOL and MUTE drive that while
+// the TV is on; the music's volume as always otherwise. The default (`music`) never comes here.
+const TV_VOL = TV_ROUTES.volume !== 'music';
+function tvVol(id) {
+  if (id === 'zzmute' && Date.now() - (lastAt.get('mutelong') ?? 0) < 4000) { logger('mute release after the long press: ignored'); return; }
+  if (!throttle(id === 'zzmute' ? 'tvmute' : 'tvvol', id === 'zzmute' ? 350 : 150)) return; // held VOL repeats every 80 ms
+  exec(id === 'zzvolup' ? 'tv.vol+' : id === 'zzvoldn' ? 'tv.vol-' : 'tv.mute');
+}
 const enc = (uri) => b64.enc(uri);
 function setLight(l, pct) { S.optLight.set(l.id, { pct, until: Date.now() + 4000 }); }
 /** A TriggerAction id from the remote (UDP :3201 or /shorturl). True when it is one of ours. */
@@ -2905,6 +2913,7 @@ export function uiAction(id) {
       exec('tv.power'); return true;
     }
     case 'zzvolup': case 'zzvoldn': case 'zzmute':
+      if (TV_VOL && tvAwake()) { tvVol(id); return true; }
       // round 16, `smartkeys`: VOL and MUTE go to the speaker that plays (volTarget); the living room as always otherwise
       if (SMART_KEYS) { smartVol(id); return true; }
       npAction(id); return true;

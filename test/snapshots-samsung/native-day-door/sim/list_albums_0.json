@@ -1,0 +1,157 @@
+{
+ "id": "list/albums/0",
+ "bg": "#33465f",
+ "bgImg": "http://192.0.2.20:3210/img/snapshotkey0000000000000/bg?theme=day&w=480&h=800",
+ "theme": "day",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Albums",
+ "deps": [],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#dee1e5",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Albums",
+   "size": "l",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 104,
+   "w": 218,
+   "h": 148,
+   "a": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL2FsYnVtLzE",
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-21.jpg&w=218&h=148",
+   "bg": "#28384e",
+   "fg": "#bec4cc",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 258,
+   "w": 214,
+   "h": 22,
+   "text": "Quiet Rooms",
+   "size": "s",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 280,
+   "w": 214,
+   "h": 18,
+   "text": "The Paper Kites Example",
+   "size": "xs",
+   "color": "#bec4cc"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 104,
+   "w": 218,
+   "h": 148,
+   "a": "go:item/ZXhhbXBsZTovL2FsYnVtLzI/0",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL2FsYnVtLzI",
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-22.jpg&w=218&h=148",
+   "bg": "#28384e",
+   "fg": "#bec4cc",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 258,
+   "w": 214,
+   "h": 22,
+   "text": "North Facing",
+   "size": "s",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 280,
+   "w": 214,
+   "h": 18,
+   "text": "Mira Holt",
+   "size": "xs",
+   "color": "#bec4cc"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "down": null,
+  "right": null,
+  "up": null,
+  "left": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0",
+    "el": 2,
+    "ok": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0",
+    "long": "play:add:ZXhhbXBsZTovL2FsYnVtLzE",
+    "then": null,
+    "up": null,
+    "down": null,
+    "left": null,
+    "right": {
+     "to": "go:item/ZXhhbXBsZTovL2FsYnVtLzI/0"
+    }
+   },
+   {
+    "k": "go:item/ZXhhbXBsZTovL2FsYnVtLzI/0",
+    "el": 5,
+    "ok": "go:item/ZXhhbXBsZTovL2FsYnVtLzI/0",
+    "long": "play:add:ZXhhbXBsZTovL2FsYnVtLzI",
+    "then": null,
+    "up": null,
+    "down": null,
+    "left": {
+     "to": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0"
+    },
+    "right": null
+   }
+  ],
+  "start": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0",
+  "first": "go:item/ZXhhbXBsZTovL2FsYnVtLzE/0",
+  "last": "go:item/ZXhhbXBsZTovL2FsYnVtLzI/0"
+ }
+}

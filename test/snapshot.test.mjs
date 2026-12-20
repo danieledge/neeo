@@ -2,21 +2,19 @@
 // from a fake state (test/snapshot/render.mjs) and compared with a recorded baseline. Offline and dry-run: the code runs
 // from a scratch copy of src/ with its own data/ folder, so the dev server's files are never read or written.
 //
-// Two suites:
+// Three suites:
 //  - example: config.example.yaml (a made-up house). Baseline in test/snapshots/ (public, no house data in it).
+//  - samsung: test/configs/samsung-ha-only.yaml (another made-up house, Phase 2: the Apple TV through Home Assistant
+//             only, a Samsung TV on its own remote entity, no power sensor, IR). Baseline in test/snapshots-samsung/.
 //  - house:   data/config.yaml (this house). Baseline in data/snapshots/ (git-ignored: it names our entities and rooms).
 //             Skipped when there is no data/config.yaml.
 // SNAP_UPDATE=1 records the baseline again (also done when a baseline is missing). SNAP_SUITE=house|example runs one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const REPO = fileURLToPath(new URL('..', import.meta.url));
-const at = (...p) => path.join(REPO, ...p);
+import { REPO, at, scratch as makeScratch } from './snapshot/scratch.mjs';
 // The option words of the house's remote (data/brain/ui-options, 20 Dec) without `fwinfo`: its screen pings the remote.
 const NATIVE = 'warmup icons shapes jpeg rgb3 native overtext applogos overdisc fwv2 adaptive pickup doorbell scenes smartkeys heroart neutral dither volbar upnext predict';
 const VARIANTS = [
@@ -26,25 +24,14 @@ const VARIANTS = [
 ];
 const SUITES = [
   { name: 'example', baseline: at('test', 'snapshots'), ready: () => existsSync(at('config.example.yaml')) && existsSync(at('src', 'settings.js')), config: () => ({ 'config.yaml': at('config.example.yaml') }) },
+  { name: 'samsung', baseline: at('test', 'snapshots-samsung'), ready: () => existsSync(at('test', 'configs', 'samsung-ha-only.yaml')), config: () => ({ 'config.yaml': at('test', 'configs', 'samsung-ha-only.yaml') }) },
   { name: 'house', baseline: at('data', 'snapshots'), ready: () => ['config.yaml', 'config.json', 'cameras.json'].some((f) => existsSync(at('data', f))),
     // config.yaml / .json: the house config; cameras.json / scenes.json: the house lists before Phase 1 (baseline only)
     config: () => Object.fromEntries(['config.yaml', 'config.json', 'cameras.json', 'scenes.json'].filter((f) => existsSync(at('data', f))).map((f) => [f, at('data', f)])) }
 ].filter((s) => !process.env.SNAP_SUITE || s.name === process.env.SNAP_SUITE);
 
-/** A scratch tree: src/ copied, node_modules linked, a data/ of its own. */
-function scratch(suite, v) {
-  const root = mkdtempSync(path.join(tmpdir(), 'neeo-snap-'));
-  cpSync(at('src'), path.join(root, 'src'), { recursive: true });
-  for (const d of ['node_modules', 'tools', 'sim']) symlinkSync(at(d), path.join(root, d)); // read only
-  writeFileSync(path.join(root, 'package.json'), readFileSync(at('package.json')));
-  const data = path.join(root, 'data'), brain = path.join(data, 'brain');
-  mkdirSync(brain, { recursive: true });
-  for (const [name, from] of Object.entries(suite.config())) cpSync(from, path.join(data, name));
-  writeFileSync(path.join(data, 'img-key'), 'snapshotkey0000000000000', { mode: 0o600 }); // made up: never the real key
-  writeFileSync(path.join(brain, 'ui-options'), v.options);
-  if (v.fw) writeFileSync(path.join(brain, 'fw-running'), v.fw);
-  return root;
-}
+/** A scratch tree: src/ copied, node_modules linked, a data/ of its own (test/snapshot/scratch.mjs). */
+const scratch = (suite, v) => makeScratch({ config: suite.config(), options: v.options, fw: v.fw });
 function render(suite, v) {
   const root = scratch(suite, v), out = path.join(root, 'out');
   // a clean environment: no HA / MA / bridge address or token of the real house reaches the child

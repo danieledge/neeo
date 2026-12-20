@@ -1,0 +1,21 @@
+<element key="kclock">22:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zrooms_live">
+<button image="neeo/c/dc7482fb1514fd9a" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzr.ok.0')" x="16" y="8" width="176" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView x="200" y="54" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="30"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="98" height="6" width="72" value="0"/>
+<button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzr.vd.0')" x="300" y="46" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzr.vu.0')" x="388" y="46" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/8e4e9e1f4f4f74ec" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzr.ok.1')" x="16" y="172" width="176" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView x="200" y="218" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="37"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="262" height="6" width="72" value="0"/>
+<button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzr.vd.1')" x="300" y="210" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzr.vu.1')" x="388" y="210" width="72" height="72" frameColor="#00000000"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Left and right: volume"/>
+</screenContent>

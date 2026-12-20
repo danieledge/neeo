@@ -1,10 +1,14 @@
 // The room's controller: live state (Music Assistant + Home Assistant) and every action the remote can trigger.
+// Phase 2: actions go to roles (src/providers/: music, the Apple TV, the TV's keys, lights, scenes, the doorbell, IR),
+// never to a service by name; each role's provider comes from the config, and every write leaves through the sink.
 import { EventEmitter } from 'node:events';
 import { ha } from './ha.js';
 import * as ma from './ma.js';
 import * as atvb from './atv.js';
 import { isNight } from './theme.js';
-import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME } from './config.js';
+import { createRoles } from './providers/index.js';
+import { sink } from './providers/sink.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME } from './config.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -27,6 +31,24 @@ export const music = {
   queueAt: 0
 };
 export const lrPlayer = () => music.players.get(MUSIC.player);
+
+// ── roles (src/providers/) ───────────────────────────────────────────
+export const roles = createRoles({
+  cfg: {
+    music: { player: MUSIC.player, volumeStep: MUSIC.volumeStep },
+    appleTv: { remote: APPLE_TV.remote, media: APPLE_TV.media, quickApps: APPLE_TV.quickApps, volumePlayer: APPLE_TV.volumePlayer, provider: APPLE_TV.provider },
+    tvKeys: TV_KEYS, routes: TV_ROUTES, ir: IR
+  },
+  sink,
+  state: {
+    bridgeUsable: () => atvb.usable(),
+    apps: () => atvb.atv.apps,
+    playerVolume: (id) => music.players.get(id)?.volume_level,
+    playerMuted: (id) => !!music.players.get(id)?.volume_muted,
+    haAttr: (id, k) => ha.attr(id, k)
+  }
+});
+const { haP, music: mp } = roles;
 
 async function refreshPlayers() {
   const all = await ma.players();
@@ -158,6 +180,7 @@ export async function itemChildren(uri) {
 // off under 25 W, so a real switch-off or art mode is still immediate) or stay under onWatts for TV.dipHoldMs.
 let tvOnAt = 0, tvDipFrom = 0;
 export function tvDisplay() {
+  if (!TV.watts) return { state: 'unknown' }; // no power sensor: tvAwake asks the TV's entity or the Apple TV
   const w = parseFloat(ha.state(TV.watts, ''));
   if (!Number.isFinite(w)) return { state: 'unknown' };
   const now = Date.now();
@@ -169,10 +192,12 @@ export function tvDisplay() {
   tvOnAt = 0; tvDipFrom = 0;
   return { state: w >= TV.artWatts ? 'art' : 'off', watts: w };
 }
-/** The TV is really on. The socket decides; the Apple TV's own state only when the socket is unreadable. */
+/** The TV is really on. The socket decides; else the TV's own entity (tv.entity); else the Apple TV's own state. */
 export function tvAwake() {
   const d = tvDisplay();
   if (d.state !== 'unknown') return d.state === 'on';
+  const own = TV.entity ? ha.state(TV.entity) : undefined;
+  if (own != null && !['unavailable', 'unknown'].includes(own)) return !['off', 'standby'].includes(own);
   if (atvb.usable()) return atvb.atv.state.power === 'on';
   return !['off', 'standby', 'unavailable', 'unknown', undefined].includes(ha.state(APPLE_TV.media));
 }
@@ -202,7 +227,7 @@ setInterval(refreshTvExtra, 60_000);
 // ── Apple TV / lights / doorbell state from HA ───────────────────────
 export const door = { ringAt: NaN, popupUntil: 0 };
 const HA_TAGS = new Map([
-  [APPLE_TV.media, 'atv'], [APPLE_TV.remote, 'atv'], [TV.watts, 'tv'], [TV.frameScreen, 'atv'],
+  [APPLE_TV.media, 'atv'], [APPLE_TV.remote, 'atv'], [TV.watts, 'tv'], [TV.frameScreen, 'atv'], ...(TV.entity ? [[TV.entity, 'tvent']] : []),
   ...LIGHTS.map((l) => [l.id, 'lights']),
   [DOORBELL.ring, 'door'], [DOORBELL.person, 'door'],
   [THEME.sun, 'theme'], ...(THEME.nightMode ? [[THEME.nightMode.entity, 'theme']] : [])
@@ -216,6 +241,9 @@ export function startHa() {
       // watts change all the time; only a change of band (off / art / on) matters
       const band = tvDisplay().state;
       if (band !== lastBand) { lastBand = band; changed('atv', 'music', 'home'); refreshTvExtra(); }
+    } else if (tag === 'tvent') {
+      // the TV's own entity (no power sensor): only its on / off matters
+      if (ns?.state !== os?.state) changed('atv', 'music', 'home');
     } else if (tag === 'theme') {
       // sun.sun changes every few minutes (elevation); only a flip between day and night matters
       const n = isNight();
@@ -242,7 +270,7 @@ function onRing(iso) {
 const b64 = { enc: (s) => Buffer.from(s).toString('base64url'), dec: (s) => Buffer.from(s, 'base64url').toString() };
 export { b64 };
 const LR = MUSIC.player;
-const pcmd = (cmd, args = {}, player = LR) => ma.maCall(`players/cmd/${cmd}`, { player_id: player, ...args });
+const pcmd = (cmd, args = {}, player = LR) => mp.cmd(cmd, args, player);
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 async function playWithRecovery(fn) {
@@ -250,11 +278,9 @@ async function playWithRecovery(fn) {
   catch (e) {
     if (!/simultaneous|stream/i.test(e.message)) throw e;
     toast('Freeing Spotify…');
-    if (await ma.recoverSpotify()) await fn(); else throw e;
+    if (await mp.recoverSpotify()) await fn(); else throw e;
   }
 }
-
-const atvCmd = (command, extra = {}) => ha.call('remote', 'send_command', { command, ...extra }, { entity_id: APPLE_TV.remote });
 
 /** Run an action string. Throws on failure; the caller shows a toast. */
 export async function run(a) {
@@ -272,21 +298,21 @@ export async function run(a) {
     case 'music.vol-': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) - MUSIC.volumeStep) });
     case 'music.vol': return pcmd('volume_set', { volume_level: clamp(Number(arg)) });
     case 'music.mute': return pcmd('volume_mute', { muted: !p?.volume_muted });
-    case 'music.shuffle': return ma.setShuffle(LR, !music.queue?.shuffle_enabled);
+    case 'music.shuffle': return mp.setShuffle(LR, !music.queue?.shuffle_enabled);
     case 'music.repeat': {
       const next = { off: 'all', all: 'one', one: 'off' }[music.queue?.repeat_mode ?? 'off'] ?? 'off';
-      return ma.setRepeat(LR, next);
+      return mp.setRepeat(LR, next);
     }
-    case 'music.clear': return ma.clearQueue(LR);
+    case 'music.clear': return mp.clearQueue(LR);
     case 'music.tvaudio': return pcmd('select_source', { source: 'tv' });
-    case 'spotify.fix': return ma.recoverSpotify().then((did) => toast(did ? 'Spotify reloaded' : 'Nothing to fix'));
+    case 'spotify.fix': return mp.recoverSpotify().then((did) => toast(did ? 'Spotify reloaded' : 'Nothing to fix'));
 
     // library: play:<option>:<b64 uri>  option = play | next | add | shuffle
     case 'play': {
       const [opt, enc] = [rest[0], rest[1]];
       const uri = b64.dec(enc);
-      if (opt === 'shuffle') { await ma.setShuffle(LR, true); return playWithRecovery(() => ma.playMedia(LR, uri, 'replace')); }
-      await playWithRecovery(() => ma.playMedia(LR, uri, opt === 'play' ? 'replace' : opt));
+      if (opt === 'shuffle') { await mp.setShuffle(LR, true); return playWithRecovery(() => mp.playMedia(LR, uri, 'replace')); }
+      await playWithRecovery(() => mp.playMedia(LR, uri, opt === 'play' ? 'replace' : opt));
       if (opt === 'next' || opt === 'add') toast(opt === 'next' ? 'Playing next' : 'Added to queue');
       return;
     }
@@ -294,15 +320,15 @@ export async function run(a) {
     case 'playfrom': {
       const [c, t] = [b64.dec(rest[0]), b64.dec(rest[1])];
       const item = await itemInfo(t);
-      return playWithRecovery(() => ma.playMedia(LR, c, 'replace', item.itemId));
+      return playWithRecovery(() => mp.playMedia(LR, c, 'replace', item.itemId));
     }
-    case 'queue.jump': return ma.playIndex(LR, Number(arg));
+    case 'queue.jump': return mp.playIndex(LR, Number(arg));
 
     // rooms
-    case 'room.join': return ma.maCall('players/cmd/set_members', { target_player: LR, player_ids_to_add: [arg] });
-    case 'room.leave': return ma.maCall('players/cmd/set_members', { target_player: LR, player_ids_to_remove: [arg] });
-    case 'room.send': return ma.transferQueue(LR, arg).then(() => toast('Music moved'));
-    case 'room.take': return ma.transferQueue(arg, LR).then(() => toast('Music moved here'));
+    case 'room.join': return mp.join(LR, [arg]);
+    case 'room.leave': return mp.leave(LR, [arg]);
+    case 'room.send': return mp.transferQueue(LR, arg).then(() => toast('Music moved'));
+    case 'room.take': return mp.transferQueue(arg, LR).then(() => toast('Music moved here'));
     case 'room.toggle': return pcmd('play_pause', {}, arg);
     case 'room.mute': return pcmd('volume_mute', { muted: !music.players.get(arg)?.volume_muted }, arg); // round 16, smartkeys
     case 'room.vol+': case 'room.vol-': {
@@ -311,47 +337,37 @@ export async function run(a) {
       return pcmd('volume_set', { volume_level: clamp((rp?.volume_level ?? 0) + step) }, arg);
     }
 
-    // Apple TV: ha-dash's native bridge first (pyatv Companion), HA's apple_tv integration as fallback.
-    // atv:<button>  atvh:<button> (hold)  button = up down left right ok back home play_pause fwd rew next previous cc apps
-    case 'atv': case 'atvh': {
-      const map = { ok: 'select', back: 'menu', fwd: 'skip_forward', rew: 'skip_backward' };
-      const hold = verb === 'atvh' || arg === 'cc';
-      const name = arg === 'cc' ? 'home' : map[arg] ?? arg;
-      if (atvb.usable()) {
-        if (arg === 'apps') { await atvb.press('home'); await new Promise((r) => setTimeout(r, 120)); return atvb.press('home'); } // app switcher
-        return atvb.press(name, hold);
-      }
-      if (arg === 'apps') return atvCmd(['home', 'home'], { delay_secs: 0.15 });
-      return atvCmd(arg === 'cc' ? 'home_hold' : name, hold && arg !== 'cc' ? { hold_secs: 1 } : {});
-    }
-    // TV power = the Apple TV's: waking it wakes the Frame and sleeping it turns the Frame off, over HDMI-CEC.
-    // On/off is judged by the AV socket (tvAwake), since HA's Apple TV state and the bridge both go stale.
-    case 'atv.power': case 'tv.power': {
-      const on = !tvAwake();
-      if (atvb.usable()) return atvb.power(on);
-      return ha.call('remote', on ? 'turn_on' : 'turn_off', {}, { entity_id: APPLE_TV.remote });
-    }
+    // The TV's keys: atv:<key>  atvh:<key> (hold)  key = up down left right ok back home play_pause fwd rew next
+    // previous cc apps (and menu = BACK, as the Apple TV names it). tv.routes sends each group (arrows, transport) to
+    // the Apple TV (bridge first, HA's apple_tv integration as fallback), the TV's own remote (tv.keys), IR or an entity.
+    case 'atv': case 'atvh': return roles.key(arg, verb === 'atvh');
+    // POWER (tv.routes.power; default: the Apple TV, whose waking wakes the TV over HDMI-CEC). On or off is judged by
+    // tvAwake (the AV socket, else the TV's entity), since HA's Apple TV state and the bridge both go stale.
+    case 'atv.power': case 'tv.power': return roles.power(!tvAwake());
     // atv.app:<bundle id or app name>
-    case 'atv.app': {
-      const byId = atvb.atv.apps.find((x) => x.id === arg);
-      if (byId && atvb.usable()) return atvb.launch(byId.id);
-      return ha.call('media_player', 'select_source', { source: byId?.name ?? arg }, { entity_id: APPLE_TV.media });
+    case 'atv.app': return roles.appleTv.launch(arg);
+    // VOL / MUTE with the TV on (tv.routes.volume; default: the Music Assistant speaker the TV plays through)
+    case 'atv.vol+': case 'tv.vol+': return roles.volume(1);
+    case 'atv.vol-': case 'tv.vol-': return roles.volume(-1);
+    case 'atv.mute': case 'tv.mute': return roles.volume(0);
+    // ir:<device>:<command>  one IR command (config ir.devices), from any button
+    case 'ir': {
+      const [dev, cmd] = [rest[0], rest[1]];
+      if (!dev || !cmd) throw new Error('ir needs <device>:<command>');
+      return roles.ir.send(dev, cmd);
     }
-    case 'atv.vol+': return pcmd('volume_set', { volume_level: clamp((music.players.get(APPLE_TV.volumePlayer)?.volume_level ?? 0) + MUSIC.volumeStep) }, APPLE_TV.volumePlayer);
-    case 'atv.vol-': return pcmd('volume_set', { volume_level: clamp((music.players.get(APPLE_TV.volumePlayer)?.volume_level ?? 0) - MUSIC.volumeStep) }, APPLE_TV.volumePlayer);
-    case 'atv.mute': return pcmd('volume_mute', { muted: !music.players.get(APPLE_TV.volumePlayer)?.volume_muted }, APPLE_TV.volumePlayer);
     // lights: light:<entity>:<pct>  (0 = off)
     case 'light': {
       const [id, pct] = [rest[0], Number(rest[1])];
       if (!LIGHTS.some((l) => l.id === id)) throw new Error('unknown light');
       if (!(pct >= 0 && pct <= 100)) throw new Error('bad level'); // NaN used to fall through to turn_off
       lastStep.delete(id); // a tap overrides what a held arrow last sent
-      return pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id });
+      return haP.light.set(id, pct);
     }
     case 'light.toggle':
       if (!LIGHTS.some((l) => l.id === arg)) throw new Error('unknown light');
       lastStep.delete(arg); // otherwise an arrow within 3 s would step from the level sent before the toggle
-      return ha.call('light', 'toggle', {}, { entity_id: arg });
+      return haP.light.toggle(arg);
     // light.step:<entity>:<-1|1>  arrow keys on a focused light row: one level down or up (Off / 25 / 50 / 100, or Off / On).
     // A held arrow repeats faster than HA reports back, so the next step starts from the level just sent (for 3 s).
     case 'light.step': {
@@ -366,21 +382,21 @@ export async function run(a) {
       if (i < 0) return { ok: true, note: dir > 0 ? 'already full' : 'already off' };
       const pct = levels[i];
       lastStep.set(id, { pct, at: Date.now() });
-      return pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id });
+      return haP.light.set(id, pct);
     }
     case 'scene': {
       if (!SCENES.some((s) => s.id === arg)) throw new Error('unknown scene');
       lastStep.clear();
-      return ha.call('scene', 'turn_on', {}, { entity_id: arg });
+      return haP.scene(arg);
     }
     // lights.pause / lights.resume: the house's lighting automations (config LIGHT_PAUSE; fixed scripts only)
-    case 'lights.pause': return ha.call('script', 'turn_on', {}, { entity_id: LIGHT_PAUSE.pause });
-    case 'lights.resume': return ha.call('script', 'turn_on', {}, { entity_id: LIGHT_PAUSE.resume });
+    case 'lights.pause': return haP.script(LIGHT_PAUSE.pause);
+    case 'lights.resume': return haP.script(LIGHT_PAUSE.resume);
     case 'lights.off': {
       // as the wall tablet's All off: the downstairs lights that are on, in one call; nothing if none is
       lastStep.clear();
       const on = ALL_OFF.filter((id) => ha.state(id) === 'on');
-      return on.length ? ha.call('light', 'turn_off', {}, { entity_id: on }) : undefined;
+      return on.length ? haP.light.off(on) : undefined;
     }
 
     // round 16 (option words `scenes`, `smartkeys`, `doorbell`): see housePlan, pausePlan, doorReplyPlan below
@@ -406,13 +422,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The TV to `on` the way the POWER key switches it (tv.power), only if it is not that already. */
 function tvStep(on) {
   if (tvAwake() === on) return [];
-  return [{ what: `TV ${on ? 'on' : 'off'} (the Apple TV ${on ? 'wakes' : 'sleeps'}, CEC switches the Frame)`, call: () => (atvb.usable() ? atvb.power(on) : ha.call('remote', on ? 'turn_on' : 'turn_off', {}, { entity_id: APPLE_TV.remote })) }];
+  const how = TV_ROUTES.power === 'apple_tv' ? `the Apple TV ${on ? 'wakes' : 'sleeps'}, CEC switches the Frame` : `through ${TV_ROUTES.power}`;
+  return [{ what: `TV ${on ? 'on' : 'off'} (${how})`, call: () => roles.power(on) }];
 }
 /** Every downstairs speaker that plays, paused; the Apple TV paused while the TV is on and it plays. */
 export function pausePlan() {
   const ids = [...new Set([MUSIC.player, ...(MUSIC.downstairs ?? [])])];
   const out = ids.filter((id) => playingNow(music.players.get(id))).map((id) => ({ what: `pause ${music.players.get(id)?.display_name ?? id}`, call: () => pcmd('pause', {}, id) }));
-  if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => (atvb.usable() ? atvb.press('play_pause') : ha.call('media_player', 'media_pause', {}, { entity_id: APPLE_TV.media })) });
+  if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => roles.appleTv.pause() });
   return out;
 }
 /** A house scene of HOUSE_SCENES (config.js / data/config.yaml house_scenes) as calls. Throws on an unknown key or step. */
@@ -425,33 +442,38 @@ export function housePlan(key) {
       case 'lights':
         for (const [id, pct] of Object.entries(st.set ?? {})) {
           if (!/^light\./.test(id) || !(pct >= 0 && pct <= 100)) throw new Error(`bad light step ${id}`);
-          out.push({ what: `${id} ${pct ? `${pct}%` : 'off'}`, call: () => (pct > 0 ? ha.call('light', 'turn_on', { brightness_pct: pct }, { entity_id: id }) : ha.call('light', 'turn_off', {}, { entity_id: id })) });
+          out.push({ what: `${id} ${pct ? `${pct}%` : 'off'}`, call: () => haP.light.set(id, pct) });
         }
         break;
       case 'lights.off': {
         const on = (st.ids === 'downstairs' ? ALL_OFF : st.ids ?? []).filter((id) => ha.state(id) === 'on');
-        if (on.length) out.push({ what: `off: ${on.join(', ')}`, call: () => ha.call('light', 'turn_off', {}, { entity_id: on }) });
+        if (on.length) out.push({ what: `off: ${on.join(', ')}`, call: () => haP.light.off(on) });
         break;
       }
       case 'ha': {
         if (!HA_STEP_SERVICES.has(st.service)) throw new Error(`service ${st.service} not allowed in a scene`);
-        const [d, s] = st.service.split('.');
-        out.push({ what: `${st.service} ${st.entity}`, call: () => ha.call(d, s, st.data ?? {}, { entity_id: st.entity }) });
+        out.push({ what: `${st.service} ${st.entity}`, call: () => haP.action(st.service, st.entity, st.data ?? {}) });
         break;
       }
       case 'tv': out.push(...tvStep(!!st.on)); break;
       case 'atv.app': {
         const late = !tvAwake();
-        out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, call: async () => { if (late) await wait(8000); const byId = atvb.atv.apps.find((x) => x.id === st.id); if (byId && atvb.usable()) return atvb.launch(byId.id); return ha.call('media_player', 'select_source', { source: byId?.name ?? st.id }, { entity_id: APPLE_TV.media }); } });
+        out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, call: async () => { if (late) await wait(8000); return roles.appleTv.launch(st.id); } });
         break;
       }
       case 'music.resume': {
         const pl = st.player ?? MUSIC.player, p = music.players.get(pl), add = (st.join ?? []).filter((id) => id !== pl && !(p?.group_members ?? []).includes(id));
-        if (add.length) out.push({ what: `group ${add.join(', ')} with ${pl}`, call: () => ma.maCall('players/cmd/set_members', { target_player: pl, player_ids_to_add: add }) });
+        if (add.length) out.push({ what: `group ${add.join(', ')} with ${pl}`, call: () => mp.join(pl, add) });
         if (!playingNow(p)) out.push({ what: `play ${p?.display_name ?? pl}`, call: () => playWithRecovery(() => pcmd('play', {}, pl)) });
         break;
       }
       case 'music.pause.all': out.push(...pausePlan()); break;
+      // an IR command (ir.devices): { do: ir, device: amp, command: power_on }
+      case 'ir': {
+        const a = roles.ir.resolve(st.device, st.command); // throws on an unknown device or command
+        out.push({ what: `IR ${st.device} ${st.command} (${a.provider === 'ha' ? `${a.action}` : `brain ${a.recipe ? `recipe ${a.recipe}` : `${a.device} / ${a.macro}`}`})`, call: () => roles.ir.send(st.device, st.command) });
+        break;
+      }
       default: throw new Error(`unknown scene step ${st.do}`);
     }
   }
@@ -465,11 +487,11 @@ export function doorReplyPlan(i) {
   if (!r) throw new Error(`no doorbell reply ${i}`);
   const was = doorMsg?.was ?? ha.state(DOORBELL.lcdText);
   const out = [r.option
-    ? { what: `doorbell LCD: preset "${r.option}"`, call: () => ha.call('select', 'select_option', { option: r.option }, { entity_id: DOORBELL.lcdSelect }) }
-    : { what: `doorbell LCD: "${r.text}"`, call: () => ha.call('text', 'set_value', { value: String(r.text).slice(0, 30) }, { entity_id: DOORBELL.lcdText }) }];
+    ? { what: `doorbell LCD: preset "${r.option}"`, call: () => haP.doorbell.select(DOORBELL.lcdSelect, r.option) }
+    : { what: `doorbell LCD: "${r.text}"`, call: () => haP.doorbell.text(DOORBELL.lcdText, String(r.text).slice(0, 30)) }];
   if (was && !['unknown', 'unavailable'].includes(was)) out.push({ what: `in ${DOORBELL.replyMinutes} min back to "${was}"`, call: () => {
     clearTimeout(doorMsg?.timer);
-    doorMsg = { was, timer: setTimeout(() => { doorMsg = null; ha.call('text', 'set_value', { value: was }, { entity_id: DOORBELL.lcdText }).catch((e) => console.warn('[door] reset', e.message)); }, DOORBELL.replyMinutes * 60_000) };
+    doorMsg = { was, timer: setTimeout(() => { doorMsg = null; haP.doorbell.text(DOORBELL.lcdText, was).catch((e) => console.warn('[door] reset', e.message)); }, DOORBELL.replyMinutes * 60_000) };
     doorMsg.timer.unref?.();
   } });
   return out;

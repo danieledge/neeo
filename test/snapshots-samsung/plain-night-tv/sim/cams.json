@@ -1,0 +1,109 @@
+{
+ "id": "cams",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.0.2.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Cameras",
+ "deps": [
+  "door"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Cameras",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 100,
+   "w": 448,
+   "h": 336,
+   "a": "go:cam/camera.den_door",
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/cam/camera.den_door?w=448&h=336&t=359560140",
+   "live": 3000,
+   "bg": "#1f2127",
+   "r": 14
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 396,
+   "w": 448,
+   "h": 40,
+   "bg": "rgba(0,0,0,0.6)",
+   "r": 14
+  },
+  {
+   "t": "text",
+   "x": 28,
+   "y": 402,
+   "w": 200,
+   "h": 26,
+   "text": "Door",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 212,
+   "y": 404,
+   "w": 240,
+   "h": 24,
+   "text": "Rang Yesterday 20:05",
+   "size": "xs",
+   "color": "#c9c5bc",
+   "align": "right"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back"
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "go:cam/camera.den_door",
+    "el": 2,
+    "ok": "go:cam/camera.den_door",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": null,
+    "left": null,
+    "right": null
+   }
+  ],
+  "start": "go:cam/camera.den_door",
+  "first": "go:cam/camera.den_door",
+  "last": "go:cam/camera.den_door"
+ }
+}
