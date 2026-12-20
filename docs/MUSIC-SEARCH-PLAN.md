@@ -1,3 +1,13 @@
+> **20 Dec, changed after trying it:** T9 failed for names outside the library (BRIT for Britney showed "2748" and
+> found nothing: no library name spelled it, so there were no letters to search with). Search now uses **exact
+> letters by multi-tap** (2 = a, b, c, 2; 1 = a space; the same key within 0.9 s moves on) and Music Assistant's search
+> **300 ms after every letter, from the first**. Without playlists MA answers a 1-3 letter prefix in about 0.3 s, best
+> known first ("bri": Britney Spears; "d": David Guetta); with playlists it took about 4 s, so playlists are searched
+> only with the Playlists filter. Answers are cached per query for 10 minutes. MA throttles bursts (about 25 calls in a
+> few seconds stalled it for 8 s), so it is one search per pause. The T9 matcher in src/search.js stays (tests, and
+> library matching of the exact letters). Tried and dropped: an English letter-pair model to guess letters, and a
+> dictionary from popular Spotify playlists.
+
 # Music search on the remote: plan (20 Dec), built 20 Dec
 
 **Status: built** (Daniel approved the plan with two decisions: T9 over the library plus Music Assistant's search

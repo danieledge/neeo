@@ -154,8 +154,8 @@ export function spelledOf(results, tokens) {
  *  - onChange(): called when remote results arrive (the screen is then sent again);
  *  - now(): the clock (tests).
  */
-export function createSearch({ index, remote = null, pause = 600, min = 3, tap = 1200, onChange = () => {}, now = () => Date.now(), per = 4 } = {}) {
-  const st = { tokens: [], spell: false, filter: 0, page: 0, last: null, remote: null, busy: null, seq: 0, timer: null };
+export function createSearch({ index, remote = null, pause = 600, min = 3, tap = 1200, spell = false, onChange = () => {}, now = () => Date.now(), per = 4 } = {}) {
+  const st = { tokens: [], spell, filter: 0, page: 0, last: null, remote: null, busy: null, seq: 0, timer: null };
   const typed = () => st.tokens.filter((t) => t.d !== '1').length;
   // the library's matches, worked out again only when the keys, the filter or the index change (read on every poll)
   let memo = null;
@@ -206,8 +206,10 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
     },
     del() { if (!st.tokens.length) return false; st.tokens.pop(); st.last = null; changed(); return true; },
     clear() { st.tokens = []; st.last = null; st.remote = null; changed(); },
+    /** The letter still open for another press of its key (multi-tap), or null. */
+    open: () => (st.spell && st.last && now() - st.last.at < tap ? st.tokens[st.tokens.length - 1]?.ch ?? null : null),
     spell() { st.spell = !st.spell; st.last = null; return st.spell; },
-    cycleFilter() { st.filter = (st.filter + 1) % FILTERS.length; st.page = 0; return FILTERS[st.filter][1]; },
+    cycleFilter() { st.filter = (st.filter + 1) % FILTERS.length; st.page = 0; if (st.spell) { st.remote = null; changed(); } return FILTERS[st.filter][1]; }, // spell: the filter picks what is searched (Playlists)
     filterName: () => FILTERS[st.filter][1],
     empty: () => !st.tokens.length,
     pending: () => !!(st.timer || st.busy),
@@ -221,7 +223,7 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       // those the keys spell first (in their ranking), then the rest in the search's own order
       const hit = [], rest = [];
       for (const e of out) { const m = matchEntry(e, st.tokens); if (m) hit.push({ e, ...m }); else rest.push(e); }
-      hit.sort(rank);
+      if (!st.spell) hit.sort(rank); // exact letters: keep the search's own order (the best known first)
       return [...mine, ...hit.map((r) => ({ item: r.e.item, spelled: r.spelled, whole: r.whole, start: r.start, lib: false })), ...rest.map((e) => ({ item: e.item, spelled: null, whole: false, start: 0, lib: false }))];
     },
     /** The page of `per` results: { rows, pg, total, n }. */

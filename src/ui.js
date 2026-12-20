@@ -228,7 +228,20 @@ function searchIndex() {
   return searchIdx.idx;
 }
 const searchReady = () => SEARCH_LISTS.every((k) => lib.has(k));
-const SR = createSearch({ index: searchIndex, remote: HAS.ma ? (q) => maSearch(q) : null });
+// 20 Dec (Daniel chose it over T9: a name outside the library had nothing to match): exact letters by multi-tap (2 =
+// a, b, c, 2; 1 = a space), Music Assistant's search 300 ms after each letter, from the first one. Answers are kept
+// per query for ten minutes, so DELETE and typing the same again are instant
+const SEARCH_CACHE = new Map();
+function searchRemote(q) {
+  const types = SR.filterName() === 'Playlists' ? ['playlist'] : ['artist', 'album', 'track'], key = `${types}|${q.toLowerCase()}`;
+  const hit = SEARCH_CACHE.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.p;
+  const p = maSearch(q, 8, types);
+  SEARCH_CACHE.set(key, { at: Date.now(), p }); p.catch(() => SEARCH_CACHE.delete(key));
+  if (SEARCH_CACHE.size > 300) SEARCH_CACHE.delete(SEARCH_CACHE.keys().next().value);
+  return p;
+}
+const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, pause: 300, min: 1, tap: 900 });
 const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', radio: 'Radio' };
 
 // ── feedback ──────────────────────────────────────────────────────────
@@ -1311,7 +1324,7 @@ const SCREENS = {
   search: {
     titleVar: 'ksq', parent: ['lib', 8], start: SEARCH_ROWS.length + 4, poke: true,
     stops: [...SEARCH_ROWS.map((r, i) => ({ ...r, ok: TA(`zzs.ok.${i}`), long: TA(`zzs.add.${i}`) })),
-      ...SEARCH_KEYS.map((r, i) => ({ ...r, ok: keyAct(KEYPAD[i][0]), ...(KEYPAD[i][0] === '0' ? { long: TA('zzs.spell') } : KEYPAD[i][0] === 'del' ? { long: TA('zzs.clr') } : {}) }))],
+      ...SEARCH_KEYS.map((r, i) => ({ ...r, ok: keyAct(KEYPAD[i][0]), ...(KEYPAD[i][0] === 'del' ? { long: TA('zzs.clr') } : {}) }))],
     // BACK deletes a key, and leaves once the line is empty (the header arrow always leaves); MENU cycles the filter,
     // as a tap on the chip does; CH+ / CH- page the results
     keys: { ...VOLKEYS, ...pageKeys('s'), BACK: { p: TA('zzs.back') }, MENU: { p: TA('zzs.filter') } }, edges: { up: TA('zzs.pgp') },
@@ -1321,8 +1334,8 @@ const SCREENS = {
     live() {
       const c = T(), off = !npState().ok, ready = searchReady(), p = SR.page(), els = [];
       // what the first row says when there is nothing to show
-      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name with the keys', ready ? '1 is a space - hold OK on 0 to spell' : 'Loading the library...']
-        : !ready ? ['Loading the library...', 'One moment'] : SR.pending() ? ['Searching...', 'Spotify too'] : ['Nothing matches', 'Hold OK on 0 to spell it out'];
+      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name', '2 twice for B, 3 times for C - 1 is a space']
+        : SR.pending() ? ['Searching...', 'Your library and Spotify'] : ['Nothing matches', 'Check the spelling'];
       SEARCH_ROWS.forEach((r, i) => {
         const row = off ? null : p.rows[i], it = row?.item, click = TA(`zzs.ok.${i}`);
         const title = it ? it.name : i === 0 ? say0[0] : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : i === 0 ? say0[1] : '';
@@ -1337,7 +1350,7 @@ const SCREENS = {
         if (withNative() && (a === 'del' || a === 'clr')) els.push(gb(r.x, r.y, r.w, r.h, a === 'del' ? 'back' : 'x', keyAct(a), { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }));
         else els.push(nb(r.x, r.y, r.w, r.h, label, keyAct(a)));
       });
-      const line = SR.st.spell ? 'Spell: a key again for its next letter' : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');
+      const line = SR.open() ? 'Same key again: next letter' : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');
       return [...els, foot(line)];
     }
   },
