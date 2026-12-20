@@ -8,7 +8,8 @@ import * as atvb from './atv.js';
 import { isNight } from './theme.js';
 import { createRoles } from './providers/index.js';
 import { sink } from './providers/sink.js';
-import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME } from './config.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ROOMS, ROOM_INDEX, useRoom } from './config.js';
+import { haPlayer } from './providers/ha_music.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -30,12 +31,15 @@ export const music = {
   queueItems: [], // upcoming items from the current index
   queueAt: 0
 };
-export const lrPlayer = () => music.players.get(MUSIC.player);
+/** A speaker by id: a Music Assistant player, or with providers.music ha a media_player read from Home Assistant. */
+export const playerOf = (id) => (MUSIC.provider === 'ha' ? haPlayer(id, id === MUSIC.player ? MUSIC.name : undefined) : music.players.get(id));
+/** The room's speaker (the room the remote is on now). */
+export const lrPlayer = () => playerOf(MUSIC.player);
 
 // ── roles (src/providers/) ───────────────────────────────────────────
 export const roles = createRoles({
   cfg: {
-    music: { player: MUSIC.player, volumeStep: MUSIC.volumeStep },
+    music: { provider: MUSIC.provider, player: MUSIC.player, volumeStep: MUSIC.volumeStep },
     appleTv: { remote: APPLE_TV.remote, media: APPLE_TV.media, quickApps: APPLE_TV.quickApps, volumePlayer: APPLE_TV.volumePlayer, provider: APPLE_TV.provider },
     tvKeys: TV_KEYS, routes: TV_ROUTES, ir: IR
   },
@@ -43,8 +47,8 @@ export const roles = createRoles({
   state: {
     bridgeUsable: () => atvb.usable(),
     apps: () => atvb.atv.apps,
-    playerVolume: (id) => music.players.get(id)?.volume_level,
-    playerMuted: (id) => !!music.players.get(id)?.volume_muted,
+    playerVolume: (id) => playerOf(id)?.volume_level,
+    playerMuted: (id) => !!playerOf(id)?.volume_muted,
     haAttr: (id, k) => ha.attr(id, k)
   }
 });
@@ -104,6 +108,8 @@ function resyncMusic() {
   return musicSync;
 }
 export async function startMusic() {
+  // Music Assistant only when it plays the music (Phase 3): provider ha reads the media_player from Home Assistant
+  if (!HAS.ma) { music.ok = true; return; }
   ma.onMaEvent(onMa);
   ma.onMaStatus((up) => {
     if (up) { console.log('[ma] connected'); resyncMusic(); }
@@ -228,7 +234,8 @@ setInterval(refreshTvExtra, 60_000);
 export const door = { ringAt: NaN, popupUntil: 0 };
 const HA_TAGS = new Map([
   [APPLE_TV.media, 'atv'], [APPLE_TV.remote, 'atv'], [TV.watts, 'tv'], [TV.frameScreen, 'atv'], ...(TV.entity ? [[TV.entity, 'tvent']] : []),
-  ...LIGHTS.map((l) => [l.id, 'lights']),
+  ...ALL_LIGHTS.map((id) => [id, 'lights']), // every room's (Phase 3)
+  ...(MUSIC.provider === 'ha' ? ALL_SPEAKERS.map((id) => [id, 'music']) : []), // the music's media_players (provider ha)
   [DOORBELL.ring, 'door'], [DOORBELL.person, 'door'],
   [THEME.sun, 'theme'], ...(THEME.nightMode ? [[THEME.nightMode.entity, 'theme']] : [])
 ]);
@@ -249,9 +256,9 @@ export function startHa() {
       const n = isNight();
       if (n !== lastNight) { lastNight = n; changed('theme'); }
     } else if (tag) changed(tag, 'home');
-    if (id === DOORBELL.ring && ns && ns.state !== os?.state) onRing(ns.state);
+    if (DOORBELL.ring && id === DOORBELL.ring && ns && ns.state !== os?.state) onRing(ns.state);
   });
-  ha.on('ready', () => { door.ringAt = Date.parse(ha.state(DOORBELL.ring, '')) || NaN; lastNight = isNight(); lastBand = tvDisplay().state; changed('atv', 'lights', 'door', 'home', 'theme'); });
+  ha.on('ready', () => { door.ringAt = DOORBELL.ring ? Date.parse(ha.state(DOORBELL.ring, '')) || NaN : NaN; lastNight = isNight(); lastBand = tvDisplay().state; changed('atv', 'lights', 'door', 'home', 'theme'); });
   ha.on('status', () => changed('home'));
   ha.start();
   atvb.startAtv(() => changed('atv', 'home'));
@@ -269,8 +276,9 @@ function onRing(iso) {
 // ── actions ──────────────────────────────────────────────────────────
 const b64 = { enc: (s) => Buffer.from(s).toString('base64url'), dec: (s) => Buffer.from(s, 'base64url').toString() };
 export { b64 };
-const LR = MUSIC.player;
-const pcmd = (cmd, args = {}, player = LR) => mp.cmd(cmd, args, player);
+// the room's speaker, read at call time: the remote can move between rooms (Phase 3, setRoom)
+const lr = () => MUSIC.player;
+const pcmd = (cmd, args = {}, player = lr()) => mp.cmd(cmd, args, player);
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 async function playWithRecovery(fn) {
@@ -298,12 +306,12 @@ export async function run(a) {
     case 'music.vol-': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) - MUSIC.volumeStep) });
     case 'music.vol': return pcmd('volume_set', { volume_level: clamp(Number(arg)) });
     case 'music.mute': return pcmd('volume_mute', { muted: !p?.volume_muted });
-    case 'music.shuffle': return mp.setShuffle(LR, !music.queue?.shuffle_enabled);
+    case 'music.shuffle': return mp.setShuffle(lr(), !music.queue?.shuffle_enabled);
     case 'music.repeat': {
       const next = { off: 'all', all: 'one', one: 'off' }[music.queue?.repeat_mode ?? 'off'] ?? 'off';
-      return mp.setRepeat(LR, next);
+      return mp.setRepeat(lr(), next);
     }
-    case 'music.clear': return mp.clearQueue(LR);
+    case 'music.clear': return mp.clearQueue(lr());
     case 'music.tvaudio': return pcmd('select_source', { source: 'tv' });
     case 'spotify.fix': return mp.recoverSpotify().then((did) => toast(did ? 'Spotify reloaded' : 'Nothing to fix'));
 
@@ -311,8 +319,8 @@ export async function run(a) {
     case 'play': {
       const [opt, enc] = [rest[0], rest[1]];
       const uri = b64.dec(enc);
-      if (opt === 'shuffle') { await mp.setShuffle(LR, true); return playWithRecovery(() => mp.playMedia(LR, uri, 'replace')); }
-      await playWithRecovery(() => mp.playMedia(LR, uri, opt === 'play' ? 'replace' : opt));
+      if (opt === 'shuffle') { await mp.setShuffle(lr(), true); return playWithRecovery(() => mp.playMedia(lr(), uri, 'replace')); }
+      await playWithRecovery(() => mp.playMedia(lr(), uri, opt === 'play' ? 'replace' : opt));
       if (opt === 'next' || opt === 'add') toast(opt === 'next' ? 'Playing next' : 'Added to queue');
       return;
     }
@@ -320,19 +328,19 @@ export async function run(a) {
     case 'playfrom': {
       const [c, t] = [b64.dec(rest[0]), b64.dec(rest[1])];
       const item = await itemInfo(t);
-      return playWithRecovery(() => mp.playMedia(LR, c, 'replace', item.itemId));
+      return playWithRecovery(() => mp.playMedia(lr(), c, 'replace', item.itemId));
     }
-    case 'queue.jump': return mp.playIndex(LR, Number(arg));
+    case 'queue.jump': return mp.playIndex(lr(), Number(arg));
 
     // rooms
-    case 'room.join': return mp.join(LR, [arg]);
-    case 'room.leave': return mp.leave(LR, [arg]);
-    case 'room.send': return mp.transferQueue(LR, arg).then(() => toast('Music moved'));
-    case 'room.take': return mp.transferQueue(arg, LR).then(() => toast('Music moved here'));
+    case 'room.join': return mp.join(lr(), [arg]);
+    case 'room.leave': return mp.leave(lr(), [arg]);
+    case 'room.send': return mp.transferQueue(lr(), arg).then(() => toast('Music moved'));
+    case 'room.take': return mp.transferQueue(arg, lr()).then(() => toast('Music moved here'));
     case 'room.toggle': return pcmd('play_pause', {}, arg);
-    case 'room.mute': return pcmd('volume_mute', { muted: !music.players.get(arg)?.volume_muted }, arg); // round 16, smartkeys
+    case 'room.mute': return pcmd('volume_mute', { muted: !playerOf(arg)?.volume_muted }, arg); // round 16, smartkeys
     case 'room.vol+': case 'room.vol-': {
-      const rp = music.players.get(arg);
+      const rp = playerOf(arg);
       const step = verb.endsWith('+') ? 4 : -4;
       return pcmd('volume_set', { volume_level: clamp((rp?.volume_level ?? 0) + step) }, arg);
     }
@@ -390,8 +398,9 @@ export async function run(a) {
       return haP.scene(arg);
     }
     // lights.pause / lights.resume: the house's lighting automations (config LIGHT_PAUSE; fixed scripts only)
-    case 'lights.pause': return haP.script(LIGHT_PAUSE.pause);
-    case 'lights.resume': return haP.script(LIGHT_PAUSE.resume);
+    case 'lights.pause': case 'lights.resume':
+      if (!LIGHT_PAUSE) throw new Error('no light_pause in the config');
+      return haP.script(verb === 'lights.pause' ? LIGHT_PAUSE.pause : LIGHT_PAUSE.resume);
     case 'lights.off': {
       // as the wall tablet's All off: the downstairs lights that are on, in one call; nothing if none is
       lastStep.clear();
@@ -404,6 +413,10 @@ export async function run(a) {
     case 'all.pause': return runPlan('pause everything', pausePlan());
     case 'door.say': return runPlan('doorbell reply', doorReplyPlan(Number(arg)));
 
+    // room:<index> | room.next | room.prev  the room the remote is on (Phase 3; config `rooms`)
+    case 'room': return setRoom(Number(arg));
+    case 'room.next': case 'room.prev': return setRoom((ROOM_INDEX + (verb === 'room.next' ? 1 : ROOMS.length - 1)) % ROOMS.length);
+
     case 'door.dismiss': door.popupUntil = 0; bus.emit('popup', { id: null }); return;
     case 'door.test': door.popupUntil = Date.now() + DOORBELL.popupSeconds * 1000; bus.emit('popup', { id: 'doorbell', until: door.popupUntil }); return;
     case 'noop': return;
@@ -411,12 +424,23 @@ export async function run(a) {
   throw new Error(`unknown action ${a}`);
 }
 
+// ── rooms (Phase 3) ──────────────────────────────────────────────────
+/** Make room i the one the remote is on (config `rooms`): its lights, scenes, All off, scene row and speaker. The
+ *  screens follow on their next answer; Music Assistant's queue is read again for the room's player. */
+export function setRoom(i) {
+  if (!Number.isInteger(i) || !useRoom(i)) throw new Error(`no room ${i}`);
+  lastStep.clear();
+  if (HAS.ma) { music.lastItem = undefined; queueSoon(); }
+  bus.emit('room', i);
+  changed('music', 'lights', 'home', 'queue', 'rooms', 'room');
+}
+
 // ── round 16: house scenes, pause everything, doorbell replies ───────
 // Each is a plan: a list of { what, call } worked out from the state now. `what` says in words what the step does
 // (the checks print plans without running a single call); runPlan runs the calls in order, one failure does not stop
 // the rest. ui.js only ever reaches these through run() (exec, so `dryrun` / NEEO_DRYRUN log them instead).
 const HA_STEP_SERVICES = new Set(['scene.turn_on', 'script.turn_on', 'light.turn_on', 'light.turn_off', 'switch.turn_off', 'switch.turn_on', 'media_player.media_pause']);
-const atvPlaying = () => (atvb.usable() ? atvb.atv.state.playing?.state === 'playing' : ha.state(APPLE_TV.media) === 'playing');
+const atvPlaying = () => HAS.appleTv && (atvb.usable() ? atvb.atv.state.playing?.state === 'playing' : ha.state(APPLE_TV.media) === 'playing');
 const playingNow = (p) => p?.playback_state === 'playing' || p?.state === 'playing';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The TV to `on` the way the POWER key switches it (tv.power), only if it is not that already. */
@@ -428,7 +452,7 @@ function tvStep(on) {
 /** Every downstairs speaker that plays, paused; the Apple TV paused while the TV is on and it plays. */
 export function pausePlan() {
   const ids = [...new Set([MUSIC.player, ...(MUSIC.downstairs ?? [])])];
-  const out = ids.filter((id) => playingNow(music.players.get(id))).map((id) => ({ what: `pause ${music.players.get(id)?.display_name ?? id}`, call: () => pcmd('pause', {}, id) }));
+  const out = ids.filter((id) => id && playingNow(playerOf(id))).map((id) => ({ what: `pause ${playerOf(id)?.display_name ?? id}`, call: () => pcmd('pause', {}, id) }));
   if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => roles.appleTv.pause() });
   return out;
 }

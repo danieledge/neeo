@@ -52,13 +52,13 @@ test('bad values are named by their path', () => {
 test('missing required parts and cross-checks', () => {
   const raw = example();
   delete raw.apple_tv.media;
-  delete raw.light_pause;
+  delete raw.doorbell.camera; // (light_pause and the doorbell are optional since Phase 3; a part that is there is checked)
   raw.tv.art_watts = 200;
   raw.home_scene_row = ['movie', 'nope'];
   const bad = raw.house_scenes[0].steps.push({ do: 'explode' }) - 1;
   const p = problems(raw);
   assert.ok(p.some((x) => x.startsWith('apple_tv.media: missing')), p.join('\n'));
-  assert.ok(p.some((x) => x.startsWith('light_pause: missing')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('doorbell.camera: missing')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith('tv.art_watts (200) must not be above on_watts')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith(`house_scenes[0].steps[${bad}].do: "explode" is not one of`)), p.join('\n'));
   // the scene-row check runs only once the rest is valid

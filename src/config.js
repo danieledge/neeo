@@ -9,41 +9,70 @@ export const SCREEN = { w: 480, h: 800, header: 40 }; // 3" 480x800 291 ppi (NEE
 /** Drop the keys whose value is null or undefined (optional fields left out keep the shape the code always had). */
 const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
 
+// Phase 3: one room or several (`rooms`). The exports below that belong to a room (ROOM, MUSIC's speaker, LIGHTS,
+// SCENES, SCENE_LIGHT, ALL_OFF, HOME_SCENE_ROW) are the room the remote is on now: useRoom() changes them in place, so
+// every module that imported them sees the new room. The first room is the one at start. The TV, the Apple TV, the
+// cameras and the doorbell belong to the house (the first room's TV), not to a room.
+const SR = S.rooms;
+const roomName = (r) => ({ name: r.name, nameLower: r.name_lower ?? r.name.toLowerCase(), lightsGroup: r.lights_group });
+/** Every room: { name, nameLower, lightsGroup }, in order. */
+export const ROOMS = SR.map(roomName);
 /** The room the remote is in: its name as a title, inside a sentence, and the group "All off" switches. */
-export const ROOM = { name: S.room.name, nameLower: S.room.name_lower ?? S.room.name.toLowerCase(), lightsGroup: S.room.lights_group };
+export const ROOM = { ...ROOMS[0] };
 /** First letter upper case ("living room" -> "Living room"). */
 export const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/** What this house has (Phase 3: the screens and Home's rows follow it). */
+export const HAS = {
+  appleTv: !!S.apple_tv,
+  tv: !!S.apple_tv || !!(S.tv.power_sensor || S.tv.entity || S.tv.keys), // a TV screen: the Apple TV, or the TV alone
+  music: !!S.music,
+  ma: !!S.music && S.providers.music === 'music_assistant', // the library, queue and speakers are Music Assistant's
+  cameras: S.cameras.length > 0,
+  doorbell: !!S.doorbell,
+  lightPause: !!S.light_pause,
+  rooms: SR.length > 1
+};
+/** Home's rows in order ({ row, label, icon }; tv music library lights cameras rooms) and what CH+ / CH- do there. */
+export const HOME = { rows: S.home.rows, ch: S.home.ch };
+
+const speaker = (r) => (S.providers.music === 'ha' ? r.music.entity : r.music.player);
 export const MUSIC = {
-  player: S.music.player, // the room's Music Assistant player (also its queue id)
-  name: S.room.name,
-  volumeStep: S.music.volume_step,
-  rooms: S.music.rooms, // the Rooms screen, in this order; unknown/unavailable ones are skipped
-  roomsFromMa: S.music.rooms_from_ma, // also list every other available MA speaker after these
-  downstairs: S.music.downstairs, // the Speakers screen and "pause everything", the room's own first
-  haEntity: S.music.ha_entity // the same speaker in HA (AirPlay with the TV on = TV sound), or null
+  provider: S.music ? S.providers.music : null, // music_assistant | ha | null (no music)
+  // the room's speaker: its Music Assistant player (also its queue id), or with provider ha its media_player
+  player: S.music ? speaker(SR[0]) : null,
+  name: ROOM.name,
+  volumeStep: S.music?.volume_step ?? 3,
+  rooms: S.music?.rooms ?? [], // the Rooms screen, in this order; unknown/unavailable ones are skipped
+  roomsFromMa: S.music?.rooms_from_ma ?? false, // also list every other available MA speaker after these
+  downstairs: S.music?.downstairs ?? [], // the Speakers screen and "pause everything", the room's own first
+  haEntity: S.music?.ha_entity ?? null // the same speaker in HA (AirPlay with the TV on = TV sound), or null
 };
 
+const A = S.apple_tv;
 export const APPLE_TV = {
-  media: S.apple_tv.media,
-  remote: S.apple_tv.remote,
-  favouriteApps: S.apple_tv.favourite_apps, // shown first on the Apps screen, in this order (names as in source_list)
-  lastApps: S.apple_tv.last_apps, // sorted behind everything else
-  hiddenApps: S.apple_tv.hidden_apps,
+  name: A?.name ?? 'Apple TV',
+  media: A?.media ?? null,
+  remote: A?.remote ?? null,
+  favouriteApps: A?.favourite_apps ?? [], // shown first on the Apps screen, in this order (names as in source_list)
+  lastApps: A?.last_apps ?? [], // sorted behind everything else
+  hiddenApps: A?.hidden_apps ?? [],
   // The Apple TV screen's own app buttons: launched as from the Apps screen (controller `atv.app:<bundle id>`).
   // key = the action id's last part (zza.app.<key>).
-  quickApps: S.apple_tv.quick_apps,
-  volumePlayer: S.apple_tv.volume_player ?? S.music.player, // the Apple TV screen's volume keys drive this MA player
+  quickApps: A?.quick_apps ?? [],
+  volumePlayer: A?.volume_player ?? MUSIC.player, // the Apple TV screen's volume keys drive this MA player
   // Phase 2: provider `appletv` (the bridge, HA while it is down) or `ha` (Home Assistant only: the bridge is never
-  // contacted, even with ATV_BRIDGE_URL set). Default: appletv when there is a bridge address, else ha.
-  provider: S.providers.apple_tv ?? (process.env.ATV_BRIDGE_URL ?? S.apple_tv.bridge_url ? 'appletv' : 'ha'),
-  bridgeUrl: S.providers.apple_tv === 'ha' ? '' : (process.env.ATV_BRIDGE_URL ?? S.apple_tv.bridge_url ?? '').replace(/\/$/, '') // '' = HA only
+  // contacted, even with ATV_BRIDGE_URL set). Default: appletv when there is a bridge address, else ha. Phase 3: none
+  // without an apple_tv section (the bridge is then never contacted either).
+  provider: !A ? 'none' : S.providers.apple_tv ?? (process.env.ATV_BRIDGE_URL ?? A.bridge_url ? 'appletv' : 'ha'),
+  bridgeUrl: !A || S.providers.apple_tv === 'ha' ? '' : (process.env.ATV_BRIDGE_URL ?? A.bridge_url ?? '').replace(/\/$/, '') // '' = HA only
 };
 
 // A TV's own entities can't say whether anyone is watching (a Frame reads "on" while showing art, and HA's Apple TV
 // state and the native bridge both go stale), so a power sensor on the TV's socket decides: three bands, off / art / on.
 // Turning the TV on or off = waking or sleeping the Apple TV: HDMI-CEC switches the TV with it.
 export const TV = {
+  name: S.tv.name, // the TV's name on the remote when there is no Apple TV
   watts: S.tv.power_sensor ?? undefined, // none: on / off from `entity`, else from the Apple TV
   entity: S.tv.entity ?? undefined, // the TV's own entity (media_player / remote / switch): on / off without a power sensor
   onWatts: S.tv.on_watts, // at or above: the TV is on
@@ -73,39 +102,70 @@ export const UNRELIABLE_NOW_PLAYING = ['com.netflix.Netflix'];
 // programme for days. Not playing, and nothing about it (position, title) has changed for this long: it is not "now".
 export const ATV_STALE_MS = 20 * 60_000;
 
-export const LIGHTS = S.lights.map((l) => ({ id: l.id, name: l.name, ...(l.on_off ? { onOff: true } : {}) }));
+const lightsOf = (r) => r.lights.map((l) => ({ id: l.id, name: l.name, ...(l.on_off ? { onOff: true } : {}) }));
+export const LIGHTS = lightsOf(SR[0]);
 export const LIGHT_LEVELS = S.light_levels;
-export const SCENES = S.scenes.map(compact);
+export const SCENES = SR[0].scenes.map(compact);
 /** A lighting scene shows as on only while this light is on (null: whenever it was the last one switched on). */
-export const SCENE_LIGHT = S.scene_light;
-// The Lights screen's third scene place: pause / resume the house's lighting automations. The timer is active (with
-// finishes_at) while they are paused.
+export let SCENE_LIGHT = SR[0].scene_light;
+// The Lights screen's last scene place: pause / resume the house's lighting automations. The timer is active (with
+// finishes_at) while they are paused. null: no such place.
 export const LIGHT_PAUSE = S.light_pause;
 // "All off": these lights, only those that are on, are switched off.
-export const ALL_OFF = S.all_off;
+export const ALL_OFF = [...SR[0].all_off];
+/** The most lights and lighting scenes any room has: the Lights screen's rows are laid out once, for all rooms. */
+export const LIGHTS_MAX = Math.max(...SR.map((r) => r.lights.length));
+export const SCENES_MAX = Math.max(...SR.map((r) => r.scenes.length));
+/** Every room's lights (Home Assistant state changes of any of them redraw the screens). */
+export const ALL_LIGHTS = [...new Set(SR.flatMap((r) => r.lights.map((l) => l.id)))];
+/** Every room's speaker (provider ha: their media_players). */
+export const ALL_SPEAKERS = S.music ? [...new Set(SR.map(speaker))] : [];
 export const CAMERAS = S.cameras;
 
 const D = S.doorbell;
+// Without a doorbell (Phase 3) the same shape with nothing in it: no entity matches, no screen, no replies.
 export const DOORBELL = {
-  ring: D.ring, // state = ISO time of the last ring
-  person: D.person ?? undefined,
-  camera: D.camera,
-  popupSeconds: D.popup_seconds, // how long the ring popup stays up
-  freshMs: D.fresh_ms, // a ring older than this when we hear about it is ignored
+  ring: D?.ring ?? null, // state = ISO time of the last ring
+  person: D?.person ?? undefined,
+  camera: D?.camera ?? null,
+  popupSeconds: D?.popup_seconds ?? 60, // how long the ring popup stays up
+  freshMs: D?.fresh_ms ?? 30_000, // a ring older than this when we hear about it is ignored
   // Quick replies on the doorbell's own LCD: `text` is the custom-message entity (text.set_value, at most 30
   // characters), `select` its preset list (select.select_option). A reply is put back to the message that was there
   // before after `replyMinutes`.
-  lcdText: D.lcd_text ?? undefined,
-  lcdSelect: D.lcd_select ?? undefined,
-  replyMinutes: D.reply_minutes,
-  replies: D.replies.map(compact)
+  lcdText: D?.lcd_text ?? undefined,
+  lcdSelect: D?.lcd_select ?? undefined,
+  replyMinutes: D?.reply_minutes ?? 5,
+  replies: (D?.replies ?? []).map(compact)
 };
 
 // One-press house scenes (Home's scene row, POWER held = Night with `smartkeys`). Steps run in order, each one a
 // controller call (controller.js housePlan / runHouseScene); config.example.yaml lists the step kinds.
 export const HOUSE_SCENES = S.house_scenes.map(compact);
 // Home's scene row with `scenes`: house scenes by key, or a lighting scene of SCENES by its id.
-export const HOME_SCENE_ROW = S.home_scene_row;
+export const HOME_SCENE_ROW = [...SR[0].home_scene_row];
+
+/** The TV's name on the remote: the Apple TV's ("Apple TV"), or without one the TV's ("TV"). */
+export const TV_NAME = HAS.appleTv ? APPLE_TV.name : TV.name;
+
+/** Which room the remote is on now (an index into ROOMS). */
+export let ROOM_INDEX = 0;
+const put = (arr, items) => { arr.splice(0, arr.length, ...items); };
+/** Make room i the one the remote is on: the room's exports above change in place. Returns false for no such room. */
+export function useRoom(i) {
+  const r = SR[i];
+  if (!r) return false;
+  ROOM_INDEX = i;
+  Object.assign(ROOM, ROOMS[i]);
+  MUSIC.name = ROOM.name;
+  if (S.music) MUSIC.player = speaker(r);
+  put(LIGHTS, lightsOf(r));
+  put(SCENES, r.scenes.map(compact));
+  SCENE_LIGHT = r.scene_light;
+  put(ALL_OFF, r.all_off);
+  put(HOME_SCENE_ROW, r.home_scene_row);
+  return true;
+}
 
 /** Day / night: the sun entity, and an optional house-mode entity for while the sun is unknown. */
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };
