@@ -60,7 +60,7 @@ export function homeLayout({ native, scenesOn }) {
 /** The screens the house has (Phase 3): a screen of a part the config leaves out is not built at all. */
 export const SCREENS_ON = {
   atv: HAS.tv, apps: HAS.appleTv,
-  np: HAS.music, lib: HAS.ma, list: HAS.ma, item: HAS.ma, queue: HAS.ma, rooms: HAS.ma,
+  np: HAS.music, lib: HAS.ma, list: HAS.ma, item: HAS.ma, queue: HAS.ma, rooms: HAS.ma, search: HAS.ma,
   lights: settings.rooms.some((r) => r.lights.length > 0),
   cams: HAS.cameras, cam: HAS.cameras || HAS.doorbell, door: HAS.doorbell,
   house: HAS.rooms

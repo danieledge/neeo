@@ -1,4 +1,4 @@
-<!-- layout 5870 fonts geist15,geist18,geist22,brico28,ico28,logo28,logo58,ico40,disc,disc104 -->
+<!-- layout 14062 fonts geist15,geist18,geist22,brico28,ico28,logo28,logo58,ico40,disc,disc104 -->
 <screen type="Custom" id="zhome" onLoad="TriggerAction('zzon.home.0')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',0)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
@@ -775,6 +775,7 @@
 <key id="CHUP" onPress="TriggerAction('zznext')" />
 <key id="CHDOWN" onPress="TriggerAction('zzprev')" />
 <key id="UP" onPress="HidePopup();ChangeScreen('zlib-4',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zlib-8',0)" />
 <key id="RIGHT" onPress="HidePopup();ChangeScreen('zlib-7',0)" />
 <key id="OK" onPress="HidePopup();ChangeScreen('zqueue',1)" />
 <header height="70">
@@ -799,6 +800,7 @@
 <key id="CHUP" onPress="TriggerAction('zznext')" />
 <key id="CHDOWN" onPress="TriggerAction('zzprev')" />
 <key id="UP" onPress="HidePopup();ChangeScreen('zlib-5',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zlib-8',0)" />
 <key id="LEFT" onPress="HidePopup();ChangeScreen('zlib-6',0)" />
 <key id="OK" onPress="HidePopup();ChangeScreen('zrooms',1)" />
 <header height="70">
@@ -811,6 +813,29 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="575" height="3" width="230" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="497" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="497" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zlib-8" onLoad="TriggerAction('zzon.lib.8')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.lib');ChangeScreen('zhome-3',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="MENU" onPress="HidePopup();ChangeScreen('zqueue',1)" />
+<key id="CHUP" onPress="TriggerAction('zznext')" />
+<key id="CHDOWN" onPress="TriggerAction('zzprev')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zlib-6',0)" />
+<key id="OK" onPress="HidePopup();ChangeScreen('zsearch',1)" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="Library"/>
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.lib');ChangeScreen('zhome-3',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="578" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="659" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="581" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="581" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist" onLoad="TriggerAction('zzon.list.0')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
@@ -983,7 +1008,7 @@
 <screen type="Custom" id="zitem" onLoad="TriggerAction('zzon.item.0')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -995,7 +1020,7 @@
 <key id="OK" onPress="HidePopup();TriggerAction('zzi.play');ChangeScreen('znp',1)" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen id="zitem_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
@@ -1007,7 +1032,7 @@
 <screen type="Custom" id="zitem-1" onLoad="TriggerAction('zzon.item.1')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1020,7 +1045,7 @@
 <key id="OK" onPress="HidePopup();TriggerAction('zzi.shuffle');ChangeScreen('znp',1)" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1032,7 +1057,7 @@
 <screen type="Custom" id="zitem-2" onLoad="TriggerAction('zzon.item.2')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1045,7 +1070,7 @@
 <key id="OK" onPress="TriggerAction('zzi.next')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1057,7 +1082,7 @@
 <screen type="Custom" id="zitem-3" onLoad="TriggerAction('zzon.item.3')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1069,7 +1094,7 @@
 <key id="OK" onPress="TriggerAction('zzi.add')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1081,7 +1106,7 @@
 <screen type="Custom" id="zitem-4" onLoad="TriggerAction('zzon.item.4')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1093,7 +1118,7 @@
 <key id="OK" onRelease="HidePopup();TriggerAction('zzi.ok.0');ChangeScreen('znp',1)" onLongPress="TriggerAction('zzi.add.0')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1105,7 +1130,7 @@
 <screen type="Custom" id="zitem-5" onLoad="TriggerAction('zzon.item.5')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1117,7 +1142,7 @@
 <key id="OK" onRelease="HidePopup();TriggerAction('zzi.ok.1');ChangeScreen('znp',1)" onLongPress="TriggerAction('zzi.add.1')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1129,7 +1154,7 @@
 <screen type="Custom" id="zitem-6" onLoad="TriggerAction('zzon.item.6')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1141,7 +1166,7 @@
 <key id="OK" onRelease="HidePopup();TriggerAction('zzi.ok.2');ChangeScreen('znp',1)" onLongPress="TriggerAction('zzi.add.2')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1153,7 +1178,7 @@
 <screen type="Custom" id="zitem-7" onLoad="TriggerAction('zzon.item.7')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1165,7 +1190,7 @@
 <key id="OK" onRelease="HidePopup();TriggerAction('zzi.ok.3');ChangeScreen('znp',1)" onLongPress="TriggerAction('zzi.add.3')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1177,7 +1202,7 @@
 <screen type="Custom" id="zitem-8" onLoad="TriggerAction('zzon.item.8')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
-<key id="BACK" onPress="HidePopup();ChangeScreen('zlist',-1)" />
+<key id="BACK" onPress="HidePopup();TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
 <key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
 <key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
@@ -1189,7 +1214,7 @@
 <key id="OK" onRelease="HidePopup();TriggerAction('zzi.ok.4');ChangeScreen('znp',1)" onLongPress="TriggerAction('zzi.add.4')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[kit]]"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="0" y="0" height="70" width="100" onClick="TriggerAction('zzbl.item');ChangeScreen('zlist',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zitem_live">
 </screen>
@@ -1197,6 +1222,435 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="631" height="3" width="460" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="553" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="553" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch" onLoad="TriggerAction('zzon.search.8')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-5',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-11',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-7',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-9',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.5')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen id="zsearch_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="406" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="487" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="409" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="409" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-0" onLoad="TriggerAction('zzon.search.0')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="TriggerAction('zzs.pgp')" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-1',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.ok.0')" onLongPress="TriggerAction('zzs.add.0')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="83" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-1" onLoad="TriggerAction('zzon.search.1')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-0',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-2',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.ok.1')" onLongPress="TriggerAction('zzs.add.1')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="82" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="163" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="85" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="85" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-2" onLoad="TriggerAction('zzon.search.2')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-1',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-3',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.ok.2')" onLongPress="TriggerAction('zzs.add.2')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="162" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="243" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="165" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="165" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-3" onLoad="TriggerAction('zzon.search.3')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-2',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-5',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.ok.3')" onLongPress="TriggerAction('zzs.add.3')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="242" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="323" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="245" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="245" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-4" onLoad="TriggerAction('zzon.search.4')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-3',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-7',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-5',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.1')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="326" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="407" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="329" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="329" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-5" onLoad="TriggerAction('zzon.search.5')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-3',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-4',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-6',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.2')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="326" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="407" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="329" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="329" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-6" onLoad="TriggerAction('zzon.search.6')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-3',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-9',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-5',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.3')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="326" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="407" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="329" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="329" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-7" onLoad="TriggerAction('zzon.search.7')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-4',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-10',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.4')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="406" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="487" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="409" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="409" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-9" onLoad="TriggerAction('zzon.search.9')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-6',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-12',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.6')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="406" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="487" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="409" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="409" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-10" onLoad="TriggerAction('zzon.search.10')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-7',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-13',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-11',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.7')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="486" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="567" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="489" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="489" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-11" onLoad="TriggerAction('zzon.search.11')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-14',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-10',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-12',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.8')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="486" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="567" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="489" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="489" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-12" onLoad="TriggerAction('zzon.search.12')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-9',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsearch-15',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-11',0)" />
+<key id="OK" onPress="TriggerAction('zzs.k.9')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="486" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="567" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="489" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="489" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-13" onLoad="TriggerAction('zzon.search.13')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-10',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-14',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.del')" onLongPress="TriggerAction('zzs.clr')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="566" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="647" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="569" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="569" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-14" onLoad="TriggerAction('zzon.search.14')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-11',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-13',0)" />
+<key id="RIGHT" onPress="HidePopup();ChangeScreen('zsearch-15',0)" />
+<key id="OK" onRelease="TriggerAction('zzs.k.0')" onLongPress="TriggerAction('zzs.spell')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="566" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="647" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="569" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="569" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-15" onLoad="TriggerAction('zzon.search.15')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsearch-12',0)" />
+<key id="LEFT" onPress="HidePopup();ChangeScreen('zsearch-14',0)" />
+<key id="OK" onPress="TriggerAction('zzs.clr')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF292829" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="566" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="647" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="569" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="569" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue" onLoad="TriggerAction('zzon.queue.3')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />

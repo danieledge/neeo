@@ -33,5 +33,6 @@
 <textView backgroundColor="#FF212021" x="256" y="458" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="2 items"/>
 <button x="16" y="500" height="72" width="218" onClick="ChangeScreen('zqueue',1)" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e113" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8" alignment="Center" verticalPadding="4" font="geist18" text="Queue" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="246" y="500" height="72" width="218" onClick="ChangeScreen('zrooms',1)" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e114" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8" alignment="Center" verticalPadding="4" font="geist18" text="Speakers" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="16" y="584" height="72" width="448" alignment="Center" edgeRadius="14" onClick="ChangeScreen('zsearch',1)" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Search" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="CH: next track - Menu: queue"/>
 </screenContent>

@@ -1,0 +1,41 @@
+<element key="kclock">14:00</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="ksq">Search</element>
+<element key="ksf">All</element>
+<element key="kfps">
+</element>
+<screenContent id="zsearch_live">
+<button image="neeo/c/44a457968a77387e" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="8" height="72" width="368" onClick="TriggerAction('zzs.ok.0')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="18" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Type a name with the keys"/>
+<textView backgroundColor="#FF28384E" x="112" y="46" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="1 is a space - hold OK on 0 to spell"/>
+<button image="neeo/c/44a457968a77387e" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzs.ok.1')" x="16" y="88" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="88" height="72" width="368" onClick="TriggerAction('zzs.ok.1')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="98" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text=""/>
+<textView backgroundColor="#FF28384E" x="112" y="126" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text=""/>
+<button image="neeo/c/44a457968a77387e" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzs.ok.2')" x="16" y="168" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="168" height="72" width="368" onClick="TriggerAction('zzs.ok.2')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="178" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text=""/>
+<textView backgroundColor="#FF28384E" x="112" y="206" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text=""/>
+<button image="neeo/c/44a457968a77387e" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzs.ok.3')" x="16" y="248" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="248" height="72" width="368" onClick="TriggerAction('zzs.ok.3')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="258" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text=""/>
+<textView backgroundColor="#FF28384E" x="112" y="286" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text=""/>
+<button x="16" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.1')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="1 space" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="168" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.2')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="2 abc" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="320" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.3')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="3 def" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="16" y="412" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.4')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="4 ghi" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="168" y="412" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.5')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="5 jkl" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="320" y="412" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.6')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="6 mno" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="16" y="492" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.7')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="7 pqrs" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="168" y="492" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.8')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="8 tuv" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="320" y="492" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.9')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="9 wxyz" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="16" y="572" height="72" width="144" onClick="TriggerAction('zzs.del')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14" icoFont="ico28" icoChar="#e11d" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA" alignment="Center" verticalPadding="4" font="geist18" text="Delete" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="168" y="572" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.0')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="0" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="320" y="572" height="72" width="144" onClick="TriggerAction('zzs.clr')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14" icoFont="ico28" icoChar="#e109" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA" alignment="Center" verticalPadding="4" font="geist18" text="Clear" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Hold OK: add to queue"/>
+</screenContent>

@@ -16,7 +16,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus, setRoom } from './controller.js';
-import { maImage } from './ma.js';
+import { maImage, search as maSearch } from './ma.js';
+import { build as searchBuild, createSearch } from './search.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
 import { img } from './images.js';
 import { atvNow } from './screens.js';
@@ -31,7 +32,7 @@ import { homeScreen } from './ui/home.js';
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
 // reload (brain.js keeps which one it fetched).
-export let GUI_LAYOUT = 9; // 9: round 8 (camera stills: Refresh stops on Camera and Doorbell, BACK on the camera screens native)
+export let GUI_LAYOUT = HAS.ma ? 10 : 9; // 9: round 8 (camera stills: Refresh stops on Camera and Doorbell, BACK on the camera screens native); 10: the Search screen (20 Dec; only a house with Music Assistant has it)
 // Touch targets: nothing tappable in the live areas is under 72 px high or wide, with 8 px or more between targets.
 const TOUCH = 72;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -74,7 +75,9 @@ if (uiOptions().has('native')) GUI_LAYOUT = 4096 + 11 + (uiOptions().has('overte
   // Round 17 (each read only with `native`, each another gui_xml): +256 `instant` (twin screens and the parent copies
   // of Library / Queue / Speakers), +512 `volbar` (the volume popup and HidePopup before every jump key).
   // +1024 `neutral` (the night page gradient and the header colours in gui_xml change with it)
-  + (uiOptions().has('instant') ? 256 : 0) + (uiOptions().has('volbar') ? 512 : 0) + (uiOptions().has('neutral') ? 1024 : 0);
+  + (uiOptions().has('instant') ? 256 : 0) + (uiOptions().has('volbar') ? 512 : 0) + (uiOptions().has('neutral') ? 1024 : 0)
+  // 20 Dec: +8192, the Search screen and Library's Search stop (a remote with the older gui_xml has no zsearch)
+  + (HAS.ma ? 8192 : 0);
 let logger = (l) => console.log('[ui]', l);
 export const setUiLog = (f) => { logger = f; };
 let dryHook = null; // tests: collects what would have run
@@ -210,6 +213,21 @@ function itemPill(x, y, w, h, label, click, primary = false) {
   return gb(x, y, w, h, ITEM_GLYPH[label] ?? 'music', click, { fg: primary ? c.amberInk : c.ink0, afg: primary ? c.amberInk : c.ink0, bg: primary ? c.amber : c.surface2, abg: primary ? mix(c.amber, '#000000', 0.15) : c.lit, r: 14, text: label, tfont: 'geist18', tfg: primary ? c.amberInk : c.ink0, vp: 6 });
 }
 const itemSecond = (d) => (!d || !isSingle(d.it) ? 'Shuffle' : d.from === 'album' && d.it.albumUri ? 'Album' : d.from === 'artist' && d.it.artistUri ? 'Artist' : null);
+
+// ── music search (20 Dec, docs/MUSIC-SEARCH-PLAN.md; the T9 index and the screen's state are src/search.js) ─────
+// The index is built from the library lists this file already caches (lib), again whenever one of them is loaded anew
+// (about every five minutes while they are in use); a build takes a few milliseconds. Beyond the library, Music
+// Assistant's own search (read-only) runs once the keys pause.
+const SEARCH_LISTS = ['recent', 'favourites', 'playlists', 'albums', 'artists', 'radios', 'tracks'];
+let searchIdx = null;
+function searchIndex() {
+  const lists = Object.fromEntries(SEARCH_LISTS.map((k) => [k, listItems(k)]));
+  if (!searchIdx || SEARCH_LISTS.some((k) => searchIdx.lists[k] !== lists[k])) searchIdx = { lists, idx: searchBuild(Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v ?? []]))) };
+  return searchIdx.idx;
+}
+const searchReady = () => SEARCH_LISTS.every((k) => lib.has(k));
+const SR = createSearch({ index: searchIndex, remote: HAS.ma ? (q) => maSearch(q) : null });
+const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', radio: 'Radio' };
 
 // ── feedback ──────────────────────────────────────────────────────────
 // A line at the foot of every screen: the screen's hint, or for a few seconds what an action just did ("Added to
@@ -777,6 +795,8 @@ const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per))
  *  focus lands on one, the stop to send it to instead: the last filled place (the first stop when nothing is there). */
 function emptyStop(name, k) {
   if (k == null || !Number.isFinite(k)) return null;
+  // the search screen: its four result places come first; with nothing there, the key under them (2 abc)
+  if (name === 'search') { if (k >= SEARCH_ROWS.length) return null; const n = SR.page().rows.length; return k < n ? null : n ? n - 1 : SEARCH_ROWS.length + 1; }
   const rows = { list: [0, LIST_PER, () => listItems(S.listKind)?.length], apps: [0, APPS_PER, () => apps().length],
     item: [ITEM_PILLS.length, ITEM_PER, () => itemNow()?.tracks.length], queue: [3, 7, () => (music.queueItems ?? []).length] }[name];
   if (!rows) return null;
@@ -802,6 +822,12 @@ const LIST_PER = 7;
 const LIST_CELLS = grid(LIST_PER, 1, P, 8, 448, 80, 0, 8);
 const LIST_ROW_H = 76; // the row's picture: 448 x 76 x 4 = 136 192 B, inside a 139 000 B slot (forty of them; see the list screen)
 const ITEM_PILLS = grid(4, 4, P, 152, 103, TOUCH);
+// Search (20 Dec): four result rows over a 3 x 4 keypad of 144 x 72 keys (8 apart; the keypad ends at 644, the foot at 668)
+const SEARCH_ROWS = grid(4, 1, P, 8, 448, TOUCH, 0, 8);
+const SEARCH_KEYS = grid(12, 3, P, 332, 144, TOUCH, 8, 8);
+// [action, label]: a digit's action is zzs.k.<digit>
+const KEYPAD = [['1', '1 space'], ['2', '2 abc'], ['3', '3 def'], ['4', '4 ghi'], ['5', '5 jkl'], ['6', '6 mno'], ['7', '7 pqrs'], ['8', '8 tuv'], ['9', '9 wxyz'], ['del', 'Delete'], ['0', '0'], ['clr', 'Clear']];
+const keyAct = (a) => TA(/^\d$/.test(a) ? `zzs.k.${a}` : `zzs.${a}`);
 const ITEM_PER = 5;
 const ITEM_ROWS = grid(ITEM_PER, 1, P, 236, 448, TOUCH, 0, 8);
 const QUEUE_PILLS = grid(3, 3, P, 8, 141, TOUCH, 12.5);
@@ -1119,7 +1145,8 @@ const SCREENS = {
 
   lib: {
     title: 'Library', parent: ['home', HL.stopOf('library')], backVia: 'server', start: 0,
-    stops: [...LIB_CELLS.map((r, i) => ({ ...r, ok: `${TA(`zzlib.ok.${i}`)};${GO('zlist')}` })), { x: P, y: 500, w: 218, h: TOUCH, ok: GO('zqueue') }, { x: 246, y: 500, w: 218, h: TOUCH, ok: GO('zrooms') }],
+    // 20 Dec: Search, a full-width row under Queue and Speakers (stop 8: the stops before it keep their numbers)
+    stops: [...LIB_CELLS.map((r, i) => ({ ...r, ok: `${TA(`zzlib.ok.${i}`)};${GO('zlist')}` })), { x: P, y: 500, w: 218, h: TOUCH, ok: GO('zqueue') }, { x: 246, y: 500, w: 218, h: TOUCH, ok: GO('zrooms') }, { x: P, y: 584, w: 448, h: TOUCH, ok: GO('zsearch') }],
     keys: { ...VOLKEYS },
     live() {
       const c = T(), els = [], off = !npState().ok;
@@ -1151,7 +1178,7 @@ const SCREENS = {
           { o: 't', x: 14, y: r.h - 8, w: 190, s: off ? '' : !items ? 'Loading' : items.length ? `${items.length}${items.length >= 240 ? '+' : ''} items` : 'Empty', z: TYPE.xs, c: c.ink2 }
         ], click, { bg: c.surface, p: covers.length > 0 }));
       });
-      els.push(pill(P, 500, 218, TOUCH, 'queue', 'Queue', GO('zqueue')), pill(246, 500, 218, TOUCH, 'rooms', 'Speakers', GO('zrooms')), foot(withNative() && !off ? 'CH: next track - Menu: queue' : ''));
+      els.push(pill(P, 500, 218, TOUCH, 'queue', 'Queue', GO('zqueue')), pill(246, 500, 218, TOUCH, 'rooms', 'Speakers', GO('zrooms')), pill(P, 584, 448, TOUCH, null, 'Search', GO('zsearch')), foot(withNative() && !off ? 'CH: next track - Menu: queue' : ''));
       return els;
     }
   },
@@ -1196,7 +1223,9 @@ const SCREENS = {
   },
 
   item: {
-    titleVar: 'kit', parent: ['list', 0], start: 0,
+    // 20 Dec: opened from a list or from Search, so BACK asks the server (with `native`: to the list at once, and the
+    // server follows with a jump to Search when it came from there)
+    titleVar: 'kit', parent: ['list', 0], backVia: 'server', start: 0,
     // Play, Shuffle and a track go straight on to Now Playing, which says "Starting…" until the music has changed
     stops: [...ITEM_PILLS.map((r, i) => ({ ...r, ok: i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`) })), ...ITEM_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzi.ok.${i}`)};${GO('znp')}`, long: TA(`zzi.add.${i}`) }))],
     keys: { ...VOLKEYS, ...pageKeys('i') }, edges: { down: TA('zzi.pgn'), up: null },
@@ -1269,6 +1298,44 @@ const SCREENS = {
       });
       if (withNative() && single) return [...els, foot([tracks.length ? `Plays on ${npState().name}` : '', total > 1 ? `${pg + 1} / ${total}` : '', total > 1 ? 'CH: page' : ''].filter(Boolean).join(' - '))];
       return [...els, foot(keyHint(pagerHint(pg, total, ''), total > 1 ? 'CH: page' : ''))];
+    }
+  },
+
+  // Music search (20 Dec, docs/MUSIC-SEARCH-PLAN.md): T9 over the library on a phone keypad, Music Assistant's search
+  // after a pause. The layout never changes with the keys: the typed line and the filter are header variables, the
+  // four rows are a cover picture and two texts each (an empty place: a see-through picture and empty texts), the
+  // keypad is native buttons. A key changes variables only.
+  search: {
+    titleVar: 'ksq', parent: ['lib', 8], start: SEARCH_ROWS.length + 4, poke: true,
+    stops: [...SEARCH_ROWS.map((r, i) => ({ ...r, ok: TA(`zzs.ok.${i}`), long: TA(`zzs.add.${i}`) })),
+      ...SEARCH_KEYS.map((r, i) => ({ ...r, ok: keyAct(KEYPAD[i][0]), ...(KEYPAD[i][0] === '0' ? { long: TA('zzs.spell') } : KEYPAD[i][0] === 'del' ? { long: TA('zzs.clr') } : {}) }))],
+    // BACK deletes a key, and leaves once the line is empty (the header arrow always leaves); MENU cycles the filter,
+    // as a tap on the chip does; CH+ / CH- page the results
+    keys: { ...VOLKEYS, ...pageKeys('s'), BACK: { p: TA('zzs.back') }, MENU: { p: TA('zzs.filter') } }, edges: { up: TA('zzs.pgp') },
+    // the filter chip: a button and its name as a variable on it (the text's box in the button's colour)
+    header: (c) => `<button x="364" y="11" height="48" width="104" onClick="${esc(TA('zzs.filter'))}" frameColor="#00000000" backgroundColor="${A(c.surface2)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`
+      + `<textView x="374" y="23" height="24" width="84" alignment="Center" font="${hv()}" backgroundColor="${A(c.surface2)}" textColor="${A(c.ink1)}" text="[[ksf]]"/>`,
+    live() {
+      const c = T(), off = !npState().ok, ready = searchReady(), p = SR.page(), els = [];
+      // what the first row says when there is nothing to show
+      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name with the keys', ready ? '1 is a space - hold OK on 0 to spell' : 'Loading the library...']
+        : !ready ? ['Loading the library...', 'One moment'] : SR.pending() ? ['Searching...', 'Spotify too'] : ['Nothing matches', 'Hold OK on 0 to spell it out'];
+      SEARCH_ROWS.forEach((r, i) => {
+        const row = off ? null : p.rows[i], it = row?.item, click = TA(`zzs.ok.${i}`);
+        const title = it ? it.name : i === 0 ? say0[0] : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : i === 0 ? say0[1] : '';
+        const pic = it ? art(it.image, 0, 0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c) : [];
+        // as a list row: the cover is the picture and the touch target, the words native text beside it
+        if (withNative()) { els.push(ib(r.x, r.y, 72, 72, onCard(pic), click, { p: !!it?.image }), ...under(r.x + 80, r.y, 368, 72, click), ...rowText(r.x + 96, r.y, 340, title, sub, c)); return; }
+        els.push(ib(r.x, r.y, r.w, r.h, [...(it ? art(it.image, 8, 8, 56, it.type === 'artist' ? 28 : 10, it.type === 'radio' ? 'radio' : 'music', c) : []),
+          { o: 't', x: 80, y: 32, w: 352, s: title, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 80, y: 54, w: 352, s: sub, z: TYPE.xs, c: c.ink2 }], click, { bg: c.surface, r: 14, p: !!it?.image }));
+      });
+      SEARCH_KEYS.forEach((r, i) => {
+        const [a, label] = KEYPAD[i];
+        if (withNative() && (a === 'del' || a === 'clr')) els.push(gb(r.x, r.y, r.w, r.h, a === 'del' ? 'back' : 'x', keyAct(a), { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }));
+        else els.push(nb(r.x, r.y, r.w, r.h, label, keyAct(a)));
+      });
+      const line = SR.st.spell ? 'Spell: a key again for its next letter' : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');
+      return [...els, foot(line)];
     }
   },
 
@@ -2464,6 +2531,8 @@ export function uiGuidata({ peek } = {}) {
   const it = S.item ? itemData.get(S.item)?.it : null;
   el('kit', ((t0) => t0.charAt(0).toUpperCase() + t0.slice(1))(it?.type ?? 'music'));
   el('kct', CAMERAS[S.cur === 'cam' ? S.cam : 0]?.name ?? 'Camera');
+  // the search screen's typed line and filter chip (on a peek only that screen's, so the other screens' checks stay as they were)
+  if (SCREENS.search && (!peek || peek === 'search')) { const l = SR.line(); el('ksq', l ? `${l}_` : 'Search'); el('ksf', SR.filterName()); }
   if (peek) el('kfps', '');
   if (peek) return parts.join('') + liveParts(peek).map(([, x]) => x).join(''); // local previews and checks: no state touched
   // Near-live camera: a new frame is made only when the last one has reached the remote (or 5 s passed), and at
@@ -2518,6 +2587,8 @@ export function uiGuidata({ peek } = {}) {
   }
   // an optimistic play/pause, skip or volume is waiting for Music Assistant: ask the remote back soon for the real state
   if (npPending() && (S.cur === 'np' || S.cur === 'home')) waiting = true;
+  // the search's pause or Music Assistant's answer is under way: come back soon for its results
+  if (S.cur === 'search' && SR.pending()) waiting = true;
   // Ahead of the next key (round 9), only while nothing is on its way for the screen the remote is on, the remote is
   // idle (1.5 s after the last key or touch) and in use (2 minutes), and no layout goes out in this answer:
   //  1. the pictures a press of NEXT will need (aheadPics);
@@ -2721,6 +2792,8 @@ export function uiAction(id) {
     // The usual parent row is the right landing anyway.
     return true;
   }
+  // the search screen's BACK: one key off the line, and once it is empty, back as on any other screen
+  if (head === 'zzs' && verb === 'back') { here('search'); if (SR.del()) return true; id = 'zzback'; }
   if (id === 'zzback') {
     // BACK on a screen that can be reached from several places: jump to the one below it on the stack
     const st = S.stack, to = st.length >= 2 ? st[st.length - 2] : { name: 'home', k: 0 };
@@ -2862,6 +2935,27 @@ export function uiAction(id) {
       const from = single ? (d.from === 'album' ? d.it.albumUri : null) : d.it.type === 'artist' ? null : S.item;
       if (verb === 'add') { exec(`play:add:${enc(tr.uri)}`); say(`Added to queue: ${tr.name}`); }
       else if (verb === 'ok') { starting(tr.name, tr.image ?? d.it.image); exec(from ? `playfrom:${enc(from)}:${enc(tr.uri)}` : `play:play:${enc(tr.uri)}`); }
+      return true;
+    }
+    case 'zzs': {
+      // the search screen (20 Dec): keys change its state only; OK opens or plays a result, held OK queues it
+      here('search');
+      if (verb === 'k') SR.key(a1);
+      else if (verb === 'del') SR.del();
+      else if (verb === 'clr') SR.clear();
+      else if (verb === 'spell') say(SR.spell() ? 'Spell: press a key again for its next letter' : 'Quick typing again', 2500);
+      else if (verb === 'filter') SR.cycleFilter();
+      else if (verb === 'pgn' || verb === 'pgp') SR.turn(verb === 'pgn' ? 1 : -1);
+      else if (verb === 'ok' || verb === 'add') {
+        const it = SR.page().rows[n]?.item;
+        if (!it) return true;
+        if (verb === 'add') { exec(`play:add:${enc(it.uri)}`); say(`Added to queue: ${it.name}`); return true; }
+        // an artist, album or playlist: its screen; a track or a station plays, and Now playing follows
+        if (!isSingle(it)) { S.item = it.uri; S.page.item = itemData.get(it.uri)?.startPage ?? 0; if (SCREENS.item) S.backPush = { id: 'zitem', at: Date.now(), fwd: true, from: S.cur }; return true; }
+        S.starting = { name: it.name, art: canonArt(it.image), was: npState().title, until: Date.now() + 8000 };
+        exec(`play:play:${enc(it.uri)}`);
+        if (SCREENS.np) S.backPush = { id: 'znp', at: Date.now(), fwd: true, from: S.cur };
+      }
       return true;
     }
     case 'zzq': {
