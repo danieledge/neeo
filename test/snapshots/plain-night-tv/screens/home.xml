@@ -16,12 +16,12 @@
 <button image="neeo/c/6973257abc09ca3f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="ChangeScreen('zlights',1)" x="16" y="396" width="218" height="112" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <button image="neeo/c/d00ff377ac19d788" placeholderText="." placeholderTextColor="#FF1F2127" onClick="ChangeScreen('zcams',1)" x="246" y="396" width="218" height="112" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <button x="16" y="520" height="80" width="103" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzh.sc.0')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Bright" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0D11" frameColor="#FF0C0D11" x="52" y="610" height="4" width="32" value="100"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="52" y="610" height="4" width="32" value="100"/>
 <button x="131" y="520" height="80" width="103" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzh.sc.1')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Cosy" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0D11" frameColor="#FF0C0D11" x="167" y="610" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="167" y="610" height="4" width="32" value="0"/>
 <button x="246" y="520" height="80" width="103" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzh.sc.2')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="All off" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0D11" frameColor="#FF0C0D11" x="282" y="610" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="282" y="610" height="4" width="32" value="0"/>
 <button x="361" y="520" height="80" width="103" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzh.sc.3')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="All off" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0D11" frameColor="#FF0C0D11" x="397" y="610" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="397" y="610" height="4" width="32" value="0"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Back = Apple TV back"/>
 </screenContent>

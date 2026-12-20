@@ -8,7 +8,7 @@
 <element key="kfps">
 </element>
 <screenContent id="zhome_live">
-<button image="neeo/c/b7d105cab0e45987" placeholderText="." placeholderTextColor="#FF212021" onClick="ChangeScreen('zlights',1)" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/111e2560c0619d4e" placeholderText="." placeholderTextColor="#FF212021" onClick="ChangeScreen('zlights',1)" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView backgroundColor="#00000001" x="40" y="38" height="34" width="400" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Good evening"/>
 <textView backgroundColor="#00000001" x="40" y="82" height="22" width="400" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="2 lights on - Work"/>
 <button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zlights',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>

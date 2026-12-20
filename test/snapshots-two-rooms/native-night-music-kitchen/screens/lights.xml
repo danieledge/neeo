@@ -10,7 +10,7 @@
 <button x="16" y="8" height="104" width="176" onClick="TriggerAction('zzlt.ok.0')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Spots" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="88" y="96" height="4" width="32" value="100"/>
 <textView x="200" y="32" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="50%"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0E0E" frameColor="#FF0E0E0E" x="208" y="76" height="6" width="72" value="50"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="208" y="76" height="6" width="72" value="50"/>
 <button x="300" y="24" height="72" width="72" onClick="TriggerAction('zzlt.sd.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
 <button x="314" y="38" height="44" width="44" onClick="TriggerAction('zzlt.sd.0')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <button x="388" y="24" height="72" width="72" onClick="TriggerAction('zzlt.su.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
@@ -18,7 +18,7 @@
 <button x="16" y="124" height="104" width="176" onClick="TriggerAction('zzlt.ok.1')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Counter" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="88" y="212" height="4" width="32" value="100"/>
 <textView x="200" y="148" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="66%"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0D0D0D" frameColor="#FF0D0D0D" x="208" y="192" height="6" width="72" value="66"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="208" y="192" height="6" width="72" value="66"/>
 <button x="300" y="140" height="72" width="72" onClick="TriggerAction('zzlt.sd.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
 <button x="314" y="154" height="44" width="44" onClick="TriggerAction('zzlt.sd.1')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <button x="388" y="140" height="72" width="72" onClick="TriggerAction('zzlt.su.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
@@ -26,12 +26,12 @@
 <button x="16" y="240" height="104" width="176" onClick="TriggerAction('zzlt.ok.2')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Pendant" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="88" y="328" height="4" width="32" value="0"/>
 <textView x="200" y="264" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="Off"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0C0C" frameColor="#FF0C0C0C" x="208" y="308" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="208" y="308" height="6" width="72" value="0"/>
 <button x="300" y="256" height="72" width="72" onClick="TriggerAction('zzlt.sd.2')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
 <button x="314" y="270" height="44" width="44" onClick="TriggerAction('zzlt.sd.2')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <button x="388" y="256" height="72" width="72" onClick="TriggerAction('zzlt.su.2')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
 <button x="402" y="270" height="44" width="44" onClick="TriggerAction('zzlt.su.2')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <button x="16" y="588" height="72" width="144" onClick="TriggerAction('zzlt.sc.0')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e121" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Cooking" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF080808" frameColor="#FF080808" x="72" y="662" height="4" width="32" value="100"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="72" y="662" height="4" width="32" value="100"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Left and right: level"/>
 </screenContent>

@@ -7,7 +7,7 @@
 <element key="kfps">
 </element>
 <screenContent id="zhome_live">
-<button image="neeo/c/5f30e1f7a3f19b81" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/017effe860ee00da" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView backgroundColor="#00000001" x="148" y="38" height="34" width="214" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>
 <textView backgroundColor="#00000001" x="148" y="82" height="22" width="214" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="The Paper Kites Example"/>
 <button x="376" y="38" height="72" width="72" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#00000001" activeBackgroundColor="#00000001" icoFont="disc" icoChar="#e200" icoColor="#FFF4B860" activeIcoColor="#FFC3934D"/>
@@ -43,12 +43,12 @@
 <textView backgroundColor="#FF212021" x="208" y="497" height="22" width="210" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Doorbell 18:30"/>
 <button x="422" y="492" height="32" width="32" onClick="ChangeScreen('zcams',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
 <button x="16" y="556" height="72" width="103" onClick="TriggerAction('zzh.sc.0')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e111" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Movie" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="52" y="634" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="52" y="634" height="4" width="32" value="0"/>
 <button x="131" y="556" height="72" width="103" onClick="TriggerAction('zzh.sc.1')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e111" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Cinema" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="167" y="634" height="4" width="32" value="100"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="167" y="634" height="4" width="32" value="100"/>
 <button x="246" y="556" height="72" width="103" onClick="TriggerAction('zzh.sc.2')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e10a" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Night" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="282" y="634" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="282" y="634" height="4" width="32" value="0"/>
 <button x="361" y="556" height="72" width="103" onClick="TriggerAction('zzh.sc.3')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e116" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="397" y="634" height="4" width="32" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="397" y="634" height="4" width="32" value="0"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Menu: TV"/>
 </screenContent>

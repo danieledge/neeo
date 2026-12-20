@@ -7,7 +7,7 @@
 <element key="kfps">
 </element>
 <screenContent id="znp_live">
-<button image="neeo/c/efb3f32e45408863" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzplay')" x="90" y="6" width="300" height="300" frameColor="#00000000"/>
+<button image="neeo/c/f5a5c5cfed0d5e54" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzplay')" x="90" y="6" width="300" height="300" frameColor="#00000000"/>
 <textView x="16" y="316" height="40" width="448" alignment="Center" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>
 <textView x="16" y="358" height="26" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="The Paper Kites Example - Quiet Rooms"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF292829" frameColor="#FF292829" x="40" y="406" height="4" width="400" value="38"/>

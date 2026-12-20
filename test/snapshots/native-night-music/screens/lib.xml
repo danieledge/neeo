@@ -8,27 +8,27 @@
 </element>
 <screenContent id="zlib_live">
 <button x="16" y="8" height="150" width="218" onClick="TriggerAction('zzlib.ok.0');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/a167d455c5a52d15" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.0');ChangeScreen('zlist',1)" x="79" y="18" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/d91b7fd5d255adb0" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.0');ChangeScreen('zlist',1)" x="79" y="18" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="26" y="112" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Recently played"/>
 <textView backgroundColor="#FF212021" x="26" y="134" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="5 items"/>
 <button x="246" y="8" height="150" width="218" onClick="TriggerAction('zzlib.ok.1');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/7dfb923244096ff8" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.1');ChangeScreen('zlist',1)" x="309" y="18" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/9af2f6c3f56d25ac" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.1');ChangeScreen('zlist',1)" x="309" y="18" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="256" y="112" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Favourites"/>
 <textView backgroundColor="#FF212021" x="256" y="134" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="5 items"/>
 <button x="16" y="170" height="150" width="218" onClick="TriggerAction('zzlib.ok.2');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/76a5576353e70f19" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.2');ChangeScreen('zlist',1)" x="79" y="180" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/05626870618ccc65" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.2');ChangeScreen('zlist',1)" x="79" y="180" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="26" y="274" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Playlists"/>
 <textView backgroundColor="#FF212021" x="26" y="296" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="2 items"/>
 <button x="246" y="170" height="150" width="218" onClick="TriggerAction('zzlib.ok.3');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/47ccad5baa87829d" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.3');ChangeScreen('zlist',1)" x="309" y="180" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/00759509e0e6515b" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.3');ChangeScreen('zlist',1)" x="309" y="180" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="256" y="274" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Albums"/>
 <textView backgroundColor="#FF212021" x="256" y="296" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="2 items"/>
 <button x="16" y="332" height="150" width="218" onClick="TriggerAction('zzlib.ok.4');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/fa2effbdaf28c572" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.4');ChangeScreen('zlist',1)" x="79" y="342" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/3676e5b5344d294e" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.4');ChangeScreen('zlist',1)" x="79" y="342" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="26" y="436" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Artists"/>
 <textView backgroundColor="#FF212021" x="26" y="458" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="2 items"/>
 <button x="246" y="332" height="150" width="218" onClick="TriggerAction('zzlib.ok.5');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<button image="neeo/c/e6d2e7921633ef01" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.5');ChangeScreen('zlist',1)" x="309" y="342" width="92" height="92" frameColor="#00000000"/>
+<button image="neeo/c/66688c6f10f73aa7" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.5');ChangeScreen('zlist',1)" x="309" y="342" width="92" height="92" frameColor="#00000000"/>
 <textView backgroundColor="#FF212021" x="256" y="436" height="22" width="198" alignment="Center" font="geist18" textColor="#FFF5F1E8" text="Radio"/>
 <textView backgroundColor="#FF212021" x="256" y="458" height="22" width="198" alignment="Center" font="geist15" textColor="#FF8A8780" text="2 items"/>
 <button x="16" y="500" height="72" width="218" onClick="ChangeScreen('zqueue',1)" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e113" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8" alignment="Center" verticalPadding="4" font="geist18" text="Queue" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>

@@ -132,7 +132,8 @@ const loading = new Set();
 // and blue keep 5 bits, green 6, so a dark grey loses more red than green. The night surface #1f2127 (31,33,39) lands
 // on (25,32,33) and the page #0f1014 on (8,16,16): both visibly teal. These greys sit exactly on RGB565 steps with red,
 // green and blue equal (#212021 -> 33,32,33), so they stay neutral; the amber lit colour is unchanged.
-const NEUTRAL_NIGHT = { bg: '#080808', gradTop: '#101010', gradBottom: '#080808', surface: '#212021', surface2: '#292829', line: '#212021', track: '#292829' };
+const NEUTRAL_NIGHT = { bg: '#080808', gradTop: '#101010', gradBottom: '#101010', // 20 Dec: solid, 16-bit exact (theme.js)
+   surface: '#212021', surface2: '#292829', line: '#212021', track: '#292829' };
 const T = () => { const t = themeByName(S.theme); return withNative() && uiOptions().has('neutral') && t.name === 'night' ? { ...t, ...NEUTRAL_NIGHT } : t; };
 const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${name}_live2`); }; // send that screen's content again
 // The remote opens a screen (round 9). Its content from the last visit is still there (a screen keeps its live area:

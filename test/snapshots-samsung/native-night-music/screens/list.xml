@@ -7,23 +7,23 @@
 <element key="kfps">
 </element>
 <screenContent id="zlist_live">
-<button image="neeo/c/c94aaef58c190887" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" x="16" y="12" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/79e8b65a358dbfc0" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" x="16" y="12" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="12" height="72" width="368" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView backgroundColor="#FF212021" x="112" y="22" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Harbour Lights"/>
 <textView backgroundColor="#FF212021" x="112" y="50" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="The Paper Kites Example"/>
-<button image="neeo/c/faea34b96d71e1eb" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" x="16" y="100" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/5c748dd3f46a1861" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" x="16" y="100" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="100" height="72" width="368" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView backgroundColor="#FF212021" x="112" y="110" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Lantern Song"/>
 <textView backgroundColor="#FF212021" x="112" y="138" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="Mira Holt"/>
-<button image="neeo/c/896a0cb7816fbec9" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" x="16" y="188" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/5ccf65f7131c57ea" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" x="16" y="188" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="188" height="72" width="368" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView backgroundColor="#FF212021" x="112" y="198" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Slow River"/>
 <textView backgroundColor="#FF212021" x="112" y="226" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="Ada Vance"/>
-<button image="neeo/c/d31d3f2971bba67d" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" x="16" y="276" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/c261bd0e54659747" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" x="16" y="276" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="276" height="72" width="368" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView backgroundColor="#FF212021" x="112" y="286" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Copper Sky"/>
 <textView backgroundColor="#FF212021" x="112" y="314" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="Mira Holt"/>
-<button image="neeo/c/5a882b08941931ba" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" x="16" y="364" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/da6400f58e667266" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" x="16" y="364" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="364" height="72" width="368" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView backgroundColor="#FF212021" x="112" y="374" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Long Weekend"/>
 <textView backgroundColor="#FF212021" x="112" y="402" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="The Example Trio"/>

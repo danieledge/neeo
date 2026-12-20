@@ -15,7 +15,10 @@ const NIGHT = {
   // Car Thing: radial amber glow 0.07 top right over bg-0
   bgSvg: (w, h) => `<radialGradient id="g1" cx="1" cy="0" r="0.8"><stop offset="0" stop-color="#f4b860" stop-opacity="0.07"/><stop offset="0.7" stop-color="#f4b860" stop-opacity="0"/></radialGradient>
     <rect width="${w}" height="${h}" fill="#0c0d11"/><rect width="${w}" height="${h}" fill="url(#g1)"/>`,
-  gradTop: '#0f1014', gradBottom: '#0c0d11', // the remote's own two-colour page gradient (guiConfig), nearest to the above
+  // 20 Dec (Daniel: "the background would be better fixed"): one solid page colour, exact on the remote's 16-bit
+  // screen (red and blue multiples of 8, green of 4). A gradient there is dithered, and the page the server paints
+  // under a picture's rounded corners never matched it (a faint square round the Apple TV's app icon)
+  gradTop: '#081010', gradBottom: '#081010',
   // 16 Dec: one step lighter than ha-dash's --ct-surface (#17181c) / --ct-surface-2 (#212226). The remote's LCD crushes
   // the darkest greys, so cards at the web values all but vanished on the device (Library photo)
   surface: '#1f2127',
@@ -40,7 +43,7 @@ const DAY = {
     <radialGradient id="g1" cx="1" cy="0" r="0.5"><stop offset="0" stop-color="#ffd696" stop-opacity="0.06"/><stop offset="0.7" stop-color="#ffd696" stop-opacity="0"/></radialGradient>
     <radialGradient id="g2" cx="0.08" cy="1" r="0.6"><stop offset="0" stop-color="#96beeb" stop-opacity="0.12"/><stop offset="0.7" stop-color="#96beeb" stop-opacity="0"/></radialGradient>
     <rect width="${w}" height="${h}" fill="url(#l)"/><rect width="${w}" height="${h}" fill="url(#g1)"/><rect width="${w}" height="${h}" fill="url(#g2)"/>`,
-  gradTop: '#3a4e68', gradBottom: '#2b3a50',
+  gradTop: '#304458', gradBottom: '#304458', // 20 Dec: solid and 16-bit exact, as night (was #3a4e68 to #2b3a50)
   surface: '#28384e', // rgba(16,24,38,.30) on the slate
   surface2: '#233145', // rgba(16,24,38,.46)
   line: '#506075', // rgba(255,255,255,.14)

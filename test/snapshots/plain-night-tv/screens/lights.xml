@@ -9,22 +9,22 @@
 <screenContent id="zlights_live">
 <button image="neeo/c/d8488b9d634eb0d7" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.0')" x="16" y="8" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView x="200" y="32" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="50%"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="76" height="6" width="72" value="50"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="208" y="76" height="6" width="72" value="50"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.0')" x="300" y="24" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.0')" x="388" y="24" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/84c9b6b5e074148d" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.1')" x="16" y="124" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView x="200" y="148" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Off"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="192" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="208" y="192" height="6" width="72" value="0"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.1')" x="300" y="140" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.1')" x="388" y="140" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/fc31cde02fb6bedf" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.2')" x="16" y="240" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView x="200" y="264" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Off"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0D0E12" frameColor="#FF0D0E12" x="208" y="308" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="208" y="308" height="6" width="72" value="0"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.2')" x="300" y="256" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.2')" x="388" y="256" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/4cde258cf1f25851" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.3')" x="16" y="356" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView x="200" y="380" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Off"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0D0E12" frameColor="#FF0D0E12" x="208" y="424" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="208" y="424" height="6" width="72" value="0"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.3')" x="300" y="372" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.3')" x="388" y="372" width="72" height="72" frameColor="#00000000"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Left and right: level"/>

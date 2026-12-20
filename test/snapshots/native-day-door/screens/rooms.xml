@@ -10,7 +10,7 @@
 <button x="16" y="8" height="148" width="176" onClick="TriggerAction('zzr.ok.0')" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="ico28" icoChar="#e114" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5" alignment="Center" verticalPadding="6" font="geist18" text="Lounge" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
 <textView backgroundColor="#FF28384E" x="24" y="122" height="22" width="160" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Paused"/>
 <textView x="200" y="54" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="30"/>
-<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF364962" frameColor="#FF364962" x="208" y="98" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF304458" frameColor="#FF304458" x="208" y="98" height="6" width="72" value="0"/>
 <button x="300" y="46" height="72" width="72" onClick="TriggerAction('zzr.vd.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
 <button x="314" y="60" height="44" width="44" onClick="TriggerAction('zzr.vd.0')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
 <button x="388" y="46" height="72" width="72" onClick="TriggerAction('zzr.vu.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
@@ -18,7 +18,7 @@
 <button x="16" y="172" height="148" width="176" onClick="TriggerAction('zzr.ok.1')" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="ico28" icoChar="#e114" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5" alignment="Center" verticalPadding="6" font="geist18" text="Kitchen" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
 <textView backgroundColor="#FF28384E" x="24" y="286" height="22" width="160" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Not playing"/>
 <textView x="200" y="218" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="37"/>
-<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF33455D" frameColor="#FF33455D" x="208" y="262" height="6" width="72" value="0"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF304458" frameColor="#FF304458" x="208" y="262" height="6" width="72" value="0"/>
 <button x="300" y="210" height="72" width="72" onClick="TriggerAction('zzr.vd.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
 <button x="314" y="224" height="44" width="44" onClick="TriggerAction('zzr.vd.1')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
 <button x="388" y="210" height="72" width="72" onClick="TriggerAction('zzr.vu.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
