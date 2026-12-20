@@ -3,7 +3,7 @@
 Goal: someone with a NEEO remote (and its brain, used once for pairing) runs one container, opens a web page, picks
 their Home Assistant entities, and gets this remote experience. Nothing in the code names this house.
 
-## Where we are (19 Dec; Phases 1, 2 and 3 done 20 Dec)
+## Where we are (19 Dec; Phases 1, 2, 3 and 4 done 20 Dec)
 
 Already generic: the brain protocol (`brain.js`, standalone mode, no brain needed after pairing), the picture pipeline
 (`cards.js`, `fourzl.js`, RGB565 dither), the gui_xml/guidata engine and its firmware rules, the firmware gate, the
@@ -85,7 +85,7 @@ provider turns it into IR.
 | 1 | Pull every constant out of `config.js`, `controller.js`, `ui.js` into `data/config.yaml` with a schema and defaults; our house runs from its own config with no visible change | **done 20 Dec** (see Phase 1 below) |
 | 2 | Providers: `ha` for lights/scenes/media/cameras/events and IR (see IR); `music_assistant`, `appletv` and `neeo_brain` (the brain's IR recipes) optional. The controller talks to roles, not entity ids | **done 20 Dec** (see Phase 2 below; `neeo_brain` untested) |
 | 3 | Screens from config: Home tiles, scene buttons, room list, labels; split `ui.js` by screen | **done 20 Dec** (see Phase 3 below; ui.js split only for Home) |
-| 4 | Web admin: pairing wizard, entity picker, screen editor with the simulator, logs | a new user pairs and configures without editing files |
+| 4 | Web admin: pairing wizard, entity picker, screen editor with the simulator, logs | **done 20 Dec** (see Phase 4 below) |
 | 5 | Packaging: GHCR image, HA add-on repo, README, example configs, a fresh-install test on a clean VM | someone else installs it |
 | 6 | Firmware patches (fonts, icons, Wi-Fi latency) as an opt-in local patcher: it reads the stock files from the user's own brain and applies our diff, with the same gate. NEEO's binaries are never shipped | v6 built from a user's brain matches ours byte for byte |
 | 7 | Beta with a few NEEO owners (GitHub, the HA forum, r/neeo) | three outside installs working |
@@ -168,7 +168,8 @@ Details in KNOWLEDGE §12 "Screens from config". Branch `worktree-agent-a73191cc
   - The TV, Apple TV, cameras, doorbell, house scenes and IR are the house's, not a room's: one remote in one place
     with one TV was the common NEEO setup. A per-room TV is an open question for later.
   - The layout is sized by the room with the most lights and scenes, so moving between rooms never changes gui_xml.
-  - Moving between rooms is local state (no house call, runs in dry-run); the current room is not kept over a restart.
+  - Moving between rooms is local state (no house call, runs in dry-run); the current room is kept over a restart
+    since Phase 4 (`data/brain/room`).
   - This house's CH stays next / previous track on Home (`home.ch: tracks`, the default); `home.ch: rooms` is opt-in.
   - A house without music has the lights as Home's hero; one without a TV has no TV row or screen.
   - The HA music provider does what a media_player does (now playing, transport, volume, mute) and nothing it
@@ -184,6 +185,40 @@ Details in KNOWLEDGE §12 "Screens from config". Branch `worktree-agent-a73191cc
   with the simulator; per-room TVs; keeping the current room over a restart; per-room Speakers lists for Music
   Assistant (`music.rooms` / `downstairs` are house-wide); the screens' state reads through roles; the rest of the
   ui.js split; labels still in English only.
+
+## Phase 4: what was done (20 Dec)
+
+Details and the security design in KNOWLEDGE §13 "The setup page". Branch `worktree-agent-aab30932067922c9a`, not
+merged.
+
+- **Done when, met (offline):** status, config forms with entity pickers, a raw YAML tab, the Home editor with a live
+  preview, the pairing steps and the log, at `/admin/` on the simulator port. Screenshots taken against the example
+  house only. This house's snapshots and routing are unchanged.
+- **Code:** `src/admin/` (`index.js` the router, `auth.js`, `configfile.js`, `pair.js`, `logs.js`, `preview.js` +
+  `preview-child.mjs`), `admin/` (index.html, admin.css, admin.js: plain files, no build), `src/ui/homeplan.js`,
+  `src/roommem.js`, `sim/draw.js` + `sim/screen.css` (the simulator's renderer and screen styles, split out of
+  sim.js / sim.css unchanged so the page reuses them), `settings.js` `describeSchema()`, `brain.js` `brainStatus()`
+  (last poll and its address, the last 12 requests from other machines, kind only, never a query).
+- **Decisions.**
+  - Applying a saved config is a restart: the config is read once at import (config.js exports constants). Only with
+    `NEEO_SUPERVISED=1` (set in deploy/compose.yml) does the page restart the server (exit 75, after touching
+    reload-now); otherwise it says "restart by hand". No in-process reload.
+  - The preview is `src/ui/homeplan.js`: Home's layout from `homeLayout()` (the remote's own maths, so it follows
+    `home.rows`) as the simulator's element model, drawn by the simulator's renderer. The simulator's own Home ignores
+    `home.rows`; changing that would change this house's sim snapshots, so it is not done here (open question).
+  - The preview and the save check load the unsaved config in a child process (a temp copy, mode 600, network
+    stubbed), because settings.js loads at import. A save is refused if the server's own config.js would not load it.
+  - A form save merges into the YAML document, so comments stay (the yaml library may move a trailing comment onto
+    its own line); the raw tab writes the text as given.
+  - Sessions are stateless signed cookies (HMAC of the token): they survive restarts; changing the token logs
+    everyone out.
+  - Entities come from the server's live HA states; when the websocket is down, one read-only GET `/api/states`.
+    Only ids and names are returned.
+  - `/api/action` (the simulator's): left without login. Proposal, not done: refuse cross-origin browser POSTs (see
+    KNOWLEDGE §13).
+- **Left for Phase 5:** the HA add-on's options (`admin_token`, supervised by default), the GHCR image (Dockerfile
+  already copies `admin/`), a fresh-install walk-through using only the page, tools/deploy-nas copying dev's config
+  over prod's (see the open question in KNOWLEDGE §13), the rest of the ui.js split, translations.
 
 ## Rules for the public code
 

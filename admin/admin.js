@@ -1,0 +1,598 @@
+// The setup page (Phase 4). Plain DOM, no build step. Every piece of text from the server or the config goes into the
+// page as text (textContent, input values), never as markup; the only markup set from strings is the server's own
+// icon set. The Home preview is drawn by the simulator's renderer (/sim/draw.js).
+import { renderEls, iconSvg } from '/sim/draw.js';
+
+const app = document.getElementById('app');
+const S = {
+  view: location.hash.slice(1) || 'status', icons: {}, simIcons: {}, status: null, cfg: null, work: null, savedJson: '',
+  problems: [], effective: null, section: 0, ents: new Map(), players: null, timers: [], theme: 'night', room: 0, raw: null
+};
+
+// ── tiny DOM helpers ─────────────────────────────────────────────────
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k instanceof Node ? k : String(k));
+  return el;
+}
+/** An icon from the server's fixed set (Lucide). */
+function ico(name, size = 20) {
+  const s = document.createElement('span');
+  s.style.display = 'inline-flex';
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = iconSvg(S.icons, name, 'currentColor', size);
+  return s;
+}
+let toastT;
+function toast(text, bad = false) {
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.toggle('bad', bad); t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 2600);
+}
+const ago = (t) => {
+  if (!t) return 'never';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
+};
+const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+// ── the API ──────────────────────────────────────────────────────────
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {};
+  try { j = await r.json(); } catch { /* not JSON */ }
+  if (r.status === 401 && !path.endsWith('/login')) { gate(); throw new Error('log in first'); }
+  return { status: r.status, ok: r.ok, ...j };
+}
+
+// ── paths in the config ("lights[1].id" as the server names them) ──
+const pathStr = (p) => p.reduce((s, k) => (typeof k === 'number' ? `${s}[${k}]` : s ? `${s}.${k}` : k), '');
+function getIn(o, p) { for (const k of p) { if (o == null) return undefined; o = o[k]; } return o; }
+function setIn(p, v) {
+  let o = S.work;
+  for (let i = 0; i < p.length - 1; i++) { if (o[p[i]] == null || typeof o[p[i]] !== 'object') o[p[i]] = typeof p[i + 1] === 'number' ? [] : {}; o = o[p[i]]; }
+  const k = p.at(-1);
+  if (v === undefined || v === '') { if (Array.isArray(o)) o[k] = v; else delete o[k]; } else o[k] = v;
+  changed();
+}
+
+// ── start: which screen ──────────────────────────────────────────────
+async function boot() {
+  [S.icons, S.simIcons] = await Promise.all([fetch('/admin/api/icons').then((r) => r.json()).catch(() => ({})), fetch('/api/icons').then((r) => r.json()).catch(() => ({}))]);
+  const s = await api('/admin/api/session');
+  if (!s.enabled) return disabled(s);
+  if (!s.authed) return gate();
+  shell();
+}
+function disabled(s) {
+  app.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'card' },
+    h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup is switched off'),
+    h('p', {}, `The setup page is disabled: ${s.why ?? 'no admin token'}.`),
+    h('p', { class: 'muted' }, s.how ?? ''),
+    h('p', { class: 'muted' }, 'It is never open without a token: it can change the house\'s config.'))));
+}
+function gate() {
+  stopTimers();
+  const input = h('input', { type: 'password', autocomplete: 'current-password', required: true, id: 'token', 'aria-describedby': 'gatemsg' });
+  const msg = h('p', { class: 'f err', id: 'gatemsg', role: 'alert' });
+  const form = h('form', { onsubmit: async (ev) => {
+    ev.preventDefault();
+    msg.textContent = '';
+    const r = await api('/admin/api/login', { token: input.value });
+    if (r.ok) { input.value = ''; shell(); } else msg.textContent = r.error ?? 'That did not work';
+  } },
+  h('label', { class: 'f', for: 'token' }, h('span', {}, 'Admin token'), input, h('span', { class: 'doc' }, 'NEEO_ADMIN_TOKEN from the server\'s environment.')),
+  msg, h('button', { class: 'ab primary', type: 'submit' }, 'Log in'));
+  app.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'card' }, h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup'), form)));
+  input.focus();
+}
+
+const VIEWS = [
+  ['status', 'Status', 'shield-check'], ['config', 'Config', 'settings-2'], ['home', 'Home screen', 'house'],
+  ['pair', 'Pair a remote', 'link-2'], ['logs', 'Log', 'file-text']
+];
+function shell() {
+  const nav = VIEWS.map(([id, name, icon]) => h('button', { class: 'nav', 'data-view': id, onclick: () => go(id) }, ico(icon), name));
+  const main = h('main', { class: 'main', id: 'main', tabindex: '-1' });
+  app.replaceChildren(h('div', { class: 'shell' },
+    h('nav', { class: 'side', 'aria-label': 'Sections' },
+      h('div', { class: 'brand' }, h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup')),
+      ...nav, h('div', { class: 'spacer' }),
+      h('button', { class: 'nav', onclick: async () => { await api('/admin/api/logout', {}); gate(); } }, ico('log-out'), 'Log out')),
+    main));
+  go(S.view);
+}
+function stopTimers() { for (const t of S.timers) clearInterval(t); S.timers = []; }
+async function go(view) {
+  if (!VIEWS.some(([id]) => id === view)) view = 'status';
+  S.view = view; history.replaceState(null, '', `#${view}`);
+  stopTimers();
+  for (const b of document.querySelectorAll('.nav[data-view]')) { if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+  const main = document.getElementById('main');
+  main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  try { await ({ status: viewStatus, config: viewConfig, home: viewHome, pair: viewPair, logs: viewLogs })[view](main); }
+  catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
+}
+const head = (title, text, ...actions) => h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), text ? h('p', {}, text) : null), actions.length ? h('div', { class: 'actions' }, ...actions) : null);
+
+// ── Status ───────────────────────────────────────────────────────────
+async function viewStatus(main) {
+  const body = h('div', { class: 'grid' });
+  main.replaceChildren(head('Status', 'What the server is doing now. It refreshes by itself.'), body);
+  const draw = async () => {
+    const s = await api('/admin/api/status');
+    if (!s.ok) throw new Error(s.error ?? 'no status');
+    S.status = s;
+    const b = s.brain, f = s.firmware;
+    const mode = b.standalone ? 'Standalone' : b.mode === 'ours' ? 'Relay, our screens' : b.mode === 'test' ? 'Relay, test screens' : 'Relay';
+    const pollFresh = b.lastPoll && Date.now() - b.lastPoll < 120_000;
+    const sw = (label, sub, key, on) => h('label', { class: 'switch' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, sub)),
+      h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: async (ev) => {
+        const r = await api('/admin/api/switch', { [key]: ev.target.checked });
+        toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}. The remote reloads at its next poll.` : r.error, !r.ok); draw();
+      } }));
+    body.replaceChildren(
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Brain'), h('p', { class: 'big' }, mode),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'Hardware brain'), h('dd', {}, b.standalone ? 'not used (no brain needed after pairing)' : b.brainIp || 'not set (brain.ip)'),
+          b.upstream ? [h('dt', {}, 'Passing on to'), h('dd', {}, b.upstream)] : null,
+          h('dt', {}, 'Config file'), h('dd', { class: 'mono' }, s.config ?? ''))),
+      h('section', { class: pollFresh ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote'),
+        h('p', { class: pollFresh ? 'big amber' : 'big' }, b.lastPoll ? `Polled ${ago(b.lastPoll)}` : 'Not seen yet'),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'From'), h('dd', { class: 'mono' }, b.lastPollIp ?? '-'),
+          h('dt', {}, 'Our screens'), h('dd', {}, b.oursLoaded ? (b.layoutStale ? 'loaded, but an older layout: reload the remote' : 'loaded') : 'not loaded'),
+          h('dt', {}, 'Room'), h('dd', {}, s.room?.rooms?.[s.room.index] ?? '-'))),
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Firmware'),
+        h('dl', { class: 'kv' },
+          h('dt', {}, 'Offered'), h('dd', {}, f.offered),
+          h('dt', {}, 'Running'), h('dd', {}, f.running ?? 'not known'),
+          h('dt', {}, 'Last download'), h('dd', {}, f.served ? `${f.served.build} · ${ago(f.served.at)}${f.served.who ? ` · ${f.served.who}` : ''}` : 'none yet'))),
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
+        h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
+        h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used'))),
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
+        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
+        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
+        h('div', { class: 'row' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
+          h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
+      ...(s.pendingApply ? [applyCard(s)] : [])
+    );
+  };
+  await draw();
+  S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
+}
+function applyCard(s) {
+  return h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'Config'), h('p', { class: 'big amber' }, 'Saved, not applied'),
+    s.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply')
+      : h('p', {}, 'Restart the server by hand to apply it (it reads the config at start).'));
+}
+async function restart() {
+  const r = await api('/admin/api/restart', {});
+  if (!r.ok) return toast(r.error, true);
+  toast('Restarting… this page comes back in a few seconds');
+  setTimeout(function wait() { fetch('/admin/api/session').then((x) => (x.ok ? location.reload() : setTimeout(wait, 1500))).catch(() => setTimeout(wait, 1500)); }, 2500);
+}
+
+// ── Config ───────────────────────────────────────────────────────────
+const SECTIONS = [
+  ['Rooms', ['room', 'rooms']], ['Lights', ['lights', 'light_levels', 'scene_light', 'all_off', 'light_pause']],
+  ['Scenes', ['scenes', 'house_scenes', 'home_scene_row']], ['Speakers', ['music']], ['TV', ['tv']], ['Apple TV', ['apple_tv']],
+  ['Cameras', ['cameras']], ['Doorbell', ['doorbell']], ['Home rows', ['home']], ['Providers', ['providers']], ['IR', ['ir']],
+  ['Server', ['server', 'brain', 'remote', 'theme']], ['Raw YAML', null]
+];
+async function loadConfig() {
+  const c = await api('/admin/api/config');
+  if (!c.ok) throw new Error(c.error ?? 'no config');
+  S.cfg = c; S.work = structuredClone(c.config ?? {}); S.savedJson = JSON.stringify(S.work); S.problems = c.problems ?? []; S.effective = c.effective; S.raw = null;
+}
+const dirty = () => JSON.stringify(S.work) !== S.savedJson;
+let checkT;
+function changed() {
+  clearTimeout(checkT);
+  checkT = setTimeout(async () => {
+    const r = await api('/admin/api/check', { config: S.work });
+    S.problems = r.problems ?? []; if (r.effective) S.effective = r.effective;
+    showProblems();
+    if (S.view === 'home') previewSoon();
+  }, 350);
+  const st = document.getElementById('savestate');
+  if (st) { st.textContent = dirty() ? 'Unsaved changes' : 'No changes'; st.classList.toggle('dirty', dirty()); }
+}
+function showProblems() {
+  const box = document.getElementById('problems');
+  for (const el of document.querySelectorAll('.bad-field')) el.classList.remove('bad-field');
+  for (const el of document.querySelectorAll('[data-errfor]')) el.remove();
+  for (const p of S.problems) {
+    const f = document.querySelector(`[data-path="${CSS.escape(p.path)}"]`);
+    if (f) { f.classList.add('bad-field'); f.append(h('span', { class: 'err', 'data-errfor': p.path }, p.message)); }
+  }
+  for (const t of document.querySelectorAll('.tab[data-keys]')) {
+    const keys = t.dataset.keys.split(',');
+    const n = S.problems.filter((p) => keys.includes(p.path.split(/[.[]/)[0])).length;
+    t.querySelector('.count')?.remove();
+    if (n) t.append(h('span', { class: 'count' }, String(n)));
+  }
+  if (!box) return;
+  if (!S.problems.length) { box.replaceChildren(); box.hidden = true; return; }
+  box.hidden = false;
+  box.replaceChildren(h('h3', {}, ico('triangle-alert', 18), `${S.problems.length} problem${S.problems.length > 1 ? 's' : ''}: the config cannot be saved yet`),
+    ...S.problems.slice(0, 30).map((p) => h('button', { type: 'button', onclick: () => jumpTo(p.path) }, p.path ? h('span', { class: 'path' }, p.path) : null, p.message)));
+}
+function jumpTo(path) {
+  const top = path.split(/[.[]/)[0];
+  const i = SECTIONS.findIndex(([, keys]) => keys?.includes(top));
+  if (i >= 0 && i !== S.section && S.view === 'config') { S.section = i; drawSection(); }
+  const f = document.querySelector(`[data-path="${CSS.escape(path)}"]`);
+  f?.scrollIntoView({ block: 'center' }); f?.querySelector('input,select,textarea')?.focus();
+}
+async function save(body) {
+  const r = await api('/admin/api/config', body);
+  if (!r.ok) {
+    S.problems = r.problems ?? [{ path: '', message: r.error ?? 'not saved' }];
+    showProblems();
+    return toast(r.error ?? 'Not saved', true);
+  }
+  await loadConfig();
+  toast(`Saved. The old file is kept as ${r.backup}`);
+  return r;
+}
+function saveBar() {
+  const supervised = S.cfg.supervised;
+  return h('div', { class: 'savebar' },
+    h('span', { class: `state${dirty() ? ' dirty' : ''}`, id: 'savestate' }, dirty() ? 'Unsaved changes' : S.cfg.pendingApply ? 'Saved; not applied until the server restarts' : 'No changes'),
+    h('button', { class: 'ab', onclick: async () => { await loadConfig(); go(S.view); } }, 'Discard'),
+    h('button', { class: 'ab primary', onclick: async () => {
+      const r = await save({ config: S.work });
+      if (r) go(S.view);
+    } }, ico('save', 18), 'Save'),
+    S.cfg.pendingApply ? (supervised ? h('button', { class: 'ab', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : h('span', { class: 'muted', style: 'font-size:13px' }, 'Restart the server to apply')) : null);
+}
+async function viewConfig(main) {
+  await loadConfig();
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, SECTIONS.map(([name, keys], i) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(i === S.section), 'data-keys': keys?.join(',') ?? '', onclick: () => { S.section = i; drawSection(); } }, name)));
+  main.replaceChildren(head('Config', `${S.cfg.file}: the house's settings. Each field is checked by the server's own schema; nothing is written until you save, and the old file is kept.`),
+    h('div', { class: 'problems', id: 'problems', hidden: true }), tabs, h('div', { id: 'section', class: 'form' }), saveBar());
+  if (S.cfg.parseError) S.section = SECTIONS.length - 1;
+  drawSection();
+}
+function drawSection() {
+  const box = document.getElementById('section');
+  for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t === document.querySelectorAll('.tab')[S.section]));
+  const [, keys] = SECTIONS[S.section];
+  if (!keys) { box.replaceChildren(rawEditor()); showProblems(); return; }
+  const sch = S.cfg.schema.fields;
+  box.replaceChildren(...keys.map((k) => topGroup(k, sch[k])));
+  showProblems();
+}
+function rawEditor() {
+  const ta = h('textarea', { class: 'raw', spellcheck: 'false', 'aria-label': 'The config as YAML', value: S.raw ?? S.cfg.text, oninput: (ev) => { S.raw = ev.target.value; } });
+  return h('div', { class: 'group' },
+    h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, 'Raw YAML'), h('p', {}, 'The file as it is, comments and all. Saving checks it the same way as the forms.'))),
+    dirty() ? h('p', { class: 'result bad' }, 'The forms have unsaved changes: saving the YAML here replaces them.') : null,
+    S.cfg.parseError ? h('p', { class: 'result bad' }, `The file does not parse: ${S.cfg.parseError}`) : null,
+    ta,
+    h('div', { class: 'inline' },
+      h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/check', { text: ta.value }); S.problems = r.problems ?? []; showProblems(); toast(S.problems.length ? `${S.problems.length} problem(s)` : 'The YAML is good'); } }, 'Check'),
+      h('button', { class: 'ab primary', onclick: async () => { const r = await save({ text: ta.value }); if (r) go('config'); } }, ico('save', 18), 'Save the YAML')));
+}
+
+/** A top-level section: present or not (optional sections can be added and removed). */
+function topGroup(key, node) {
+  const v = S.work[key];
+  const g = h('section', { class: 'group', 'data-path': key });
+  const title = h('div', {}, h('h3', {}, label(key)), h('p', {}, node.doc));
+  // a plain value (an entity id, a number): its input, empty = the default
+  if (!['obj', 'list', 'dict'].includes(node.kind)) { g.removeAttribute('data-path'); g.append(field(node, [key], key)); return g; }
+  if (v === undefined || v === null) {
+    g.append(h('div', { class: 'ghead' }, title, h('button', { class: 'ab small', onclick: () => { setIn([key], node.kind === 'list' ? [] : {}); drawSection(); } }, ico('plus', 16), 'Add')),
+      h('p', { class: 'empty' }, node.optional ? 'Not set: the default applies.' : 'Missing: this section is needed.'));
+    return g;
+  }
+  g.append(h('div', { class: 'ghead' }, title, node.optional ? h('button', { class: 'ab small ghost', onclick: () => { setIn([key], undefined); drawSection(); } }, ico('trash-2', 16), 'Remove') : null));
+  g.append(fieldBody(node, [key]));
+  return g;
+}
+/** The editor for a value at `p` (its node from the schema). */
+function fieldBody(node, p) {
+  const v = getIn(S.work, p);
+  if (node.kind === 'obj') {
+    const simple = [], nested = [];
+    for (const [k, n] of Object.entries(node.fields)) (['obj', 'list', 'dict'].includes(n.kind) ? nested : simple).push(field(n, [...p, k], k));
+    return h('div', { class: 'form' }, simple.length ? h('div', { class: 'fields' }, simple) : null, ...nested);
+  }
+  if (node.kind === 'list') return listBody(node, p, v);
+  if (node.kind === 'dict') return dictBody(node, p, v);
+  return field(node, p, String(p.at(-1)));
+}
+function field(node, p, name) {
+  const ps = pathStr(p), v = getIn(S.work, p);
+  if (['obj', 'list', 'dict'].includes(node.kind)) {
+    const g = h('div', { class: 'group', 'data-path': ps });
+    const title = h('div', {}, h('h3', {}, label(name)), h('p', {}, node.doc));
+    if (v == null) {
+      g.append(h('div', { class: 'ghead' }, title, h('button', { class: 'ab small', onclick: () => { setIn(p, node.kind === 'list' ? [] : {}); drawAgain(); } }, ico('plus', 16), 'Add')));
+      return g;
+    }
+    g.append(h('div', { class: 'ghead' }, title, node.optional ? h('button', { class: 'ab small ghost', onclick: () => { setIn(p, undefined); drawAgain(); } }, ico('trash-2', 16), 'Remove') : null), fieldBody(node, p));
+    return g;
+  }
+  const id = `f-${ps.replace(/[^\w-]/g, '_')}`;
+  return h('label', { class: 'f', 'data-path': ps, for: id }, h('span', {}, label(name)), input(node, p, v, id), h('span', { class: 'doc' }, node.doc + (node.def !== undefined && node.kind !== 'bool' ? ` (default ${node.def})` : '')));
+}
+const label = (k) => { const s = String(k).replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
+function drawAgain() { if (S.view === 'config') drawSection(); else go(S.view); }
+/** One input for a plain value. */
+function input(node, p, v, id) {
+  const opt = (value, text, sel) => h('option', { value, selected: sel }, text);
+  if (node.kind === 'bool') {
+    return h('select', { id, onchange: (ev) => setIn(p, ev.target.value === '' ? undefined : ev.target.value === 'yes') },
+      opt('', node.optional ? `default${node.def !== undefined ? ` (${node.def ? 'yes' : 'no'})` : ''}` : 'choose', v == null), opt('yes', 'Yes', v === true), opt('no', 'No', v === false));
+  }
+  if (node.kind === 'enum') {
+    return h('select', { id, onchange: (ev) => setIn(p, ev.target.value || undefined) },
+      opt('', node.optional ? `default${node.def !== undefined ? ` (${node.def})` : ''}` : 'choose', v == null), ...node.values.map((x) => opt(x, x, v === x)));
+  }
+  if (node.kind === 'num') {
+    return h('input', { id, type: 'number', value: v ?? '', min: node.min ?? null, max: node.max ?? null, step: node.int ? '1' : 'any', placeholder: node.def ?? '',
+      onchange: (ev) => setIn(p, ev.target.value === '' ? undefined : Number(ev.target.value)) });
+  }
+  if (node.kind === 'either') {
+    // a name, or the full form: typed as text; { ... } or [ ... ] is read as JSON
+    const asText = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return h('input', { id, type: 'text', value: asText, spellcheck: 'false', placeholder: node.a.values ? node.a.values.join(' / ') : 'a name, or {"action": ...} as JSON',
+      onchange: (ev) => setIn(p, jsonish(ev.target.value)) });
+  }
+  if (node.kind === 'any' || node.kind === 'target') {
+    const asText = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return h('input', { id, type: 'text', value: asText, spellcheck: 'false', placeholder: node.kind === 'target' ? 'light.kitchen, or ["a.b", "c.d"]' : 'JSON', onchange: (ev) => setIn(p, jsonish(ev.target.value)) });
+  }
+  // text, URLs, entity ids (with Home Assistant's entities to pick from), Music Assistant player ids
+  const list = node.kind === 'entity' ? entityList(node.domains) : /Music Assistant player/i.test(node.doc) ? playerList() : null;
+  return h('input', { id, type: 'text', value: v ?? '', list, spellcheck: 'false', autocomplete: 'off', placeholder: node.def ?? node.hint ?? '',
+    onchange: (ev) => setIn(p, ev.target.value.trim() === '' ? undefined : ev.target.value.trim()) });
+}
+function jsonish(s) {
+  s = s.trim();
+  if (!s) return undefined;
+  if (/^[[{]/.test(s)) { try { return JSON.parse(s); } catch { toast('Not valid JSON: kept as text', true); } }
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : s;
+}
+/** A <datalist> of Home Assistant entities of these domains (fetched once per domain, read only). */
+function entityList(domains = []) {
+  const id = `ents-${domains.join('-') || 'all'}`;
+  if (!document.getElementById(id)) {
+    const dl = h('datalist', { id });
+    document.body.append(dl);
+    Promise.all(domains.map((d) => S.ents.get(d) ?? (S.ents.set(d, api(`/admin/api/entities?domain=${encodeURIComponent(d)}`)), S.ents.get(d))))
+      .then((rs) => dl.replaceChildren(...rs.flatMap((r) => r.entities ?? []).map((e) => h('option', { value: e.id }, e.name || e.id))))
+      .catch(() => {});
+  }
+  return id;
+}
+function playerList() {
+  if (!document.getElementById('ma-players')) {
+    const dl = h('datalist', { id: 'ma-players' });
+    document.body.append(dl);
+    api('/admin/api/players').then((r) => dl.replaceChildren(...(r.players ?? []).map((x) => h('option', { value: x.id }, x.name)))).catch(() => {});
+  }
+  return 'ma-players';
+}
+function moveIn(p, i, d) {
+  const arr = getIn(S.work, p), j = i + d;
+  if (!arr || j < 0 || j >= arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  changed(); drawAgain();
+}
+function listBody(node, p, arr = []) {
+  const of = node.of, items = (arr ?? []).map((x, i) => {
+    const ip = [...p, i];
+    const body = ['obj', 'list', 'dict'].includes(of.kind) ? h('div', { class: 'group', 'data-path': pathStr(ip) }, fieldBody(of, ip))
+      : h('label', { class: 'f', 'data-path': pathStr(ip) }, input(of, ip, x, `f-${pathStr(ip).replace(/[^\w-]/g, '_')}`));
+    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' },
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${i + 1} up`, onclick: () => moveIn(p, i, -1) }, ico('arrow-up', 16)),
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${i + 1} down`, onclick: () => moveIn(p, i, 1) }, ico('arrow-down', 16)),
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${i + 1}`, onclick: () => { getIn(S.work, p).splice(i, 1); changed(); drawAgain(); } }, ico('trash-2', 16))));
+  });
+  const full = node.max != null && (arr?.length ?? 0) >= node.max;
+  return h('div', { class: 'items' }, items.length ? items : h('p', { class: 'empty' }, 'None yet.'),
+    h('div', {}, h('button', { class: 'ab small', disabled: full, onclick: () => {
+      const a = getIn(S.work, p) ?? (setIn(p, []), getIn(S.work, p));
+      a.push(of.kind === 'obj' ? {} : of.kind === 'list' ? [] : ''); changed(); drawAgain();
+    } }, ico('plus', 16), full ? `At most ${node.max}` : 'Add')));
+}
+function dictBody(node, p, obj = {}) {
+  const entries = Object.keys(obj ?? {}).map((k) => {
+    const ip = [...p, k];
+    const body = ['obj', 'list', 'dict'].includes(node.of.kind) ? h('div', { class: 'group', 'data-path': pathStr(ip) }, h('h3', {}, k), fieldBody(node.of, ip))
+      : h('label', { class: 'f', 'data-path': pathStr(ip) }, h('span', {}, k), input(node.of, ip, obj[k], `f-${pathStr(ip).replace(/[^\w-]/g, '_')}`));
+    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' },
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${k}`, onclick: () => { delete getIn(S.work, p)[k]; changed(); drawAgain(); } }, ico('trash-2', 16))));
+  });
+  const name = h('input', { type: 'text', placeholder: node.keyHint ?? 'name', 'aria-label': 'New entry\'s name', spellcheck: 'false' });
+  return h('div', { class: 'items' }, entries.length ? entries : h('p', { class: 'empty' }, 'None yet.'),
+    h('div', { class: 'inline' }, h('label', { class: 'f' }, name), h('button', { class: 'ab small', onclick: () => {
+      const k = name.value.trim(); if (!k) return;
+      const o = getIn(S.work, p) ?? (setIn(p, {}), getIn(S.work, p));
+      if (!(k in o)) o[k] = node.of.kind === 'obj' ? {} : '';
+      changed(); drawAgain();
+    } }, ico('plus', 16), 'Add')));
+}
+
+// ── Home screen editor with the live preview ─────────────────────────
+const ROWS = { tv: ['TV', 'tv'], music: ['Music', 'music'], library: ['Library', 'layout-grid'], lights: ['Lights', 'lightbulb'], cameras: ['Cameras', 'video'], rooms: ['Rooms', 'house'] };
+const GLYPHS = () => S.cfg.schema.fields.home.fields.rows.of.b.fields.icon.values;
+async function viewHome(main) {
+  await loadConfig();
+  const ed = h('div', { class: 'form', id: 'homeform' });
+  const scr = h('div', { class: 'screen', 'data-theme': S.theme }), wrap = h('div', { class: 'pwrap' }, scr);
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(S.theme === t), onclick: (ev) => { S.theme = t; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(); } }, t === 'night' ? 'Night' : 'Day')));
+  const roomSel = h('select', { id: 'proom', 'aria-label': 'Room shown', onchange: (ev) => { S.room = Number(ev.target.value); previewSoon(); } });
+  const look = S.cfg.look;
+  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is drawn by the simulator from the unsaved config; nothing reaches the remote until you save and the server restarts.'),
+    h('div', { class: 'problems', id: 'problems', hidden: true }),
+    h('div', { class: 'homeed' }, ed,
+      h('aside', { class: 'preview', 'aria-label': 'Preview' }, h('div', { class: 'inline' }, seg, roomSel),
+        h('div', { class: 'frame' }, wrap), h('p', { class: 'note', id: 'pnote' }, `Layout as this server draws it: ${look.native ? 'rows (native)' : 'tiles'}${look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`))),
+    saveBar());
+  S.previewEl = scr;
+  drawHomeForm();
+  previewSoon(0);
+}
+/** home.rows as objects, the config's or (none set) the default rows. */
+function currentRows() {
+  const rows = S.work.home?.rows ?? S.effective?.rows?.map((r) => r.row) ?? [];
+  return rows.map((r) => (typeof r === 'string' ? { row: r, label: null, icon: null } : { row: r.row, label: r.label ?? null, icon: r.icon ?? null }));
+}
+function setRows(rows) {
+  S.work.home ??= {};
+  S.work.home.rows = rows.map((r) => (r.label || r.icon ? { row: r.row, ...(r.label ? { label: r.label } : {}), ...(r.icon ? { icon: r.icon } : {}) } : r.row));
+  changed();
+}
+function drawHomeForm() {
+  const ed = document.getElementById('homeform');
+  const shown = currentRows(), hidden = Object.keys(ROWS).filter((k) => !shown.some((r) => r.row === k));
+  const list = [...shown.map((r) => ({ ...r, on: true })), ...hidden.map((k) => ({ row: k, label: null, icon: null, on: false }))];
+  const rowEl = (r, i) => h('div', { class: `hrow${r.on ? '' : ' off'}`, 'data-path': r.on ? `home.rows[${i}]` : null },
+    h('button', { class: 'ab small icon ghost', 'aria-label': r.on ? `Hide ${ROWS[r.row][0]}` : `Show ${ROWS[r.row][0]}`, 'aria-pressed': String(r.on), onclick: () => {
+      const rows = currentRows();
+      if (r.on) rows.splice(i, 1); else rows.push({ row: r.row, label: null, icon: null });
+      setRows(rows); drawHomeForm();
+    } }, ico(r.on ? 'eye' : 'eye-off', 18)),
+    ico(ROWS[r.row][1], 20), h('span', { class: 'name' }, ROWS[r.row][0]),
+    h('input', { class: 'lbl', type: 'text', value: r.label ?? '', placeholder: 'Its name on Home', 'aria-label': `${ROWS[r.row][0]}: name on Home`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].label = ev.target.value.trim() || null; setRows(rows); } }),
+    h('select', { class: 'ico', 'aria-label': `${ROWS[r.row][0]}: glyph`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].icon = ev.target.value || null; setRows(rows); } },
+      h('option', { value: '' }, 'Its own glyph'), ...GLYPHS().map((g) => h('option', { value: g, selected: r.icon === g }, g))),
+    h('div', { class: 'moves' },
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} up`, disabled: !r.on || i === 0, onclick: () => { const rows = currentRows(); [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-up', 16)),
+      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} down`, disabled: !r.on || i >= shown.length - 1, onclick: () => { const rows = currentRows(); [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-down', 16))));
+  // the scene row: the top-level one, or a room's own
+  const rooms = S.work.rooms ?? null;
+  const sp = rooms?.[S.room]?.home_scene_row ? ['rooms', S.room, 'home_scene_row'] : ['home_scene_row']; // a room's own row, else the shared one
+  const row = getIn(S.work, sp) ?? [];
+  const eff = S.effective?.rooms?.[S.room] ?? S.effective?.rooms?.[0];
+  const choices = [...(S.effective?.house_scenes ?? []).map((x) => ({ k: x.key, name: `${x.name} (house scene)` })), ...(eff?.scenes ?? []).map((x) => ({ k: x.id, name: `${x.name} (lighting scene)` }))];
+  const nameOf = (k) => choices.find((c) => c.k === k)?.name ?? k;
+  const add = h('select', { 'aria-label': 'Add a scene to the row', disabled: row.length >= 4 || !choices.length, onchange: (ev) => { if (!ev.target.value) return; const a = getIn(S.work, sp) ?? []; a.push(ev.target.value); setIn(sp, a); drawHomeForm(); } },
+    h('option', { value: '' }, row.length >= 4 ? 'The row is full (4)' : choices.length ? 'Add a scene…' : 'No scenes in the config'), ...choices.filter((c) => !row.includes(c.k)).map((c) => h('option', { value: c.k }, c.name)));
+  const roomSel = document.getElementById('proom');
+  if (roomSel) roomSel.replaceChildren(...(S.effective?.rooms ?? []).map((r, i) => h('option', { value: i, selected: i === S.room }, r.name)));
+  if (roomSel) roomSel.hidden = (S.effective?.rooms?.length ?? 1) < 2;
+  ed.replaceChildren(
+    h('section', { class: 'group', 'data-path': 'home.rows' }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, 'Rows'), h('p', {}, 'Up to five, below the hero. A row the house has nothing for is refused when you save (the problems say which).'))),
+      h('div', { class: 'rowlist' }, list.map(rowEl)),
+      S.work.home?.rows ? h('div', {}, h('button', { class: 'ab small ghost', onclick: () => { delete S.work.home.rows; changed(); drawHomeForm(); } }, ico('rotate-ccw', 16), 'Back to the default rows')) : h('p', { class: 'doc muted' }, 'Default rows: every part this house has, in the usual order.')),
+    h('section', { class: 'group', 'data-path': pathStr(sp) }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, `Scene row${sp[0] === 'rooms' ? ` · ${rooms[S.room].name}` : ''}`),
+      h('p', {}, S.cfg.look.scenes ? 'The four buttons under the rows: house scenes or lighting scenes, in this order. Empty = no scene row.' : 'This server draws Home without the `scenes` option word: the scene places are the room\'s lighting scenes and All off. The list below is used once `native` and `scenes` are on.'))),
+      h('div', { class: 'items' }, row.length ? row.map((k, i) => h('div', { class: 'hrow srow' },
+        h('span', { class: 'num muted' }, String(i + 1)), ico('sparkles', 18), h('span', { class: 'name' }, nameOf(k)),
+        h('div', { class: 'moves' },
+          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} left`, disabled: i === 0, onclick: () => { const a = getIn(S.work, sp); [a[i - 1], a[i]] = [a[i], a[i - 1]]; changed(); drawHomeForm(); } }, ico('arrow-up', 16)),
+          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} right`, disabled: i === row.length - 1, onclick: () => { const a = getIn(S.work, sp); [a[i + 1], a[i]] = [a[i], a[i + 1]]; changed(); drawHomeForm(); } }, ico('arrow-down', 16)),
+          h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${nameOf(k)}`, onclick: () => { const a = getIn(S.work, sp); a.splice(i, 1); changed(); drawHomeForm(); } }, ico('trash-2', 16))))) : h('p', { class: 'empty' }, 'No scene row.'),
+      h('label', { class: 'f' }, add))));
+  showProblems();
+}
+let previewT, previewSeq = 0;
+function previewSoon(ms = 300) {
+  clearTimeout(previewT);
+  previewT = setTimeout(async () => {
+    const scr = S.previewEl; if (!scr) return;
+    const my = ++previewSeq;
+    scr.classList.add('wait');
+    const r = await api('/admin/api/preview', { config: S.work, theme: S.theme, room: S.room }).catch((e) => ({ ok: false, problems: [{ path: '', message: e.message }] }));
+    if (my !== previewSeq) return;
+    scr.classList.remove('wait');
+    const note = document.getElementById('pnote');
+    if (!r.ok) { if (note) note.textContent = `No preview while the config has problems (${(r.problems ?? []).length}).`; return; }
+    if (note) note.textContent = `Layout as this server draws it: ${r.model.plan.look === 'native' ? 'rows (native)' : 'tiles'}${S.cfg.look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`;
+    drawPreview(scr, r.model);
+  }, ms);
+}
+function drawPreview(scr, m) {
+  scr.dataset.theme = m.theme;
+  scr.style.background = m.bg;
+  const layer = h('div', { class: 'layer' });
+  // the simulator's renderer; nothing in the plan can be pressed or loads a picture
+  renderEls(m.els, layer, { svg: (n, c, z) => iconSvg(S.simIcons, n, c, z), setImg: () => {}, wirePress: (el) => { el.style.pointerEvents = 'none'; el.tabIndex = -1; } });
+  scr.replaceChildren(h('div', { class: 'bar0' }, h('span', {}, 'NEEO'), h('span', { class: 'num' }, '100%')), layer);
+}
+
+// ── Pairing ──────────────────────────────────────────────────────────
+async function viewPair(main) {
+  const st = await api('/admin/api/status');
+  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
+  const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const result = h('p', { class: 'result', role: 'status' });
+  const send = h('button', { class: 'ab primary', onclick: async () => {
+    send.disabled = true; result.className = 'result'; result.textContent = 'Asking the brain…';
+    const r = await api('/admin/api/pair', { brainIp: brain.value.trim(), serverIp: server.value.trim() });
+    send.disabled = false;
+    if (r.ok) { result.className = 'result good'; result.textContent = `The brain took it (${r.answer}). It now gives this server's address to the remote when the remote pairs.`; }
+    else { result.className = 'result bad'; result.textContent = r.error ?? `The brain did not take it (${r.status || 'no answer'}: ${r.answer}). Just after the brain starts it answers 502 for about 45 s: wait and send again.`; }
+  } }, ico('radio-tower', 18), 'Send to the brain');
+  const seen = h('div', { class: 'seen', 'aria-live': 'polite' });
+  const step = (title, ...body) => h('section', { class: 'card step' }, h('h3', {}, title), ...body);
+  main.replaceChildren(head('Pair a remote', 'The remote learns its server\'s address only when it pairs with a brain over the radio. These steps point it at this server. The button in step 2 is the only thing on this page that contacts a brain, and only when you press it.'),
+    h('div', { class: 'steps' },
+      step('Before you start', h('ul', {},
+        h('li', {}, 'The NEEO brain is plugged in, on the same network as this server, and the remote was paired with it once.'),
+        h('li', {}, 'This server answers the remote on port 3000 (HTTP) and 3201 (UDP); a firewall must let them through.'),
+        h('li', {}, 'Tested with firmware 0.53.8.'))),
+      step('Tell the brain about this server',
+        h('div', { class: 'inline' },
+          h('label', { class: 'f', for: 'brainip' }, h('span', {}, 'The brain\'s IP address'), brain),
+          h('label', { class: 'f', for: 'serverip' }, h('span', {}, 'This server\'s IP address'), server), send),
+        result,
+        h('p', { class: 'muted', style: 'font-size:13px' }, 'It sends overrideBrainHost to the brain; the brain answers WITH_GREAT_POWER_COMES_GREAT_RESPONSIBILITY. To undo it later, send the brain its own address.')),
+      step('Make the remote pair again', h('ol', {},
+        h('li', {}, 'Unplug the brain. Press keys on the remote until it says it is reconnecting. (If the remote already talks to a server like this one, stop that server too, or it keeps answering over Wi-Fi.)'),
+        h('li', {}, 'Plug the brain back in and wait about a minute, until it answers again.'),
+        h('li', {}, 'Send the address again with the button above: the brain forgets it when it restarts.'),
+        h('li', {}, 'On the remote, open the "can\'t communicate with brain" screen (tap a tile on the cached home screen), choose Change brain, then Pair, holding the remote next to the brain.'))),
+      step('Watch for the remote', h('p', { class: 'muted' }, 'Requests from anything but this machine, newest first. The remote is pointed here once it asks for gui_xml.'), seen),
+      step('After pairing', h('ul', {},
+        h('li', {}, 'On its first start against the brain this server keeps the brain\'s interface files; after that the brain is only needed to pair again.'),
+        h('li', {}, `Now: ${st.brain?.standalone ? 'standalone (no brain needed)' : 'relaying through the brain'}. Standalone is data/brain/standalone = on (see the README).`)))));
+  const draw = async () => {
+    const s = await api('/admin/api/status');
+    const list = s.brain?.seen ?? [];
+    const hit = list.find((x) => x.what === 'gui_xml' || x.what === 'guidata');
+    seen.replaceChildren(
+      hit ? h('p', { class: 'okline' }, ico('circle-check', 18), `Remote seen at ${clock(hit.at)} from ${hit.ip}`) : h('p', { class: 'muted' }, 'Nothing has asked for this server\'s screens yet.'),
+      ...list.slice(0, 8).map((x) => h('div', { class: 'line' }, h('span', { class: 'num muted' }, clock(x.at)), h('span', { class: 'num' }, x.ip), h('span', {}, `${x.what}${x.n > 1 ? ` ×${x.n}` : ''}`))));
+  };
+  await draw();
+  S.timers.push(setInterval(() => draw().catch(() => {}), 2000));
+}
+
+// ── Log ──────────────────────────────────────────────────────────────
+async function viewLogs(main) {
+  let lines = 300, follow = true;
+  const pre = h('pre', { class: 'log', tabindex: '0', 'aria-label': 'The remote log' });
+  const info = h('p', { class: 'muted', style: 'font-size:13px' });
+  const draw = async () => {
+    const r = await api(`/admin/api/logs?lines=${lines}`);
+    pre.replaceChildren(...(r.lines ?? []).flatMap((l) => { const m = /^(\S+Z) (.*)$/.exec(l); return m ? [h('span', { class: 't' }, m[1].slice(11, 19)), ` ${m[2]}\n`] : [`${l}\n`]; }));
+    info.textContent = r.missing ? 'No log yet (data/brain/remote.log).' : `${(r.lines ?? []).length} lines${r.left ? `, ${r.left} left out (they held XML)` : ''}. Airkeys and secrets are hidden.`;
+    if (follow) pre.scrollTop = pre.scrollHeight;
+  };
+  const sel = h('select', { 'aria-label': 'How many lines', onchange: (ev) => { lines = Number(ev.target.value); draw(); } }, [100, 300, 1000].map((n) => h('option', { value: n, selected: n === lines }, `${n} lines`)));
+  main.replaceChildren(head('Log', 'The end of data/brain/remote.log: what the remote asked for and what the server did.', sel,
+    h('label', { class: 'switch' }, h('span', {}, 'Follow'), h('input', { type: 'checkbox', role: 'switch', checked: true, onchange: (ev) => { follow = ev.target.checked; } })),
+    h('button', { class: 'ab', onclick: draw }, ico('refresh-cw', 18), 'Refresh')), info, pre);
+  await draw();
+  S.timers.push(setInterval(() => { if (follow) draw().catch(() => {}); }, 4000));
+}
+
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v && v !== S.view && document.getElementById('main')) go(v); });
+window.addEventListener('beforeunload', (ev) => { if (S.work && dirty()) { ev.preventDefault(); ev.returnValue = ''; } });
+boot().catch((e) => { app.replaceChildren(h('p', { class: 'boot' }, `Could not start: ${e.message}`)); });

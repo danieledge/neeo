@@ -12,6 +12,7 @@ COPY deploy/fonts /usr/share/fonts/neeo
 RUN fc-cache -f
 COPY src ./src
 COPY sim ./sim
+COPY admin ./admin
 COPY tools ./tools
 ENV NODE_ENV=production TZ=Europe/London
 CMD ["node", "src/server.js"]

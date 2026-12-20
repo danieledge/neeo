@@ -4,16 +4,23 @@
 //   POST /api/action { a }                     /api/events     server-sent events: change, popup, toast
 //   /img/<key>/...   images for the remote (PNG)
 //   :3000 + udp :3201  brain emulation for the real remote (src/brain.js; stage 1 relays to the real brain)
+//   /admin/          the setup page (src/admin/): needs NEEO_ADMIN_TOKEN, disabled without it
 import { ICONS } from './icons.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT } from './config.js';
-import { bus, run, startMusic, startHa, door } from './controller.js';
+import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
+import { bus, run, startMusic, startHa, door, music } from './controller.js';
 import { build, popup } from './screens.js';
 import { handleImage } from './images.js';
-import { startBrain } from './brain.js';
+import { startBrain, brainStatus, log as brainLog } from './brain.js';
+import { ha } from './ha.js';
+import { radioOn, dockAwake, radioSet, dockSet, uiOptions } from './ui.js';
+import { fwPatchWhich } from './fwpatch.js';
+import { configPath } from './settings.js';
+import { createAdmin, touchReload } from './admin/index.js';
 
 const SIM = fileURLToPath(new URL('../sim/', import.meta.url));
 const TYPES = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -34,9 +41,42 @@ async function body(req) {
   return s ? JSON.parse(s) : {};
 }
 
+// ── the setup page (Phase 4): src/admin/index.js, wired to the running server here ──
+const DATA = fileURLToPath(new URL('../data/', import.meta.url)), BRAIN_DIR = join(DATA, 'brain');
+const readText = (f) => { try { return readFileSync(f, 'utf8').trim(); } catch { return null; } };
+const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+/** Values that must never appear in an admin answer: the tokens in the environment, and the picture key. */
+const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PASSWORD|PASS|SECRET|_KEY|APIKEY|CREDENTIALS)$/i.test(k)).map(([, v]) => v), readText(join(DATA, 'img-key'))].filter((v) => v && v.length >= 8);
+const admin = createAdmin({
+  token: process.env.NEEO_ADMIN_TOKEN ?? '',
+  extraOrigins: (process.env.NEEO_ADMIN_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  configFile: configPath(), brainDir: BRAIN_DIR,
+  status: () => {
+    const served = readJson(join(BRAIN_DIR, 'fw-served.json'));
+    return {
+      brain: brainStatus(),
+      firmware: { offered: fwPatchWhich() ?? 'stock', running: readText(join(BRAIN_DIR, 'fw-running')), served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') } },
+      ha: { connected: ha.connected }, ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
+      switches: { radio: radioOn(), dock: dockAwake() },
+      room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
+      config: basename(configPath())
+    };
+  },
+  setRadio: radioSet, setDock: dockSet, reloadRemote: () => touchReload(BRAIN_DIR),
+  haStates: () => (ha.connected ? [...ha.states.values()] : null),
+  haUrl: process.env.HA_URL ?? '', haToken: process.env.HA_TOKEN ?? '',
+  maPlayers: () => [...music.players.values()].map((p) => ({ id: p.player_id, name: p.display_name ?? p.name ?? p.player_id })),
+  fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '),
+  publicHost: PUBLIC_HOST, secrets: SECRETS,
+  // applying a saved config is a restart: only when something starts the server again (compose: restart unless-stopped)
+  supervised: process.env.NEEO_SUPERVISED === '1',
+  restart: () => { touchReload(BRAIN_DIR); console.log('[admin] restarting to apply the saved config'); process.exit(75); }
+});
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin.handle(req, res, url);
     if (await handleImage(req, res, url)) return;
     if (url.pathname === '/') { res.writeHead(302, { Location: '/sim/' }).end(); return; }
     if (url.pathname === '/api/icons') return json(res, 200, ICONS);
@@ -78,4 +118,4 @@ const server = http.createServer(async (req, res) => {
 startHa();
 startBrain();
 startMusic().catch((e) => console.warn('[ma] start', e.message));
-server.listen(PORT, '0.0.0.0', () => console.log(`[neeo] listening on :${PORT}  simulator: http://localhost:${PORT}/sim/`));
+server.listen(PORT, '0.0.0.0', () => console.log(`[neeo] listening on :${PORT}  simulator: http://localhost:${PORT}/sim/  setup: http://localhost:${PORT}/admin/${admin.auth.enabled ? '' : ' (disabled: NEEO_ADMIN_TOKEN not set)'}`));

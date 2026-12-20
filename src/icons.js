@@ -22,3 +22,14 @@ for (const [ours, lucide] of Object.entries(MAP)) {
   const inner = svg.slice(svg.indexOf('>', svg.indexOf('<svg')) + 1, svg.lastIndexOf('</svg>')).trim();
   ICONS[ours] = { inner, filled: FILLED.has(ours) };
 }
+
+/** Lucide icons by their own names (the admin page's chrome, Phase 4): { name: { inner, filled: false } }. Only names
+ *  given here in code are read, never a name from a request. */
+export function lucideSet(names) {
+  const out = {};
+  for (const n of names) {
+    const svg = readFileSync(path.join(dir, `${n}.svg`), 'utf8');
+    out[n] = { inner: svg.slice(svg.indexOf('>', svg.indexOf('<svg')) + 1, svg.lastIndexOf('</svg>')).trim(), filled: false };
+  }
+  return out;
+}

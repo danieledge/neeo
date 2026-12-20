@@ -95,7 +95,23 @@ npm test
 
 Then point the remote at this server through the brain (`curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<this server>`, then re-pair; see KNOWLEDGE §8e) and set `data/brain/mode` to `ours`. `data/` is git-ignored: runtime state, the brain's captured files (which can contain your Wi-Fi password), firmware images and your house config (`data/config.yaml`).
 
-The simulator and action API have no login; keep them on your LAN.
+### The setup page
+
+`http://<server>:3210/admin/`: status (brain mode, the remote's last poll, firmware, Home Assistant and Music
+Assistant, the radio and dock switches, reload the remote), the config as forms with entity pickers (plus a raw YAML
+tab), the Home screen editor with a live preview, the pairing steps, and the log. It is off until you give it a token:
+
+| Variable | For |
+|---|---|
+| `NEEO_ADMIN_TOKEN` | the page's password, at least 16 characters (`openssl rand -hex 24`). Not set: the page is off and says so |
+| `NEEO_SUPERVISED=1` | set when something restarts the server when it exits (Docker `restart:`, systemd). The page can then apply a saved config by restarting; without it, it asks you to restart by hand |
+| `NEEO_ADMIN_ORIGIN` | only behind a reverse proxy that rewrites the Host: the page's public origin(s), comma-separated, e.g. `https://neeo.example.lan` |
+
+A save is checked by the same schema as at start (problems are shown by field), the old file is kept as
+`config.yaml.bak-<time>` (the last ten), and the new one is written with mode 600. The page never shows a token,
+airkey or Wi-Fi password, and the pairing button is the only thing on it that contacts a brain.
+
+The simulator and its action API (`/sim/`, `/api/action`) have no login; keep them on your LAN.
 
 ## Credits
 

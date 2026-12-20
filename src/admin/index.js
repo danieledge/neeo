@@ -1,0 +1,227 @@
+// The setup web page (Phase 4 of the generic release), served by the simulator's server under /admin/.
+//   GET  /admin/                 the page (static; it holds no data and asks /admin/api/session what to show)
+//   GET  /admin/api/session      { enabled, authed, why }                       (no login needed)
+//   POST /admin/api/login        { token } -> session cookie                    (Origin checked, 5 tries a minute)
+//   POST /admin/api/logout
+//   ... everything below needs the session cookie, and every POST the page's own Origin and a JSON body:
+//   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
+//   POST /admin/api/switch       { radio | dock: true / false }   POST /admin/api/reload   (the remote reloads)
+//   GET  /admin/api/config       the config (text and data), the schema as data, its problems
+//   POST /admin/api/check        { config | text } -> problems by path
+//   POST /admin/api/preview      { config, theme, room } -> Home's plan (src/ui/homeplan.js) for the simulator to draw
+//   POST /admin/api/config       { config | text } -> checked, backed up, written (mode 600)
+//   POST /admin/api/restart      applies a saved config (only when a supervisor restarts the server)
+//   GET  /admin/api/entities?domain=light    entity ids and names from Home Assistant (read only)
+//   GET  /admin/api/players      Music Assistant players (ids and names)
+//   POST /admin/api/pair         { brainIp, serverIp } -> overrideBrainHost on the brain (the only call to a brain)
+//   GET  /admin/api/logs?lines=  the end of data/brain/remote.log, cleaned (src/admin/logs.js)
+// Security: KNOWLEDGE §13. Every answer is JSON or a fixed file; no request names a file; every JSON answer is
+// checked against the known secret values before it leaves (a match is a 500, never the secret).
+import { readFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createAuth, createLimiter } from './auth.js';
+import { checkConfig, compactConfig, effectiveOf, parseText, readConfig, writeConfig } from './configfile.js';
+import { runPreview } from './preview.js';
+import { sendOverride, IPV4 } from './pair.js';
+import { tailLog } from './logs.js';
+import { describeSchema } from '../settings.js';
+import { lucideSet } from '../icons.js';
+
+const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
+const FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'] };
+const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio'];
+const HEADERS = {
+  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+  // inline styles only (the simulator's drawing sets sizes in style attributes); no inline script, nothing from elsewhere
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+};
+export const HOW_TO_ENABLE = 'Set NEEO_ADMIN_TOKEN in the server\'s environment to a long random string (at least 16 characters, e.g. the output of `openssl rand -hex 24`) and restart the server. Then open /admin/ and enter it.';
+
+class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; } }
+
+async function readBody(req, limit) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'send JSON (Content-Type: application/json)');
+  const parts = [];
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > limit) throw new HttpError(413, `too big (at most ${Math.round(limit / 1024)} KB)`);
+    parts.push(c);
+  }
+  try { const v = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch { /* below */ }
+  throw new HttpError(400, 'not a JSON object');
+}
+
+/**
+ * deps (all injected, so the tests run it with fakes):
+ *   token, configFile, brainDir, status(), setRadio(on), setDock(on), reloadRemote(), haStates() (array or null),
+ *   haUrl, haToken, maPlayers(), fetch, log(line), uiOptions() (words), publicHost, supervised, restart(), secrets(),
+ *   extraOrigins, now
+ */
+export function createAdmin(deps) {
+  const auth = createAuth({ token: deps.token, extraOrigins: deps.extraOrigins ?? [], now: deps.now });
+  const limiter = createLimiter({ now: deps.now });
+  const icons = lucideSet(CHROME);
+  const schema = describeSchema();
+  let restCache = { at: 0, states: null };
+  let lastPair = 0;
+  let pendingApply = false; // a config was saved since start: a restart applies it
+
+  const secretValues = () => (deps.secrets?.() ?? []).filter((s) => typeof s === 'string' && s.length >= 8);
+  function send(res, status, body, extra = {}) {
+    const text = JSON.stringify(body);
+    // the last guard: no known secret value ever leaves in an answer
+    if (secretValues().some((s) => text.includes(s))) {
+      deps.log?.('admin: an answer held a secret value and was refused');
+      res.writeHead(500, { ...HEADERS, 'Content-Type': 'application/json' }).end('{"error":"refused: the answer held a secret"}');
+      return;
+    }
+    res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...extra }).end(text);
+  }
+  const ipOf = (req) => String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  const secure = (req) => !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+
+  /** The config as the page edits it (the file's data, or the parse error), with its problems. */
+  function configNow() {
+    const c = readConfig(deps.configFile);
+    const words = new Set(String(deps.uiOptions?.() ?? '').split(/\s+/));
+    return {
+      file: c.file, format: c.format, text: c.text, config: c.raw, parseError: c.parseError, problems: c.raw ? checkConfig(c.raw) : [],
+      effective: c.raw ? effectiveOf(compactConfig(c.raw)) : null, schema, pendingApply, supervised: !!deps.supervised,
+      look: { native: words.has('native'), scenes: words.has('native') && words.has('scenes') }
+    };
+  }
+  /** The config a POST names: { config } (the forms) or { text } (raw YAML); { raw, text } or an HttpError. */
+  function configFrom(b) {
+    if (typeof b.text === 'string') {
+      const p = parseText(b.text);
+      if (p.error) throw new HttpError(400, 'the YAML does not parse', { problems: [{ path: '', message: p.error }] });
+      return { raw: compactConfig(p.raw), text: b.text };
+    }
+    if (b.config && typeof b.config === 'object' && !Array.isArray(b.config)) return { raw: compactConfig(b.config), text: null };
+    throw new HttpError(400, 'give config (data) or text (YAML)');
+  }
+  async function entities(domain) {
+    if (!/^[a-z_]{2,32}$/.test(domain ?? '')) throw new HttpError(400, 'domain: lower-case letters and _');
+    let states = deps.haStates?.() ?? null, source = 'ha';
+    if (!states && deps.haUrl && deps.haToken) {
+      // HA's websocket is down: its REST API, read only (GET /api/states), at most every 30 s
+      source = 'ha-rest';
+      if (Date.now() - restCache.at > 30_000) {
+        try {
+          const r = await deps.fetch(`${deps.haUrl.replace(/\/$/, '')}/api/states`, { headers: { Authorization: `Bearer ${deps.haToken}` }, signal: AbortSignal.timeout(8000) });
+          restCache = { at: Date.now(), states: r.ok ? await r.json() : null };
+        } catch { restCache = { at: Date.now(), states: null }; }
+      }
+      states = restCache.states;
+    }
+    if (!Array.isArray(states)) return { source: 'none', entities: [] };
+    // ids and names only: attributes can carry access tokens (entity_picture)
+    const list = states.filter((s) => typeof s?.entity_id === 'string' && s.entity_id.startsWith(`${domain}.`))
+      .map((s) => ({ id: s.entity_id, name: String(s.attributes?.friendly_name ?? '').slice(0, 80) }))
+      .sort((a, b) => a.id.localeCompare(b.id)).slice(0, 2000);
+    return { source, entities: list };
+  }
+
+  const routes = {
+    'GET /admin/api/status': () => ({ ...deps.status(), pendingApply, supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
+    'POST /admin/api/switch': (b) => {
+      if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
+      else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
+      else throw new HttpError(400, 'give radio or dock: true / false');
+      deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : `dock awake ${b.dock ? 'on' : 'off'}`}`);
+      return { ok: true };
+    },
+    'POST /admin/api/reload': () => { deps.reloadRemote(); deps.log?.('admin: reload-now (the remote reloads at its next poll)'); return { ok: true }; },
+    'GET /admin/api/config': () => configNow(),
+    'POST /admin/api/check': (b) => { const { raw } = configFrom(b); const problems = checkConfig(raw); return { problems, effective: problems.length ? null : effectiveOf(raw) }; },
+    'POST /admin/api/preview': async (b) => {
+      const { raw } = configFrom(b);
+      const problems = checkConfig(raw);
+      if (problems.length) return { ok: false, problems };
+      const r = await runPreview(raw, { options: deps.uiOptions?.() ?? '', theme: b.theme, room: b.room });
+      if (!r.ok) return { ok: false, problems: (r.errors ?? []).map((m) => ({ path: '', message: String(m) })) };
+      // the plan draws nothing from the house: no picture URLs, so nothing is fetched from a camera or a cover
+      for (const e of r.model.els) delete e.src;
+      delete r.model.bgImg;
+      return { ok: true, model: r.model };
+    },
+    'POST /admin/api/config': async (b) => {
+      const next = configFrom(b);
+      const problems = checkConfig(next.raw);
+      if (problems.length) throw new HttpError(400, `${problems.length} problem${problems.length > 1 ? 's' : ''} in the config: nothing was saved`, { problems });
+      // the server's own loader, in a child process: what the next start will do with this file
+      const loads = await runPreview(next.raw, { check: true });
+      if (!loads.ok) throw new HttpError(400, 'the config does not load: nothing was saved', { problems: (loads.errors ?? []).map((m) => ({ path: '', message: String(m) })) });
+      const w = writeConfig(deps.configFile, next);
+      pendingApply = true;
+      deps.log?.(`admin: config saved (${w.bytes} B), the old one kept as ${w.backup}`);
+      return { ok: true, backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+    },
+    'POST /admin/api/restart': () => {
+      if (!deps.supervised) throw new HttpError(409, 'this server is not run by a supervisor that would start it again (NEEO_SUPERVISED is not 1): restart it by hand');
+      deps.log?.('admin: restart asked for, to apply the config');
+      setTimeout(() => deps.restart(), 300);
+      return { ok: true };
+    },
+    'GET /admin/api/entities': (b, url) => entities(url.searchParams.get('domain')),
+    'GET /admin/api/players': () => ({ players: (deps.maPlayers?.() ?? []).slice(0, 200) }),
+    'POST /admin/api/pair': async (b) => {
+      const serverIp = b.serverIp ?? deps.publicHost;
+      if (!IPV4.test(String(b.brainIp ?? ''))) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.20');
+      if (!IPV4.test(String(serverIp ?? ''))) throw new HttpError(400, 'this server\'s address must be an IPv4 address');
+      if (Date.now() - lastPair < 3000) throw new HttpError(429, 'one at a time: wait a few seconds');
+      lastPair = Date.now();
+      const r = await sendOverride({ brainIp: b.brainIp, serverIp, fetch: deps.fetch });
+      deps.log?.(`admin: overrideBrainHost/${serverIp} sent to the brain at ${b.brainIp}: ${r.ok ? 'taken' : `not taken (${r.status} ${r.answer})`}`);
+      return r;
+    },
+    'GET /admin/api/logs': (b, url) => {
+      const n = Math.max(20, Math.min(1000, Number(url.searchParams.get('lines')) || 300));
+      return tailLog(join(deps.brainDir, 'remote.log'), n, secretValues());
+    }
+  };
+
+  async function handle(req, res, url) {
+    const p = url.pathname;
+    try {
+      if (p === '/admin') { res.writeHead(302, { Location: '/admin/' }).end(); return; }
+      if (req.method === 'GET' && FILES[p]) {
+        const [f, type] = FILES[p];
+        const buf = await readFile(join(WWW, f));
+        res.writeHead(200, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(buf);
+        return;
+      }
+      if (req.method === 'GET' && p === '/admin/api/icons') return send(res, 200, icons);
+      if (req.method === 'GET' && p === '/admin/api/session') return send(res, 200, { enabled: auth.enabled, authed: auth.sessionOk(req.headers.cookie), why: auth.why, how: auth.enabled ? null : HOW_TO_ENABLE });
+      if (!p.startsWith('/admin/api/')) return send(res, 404, { error: 'not found' });
+      if (!auth.enabled) return send(res, 403, { error: `the admin page is disabled: ${auth.why}`, how: HOW_TO_ENABLE });
+      if (req.method === 'POST' && !auth.originOk(req)) return send(res, 403, { error: 'refused: the request did not come from this page (Origin)' });
+      if (req.method === 'POST' && p === '/admin/api/login') {
+        const ip = ipOf(req);
+        if (limiter.blocked(ip)) return send(res, 429, { error: 'too many tries: wait a minute' });
+        const b = await readBody(req, 2048);
+        if (!auth.tokenOk(b.token)) { limiter.fail(ip); deps.log?.(`admin: wrong token from ${ip}`); return send(res, 401, { error: 'wrong token' }); }
+        limiter.clear(ip);
+        deps.log?.(`admin: login from ${ip}`);
+        return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookie(auth.issue(), secure(req)) });
+      }
+      if (req.method === 'POST' && p === '/admin/api/logout') return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookie(null, secure(req)) });
+      if (!auth.sessionOk(req.headers.cookie)) return send(res, 401, { error: 'log in first' });
+      const fn = routes[`${req.method} ${p}`];
+      if (!fn) return send(res, req.method === 'GET' || req.method === 'POST' ? 404 : 405, { error: 'not found' });
+      const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' ? 256 * 1024 : 8 * 1024) : {};
+      return send(res, 200, await fn(b, url));
+    } catch (e) {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...(e.extra ?? {}) });
+      console.error('[admin]', p, e);
+      return send(res, 500, { error: 'the server failed; see its log' });
+    }
+  }
+  return { handle, auth };
+}
+
+/** data/brain/reload-now: the remote reloads its interface at its next poll (brain.js). */
+export const touchReload = (brainDir) => writeFileSync(join(brainDir, 'reload-now'), '');
