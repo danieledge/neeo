@@ -210,7 +210,9 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       changed();
     },
     del() { if (!st.tokens.length) return false; st.tokens.pop(); st.last = null; changed(); return true; },
-    clear() { st.tokens = []; st.last = null; st.remote = null; changed(); },
+    clear() { st.tokens = []; st.last = null; st.remote = null; st.filter = 0; changed(); }, // 20 Dec: a new search is All again
+    /** Back to All (a new search: the screen opened with nothing typed). */
+    all() { if (st.filter) { st.filter = 0; st.page = 0; st.remote = null; changed(); } },
     /** The letter still open for another press of its key (multi-tap), or null. */
     open: () => (st.spell && st.last && now() - st.last.at < tap ? st.tokens[st.tokens.length - 1]?.ch ?? null : null),
     spell() { st.spell = !st.spell; st.last = null; return st.spell; },

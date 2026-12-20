@@ -147,6 +147,8 @@ const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${nam
 // ui-options: the old way everywhere.
 const REBUILT = new Set(['cams', 'cam', 'door']);
 function enter(name) {
+  // 20 Dec (Daniel): a new search starts on All, whatever the filter was last time (kept when coming back to one)
+  if (name === 'search' && SR.empty()) SR.all();
   // insurance: a layout sent more than 15 minutes ago is sent again (one blink), in case the remote ever lost it
   const old = [`z${name}_live`, `z${name}_live2`].some((id) => S.sent.has(id) && Date.now() - S.sent.get(id).at > 900_000);
   if (REBUILT.has(name) || old || uiOptions().has('reenter')) forget(name); else S.entering = true;
@@ -236,7 +238,14 @@ function searchRemote(q) {
   const types = SR.filterName() === 'Playlists' ? ['playlist'] : ['artist', 'album', 'track'], key = `${types}|${q.toLowerCase()}`;
   const hit = SEARCH_CACHE.get(key);
   if (hit && Date.now() - hit.at < 600_000) return hit.p;
-  const p = maSearch(q, 8, types);
+  let p = maSearch(q, 8, types);
+  // All (20 Dec, Daniel: search everything): playlists too. Their search takes about 4 s, so the fast answer shows
+  // first and the playlists are added to it when they come (the screen polls; results() reads st.remote each time)
+  if (SR.filterName() === 'All') {
+    const pl = maSearch(q, 4, ['playlist']).catch(() => []);
+    // added to the same list in place, so the cached answer has them too
+    p = p.then((items) => { pl.then((more) => { for (const m of more) if (!items.some((x) => x.uri === m.uri)) items.push(m); }); return items; });
+  }
   SEARCH_CACHE.set(key, { at: Date.now(), p }); p.catch(() => SEARCH_CACHE.delete(key));
   if (SEARCH_CACHE.size > 300) SEARCH_CACHE.delete(SEARCH_CACHE.keys().next().value);
   return p;
