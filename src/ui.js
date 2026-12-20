@@ -1049,9 +1049,10 @@ const SCREENS = {
       OK: { r: TA('zza.ok'), lp: TA('zzah.ok') }, BACK: { r: TA('zza.back'), lp: TA('zzah.back') }, MENU: { r: TA('zza.home'), lp: TA('zza.cc') },
       CHUP: { p: TA('zza.fwd') }, CHDOWN: { p: TA('zza.rew') }
     },
+    header: (c) => `<button x="380" y="0" height="70" width="100" frameColor="#00000000" onClick="${esc(TA('zzpower'))}" icoFont="ico28" icoChar="#${fwGlyph('power', 'ico28')}" icoColor="${A(c.ink1)}" activeIcoColor="${A(c.ink2)}"/>`,
     live() {
       const c = T(), tv = tvNow(), els = [], pend = tv.pending;
-      if (tv.on) els.push(roundBtn(384, 6, 80, 'power', TA('zzpower'))); // TV power, drawn like Home's (off: the big button is the power)
+      // 20 Dec (Daniel: "looks like it's floating"): TV power moved into the header, where Home has its gear
       // round 17, `heroart`: off (or showing art), the Frame itself, drawn (one static picture, fetched once)
       if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV', p: true, page: true })); // 19 Dec: opaque (a smaller picture class): the 300 kB see-through one was never fetched after a reload // 17 Dec: no wall square behind it (it showed as a box above the Frame)
       else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV', page: true })); // page: 20 Dec, black corners round an app icon

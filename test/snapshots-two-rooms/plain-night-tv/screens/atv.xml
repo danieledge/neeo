@@ -7,7 +7,6 @@
 <element key="kfps">
 </element>
 <screenContent id="zatv_live">
-<button image="neeo/c/1799ca8df91f4a8e" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzpower')" x="384" y="6" width="80" height="80" frameColor="#00000000"/>
 <button image="neeo/c/d6740014bbeaa897" placeholderText="TV" placeholderTextColor="#FF8A8780" onClick="TriggerAction('zza.play')" x="116" y="6" width="248" height="248" frameColor="#00000000"/>
 <button image="neeo/c/2c8af0364a4d6dab" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zza.play')" x="16" y="262" width="448" height="80" frameColor="#00000000"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF24252A" frameColor="#FF24252A" x="40" y="354" height="4" width="400" value="0"/>
