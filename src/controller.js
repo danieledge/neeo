@@ -211,6 +211,7 @@ export const unreliableApp = (bundle) => !!bundle && UNRELIABLE_NOW_PLAYING.incl
 
 // From ha-dash: the painting on the Frame now, and Netflix's real title (its watch-history scraper).
 export const tvExtra = { painting: null, netflix: null };
+const NETFLIX_GUESS = false;
 let paintingAt = 0, netflixAt = 0;
 export async function refreshTvExtra() {
   if (!TV.haDash) return; // no ha-dash configured: no painting, no Netflix title
@@ -222,7 +223,9 @@ export async function refreshTvExtra() {
   }
   const app = atvb.usable() ? atvb.atv.state.app?.id : ha.attr(APPLE_TV.media, 'app_id');
   if (app !== 'com.netflix.Netflix' && tvExtra.netflix) { tvExtra.netflix = null; netflixAt = 0; changed('atv', 'home'); }
-  if (tvAwake() && app === 'com.netflix.Netflix' && Date.now() - netflixAt > 2 * 60_000) {
+  // 20 Dec (Daniel): off. The scraper takes the first profile with anything watched today (dates only), so a child's
+  // Paw Patrol showed while Daniel watched something else; the app alone (icon, "Netflix") is never wrong
+  if (NETFLIX_GUESS && tvAwake() && app === 'com.netflix.Netflix' && Date.now() - netflixAt > 2 * 60_000) {
     netflixAt = Date.now();
     try { const j = await (await fetch(`${TV.haDash}/api/netflix/now-playing`, { signal: AbortSignal.timeout(30_000) })).json(); tvExtra.netflix = j.title ? j : null; changed('atv', 'home'); }
     catch { /* no scraper result */ }

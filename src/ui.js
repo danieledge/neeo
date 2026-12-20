@@ -18,6 +18,7 @@ import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus, setRoom } from './controller.js';
 import { maImage } from './ma.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
+import { img } from './images.js';
 import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
@@ -727,8 +728,23 @@ const lightPct = (l) => {
   const b = ha.attr(l.id, 'brightness');
   return b == null ? 100 : Math.round((b / 255) * 100);
 };
-function tvNow() {
+// 20 Dec (Daniel): an app opened from the remote shows at once. The bridge's app often stays on the old one (pyatv
+// learns the app from now-playing, and nothing plays yet), so the app we opened is shown until the bridge says anything
+// new (another app or another title: then it is the truth), the TV goes off, or 30 min pass.
+function launchStart(id, name) {
   const t = atvNow();
+  S.launch = { id, name, at: Date.now(), base: { appId: t.appId, app: t.app, title: t.title } };
+}
+function launched(t) {
+  const L = S.launch;
+  if (!L) return t;
+  const moved = t.appId !== L.base.appId || t.app !== L.base.app || t.title !== L.base.title;
+  if (!t.on || moved || Date.now() - L.at > 30 * 60_000) { S.launch = null; return t; }
+  const icon = L.id ? iconFor(L.id) : undefined, artFor = (n) => (icon ? img.ma(icon, n) : undefined);
+  return { ...t, app: L.name, appId: L.id, title: L.name, sub: Date.now() - L.at < 8000 ? 'Opening...' : 'Nothing playing', state: 'on', playing: false, paused: false, idle: true, progress: null, artSrc: artFor(84), artSrcBig: artFor(288), artAt: artFor };
+}
+function tvNow() {
+  const t = launched(atvNow());
   // a power press shows at once ("Turning on…"), until the socket's watts agree or 20 s pass
   if (S.power && (Date.now() > S.power.until || t.on === S.power.on)) S.power = null;
   const icon = t.appId ? iconFor(t.appId) : undefined;
@@ -1015,7 +1031,7 @@ const SCREENS = {
       if (tv.on) els.push(roundBtn(384, 6, 80, 'power', TA('zzpower'))); // TV power, drawn like Home's (off: the big button is the power)
       // round 17, `heroart`: off (or showing art), the Frame itself, drawn (one static picture, fetched once)
       if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV', p: true, page: true })); // 19 Dec: opaque (a smaller picture class): the 300 kB see-through one was never fetched after a reload // 17 Dec: no wall square behind it (it showed as a box above the Frame)
-      else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV' }));
+      else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV', page: true })); // page: 20 Dec, black corners round an app icon
       const sub = !ha.connected ? HA_OFF[2] : pend ? 'One moment' : tv.on ? [tv.app !== tv.title ? tv.app : null, tv.sub].filter(Boolean).join(' · ') : tvOffSub(tv);
       const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || TV_NAME : 'Turn on the TV';
       // round 15, `native`: the title card (a picture of two lines of text) is two native lines, set in place
@@ -1790,9 +1806,10 @@ function instantBack(t) {
   return vidV(x.name, x.k, x.via);
 }
 /** Lock the theme and return every screen of ours for gui_xml. */
-export function uiGuiXml() {
+export function uiGuiXml({ keepTheme = false } = {}) {
   // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
-  if (ha.connected) { S.theme = theme().name; try { writeFileSync(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
+  // 20 Dec: also on a reconnect (brain.js): the remote keeps the page it has, so the pictures keep matching it
+  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeFileSync(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
   const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
   INSTANT_ACTS.clear();
   for (const [name, d] of Object.entries(SCREENS)) {
@@ -2768,7 +2785,7 @@ export function uiAction(id) {
       if (verb === 'app') {
         // round 10: the Apple TV screen's own app buttons, started exactly as from the Apps screen
         const app = hold ? null : APPLE_TV.quickApps.find((x) => x.key === a1);
-        if (app && throttle(`atv.app.${app.key}`, 1500)) { exec(`atv.app:${app.id}`); say(`Opening ${app.name}`); }
+        if (app && throttle(`atv.app.${app.key}`, 1500)) { launchStart(app.id, app.name); exec(`atv.app:${app.id}`); say(`Opening ${app.name}`); }
         return true;
       }
       if (!['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'play', 'fwd', 'rew', 'cc'].includes(verb)) return true;
@@ -2778,7 +2795,7 @@ export function uiAction(id) {
     case 'zzapps': {
       if (verb === 'pgn' || verb === 'pgp') { here('apps'); S.page.apps += verb === 'pgn' ? 1 : -1; return true; }
       const app = apps()[(S.page.apps ?? 0) * APPS_PER + n];
-      if (app) { exec(`atv.app:${app.id ?? app.name}`); say(`Opening ${app.name}`); }
+      if (app) { launchStart(app.id, app.name); exec(`atv.app:${app.id ?? app.name}`); say(`Opening ${app.name}`); }
       return true;
     }
     case 'zzlib': if (KINDS[n]) { S.listKind = KINDS[n][0]; S.page.list = 0; S.mem.lib = n; } return true;

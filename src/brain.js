@@ -168,7 +168,7 @@ export function topLevel(xml) {
 
 const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo', 'regulatory'];
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
-export function buildOursGui(brainXml) {
+export function buildOursGui(brainXml, { keepTheme = false } = {}) {
   const items = topLevel(brainXml);
   const one = (name) => { const x = items.filter((it) => it.name === name); if (x.length !== 1) throw new Error(`brain gui_xml: ${x.length} <${name}>`); return x[0]; };
   for (const n of ['keypadMapping', 'header', 'guiConfig', 'appConfig', 'font-styles']) one(n);
@@ -176,7 +176,7 @@ export function buildOursGui(brainXml) {
   for (const p of ['PowerOffConfirm', 'charging_screen']) if (!items.some((it) => it.name === 'popupStyle' && it.id === p)) throw new Error(`brain gui_xml: no popup ${p}`);
   const startId = /startScreenId="([^"]+)"/.exec(one('guiConfig').xml)?.[1];
   if (!startId || !/^\d+$/.test(startId)) throw new Error('brain gui_xml: no startScreenId');
-  const ours = uiGuiXml(); // locks the theme
+  const ours = uiGuiXml({ keepTheme }); // locks the theme (not on a reconnect)
   const t = uiTheme();
   const kept = items.filter((it) => it.name !== 'screen' || KEEP_SCREENS.includes(it.id)).map((it) => {
     // the brain's rooms and recipes are gone: whatever pointed at its start screen (HOME on the settings screens,
@@ -259,10 +259,10 @@ function crashGuard(req, url) {
   // After a restart of THIS server the remote's open connections break and it checks in again with the same
   // query-less fetch without having booted (seen 2026-12-13 22:43:10): that one is not a boot.
   // 17 Dec: 45 s was too short (a reconnect came 46 s after a restart and counted), now 120 s
-  if (Date.now() - STARTED < 120_000) { log('gui_xml without a query just after our own restart: a reconnect, not counted as a boot'); return; }
+  if (Date.now() - STARTED < 120_000) { log('gui_xml without a query just after our own restart: a reconnect, not counted as a boot'); return 'reconnect'; }
   // 17 Dec 20:48: POWER held, Cancel in our question, and 2.6 s after the hold the remote fetched gui_xml without a
   // query (no boot: it kept reporting focus at once). A fetch within 30 s of a POWER hold is not counted as a boot.
-  if (Date.now() - (globalThis.__neeoPwLong ?? 0) < 30_000) { log('gui_xml without a query just after POWER was held: not counted as a boot'); return; }
+  if (Date.now() - (globalThis.__neeoPwLong ?? 0) < 30_000) { log('gui_xml without a query just after POWER was held: not counted as a boot'); return 'reconnect'; }
   if (bootLoop()) {
     // standalone: there is no brain interface to fall back on, so the guard only says so
     if (standalone()) { log('CRASH GUARD: the remote booted twice within 2 minutes on our interface (standalone: no brain to fall back on, nothing changed)'); return; }
@@ -358,8 +358,10 @@ async function serveOurs(req, res, url) {
     });
     // Not counted while the brain is away: the remote's next boot step (checkAirkey, relayed to the brain) then fails
     // and it asks for gui_xml again every few seconds, which is not a crash (seen 2026-12-13 22:06).
-    if (!away) crashGuard(req, url);
-    const xml = buildOursGui(brainXml);
+    // 20 Dec (black corners round the Home banner at dusk): a reconnect does not make the remote apply a new layout,
+    // so the theme stays the one its page already has; choosing again there painted night corners on a day page
+    const reconnect = !away && crashGuard(req, url) === 'reconnect';
+    const xml = buildOursGui(brainXml, { keepTheme: reconnect });
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); } // the remote's fresh GUI starts on Home with empty live areas
     send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
