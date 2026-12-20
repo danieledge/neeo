@@ -271,6 +271,11 @@ const b64 = { enc: (s) => Buffer.from(s).toString('base64url'), dec: (s) => Buff
 export { b64 };
 const LR = MUSIC.player;
 const pcmd = (cmd, args = {}, player = LR) => mp.cmd(cmd, args, player);
+/** A speaker id from an action: only one we know (the live player list or the configured rooms). */
+function speaker(id) {
+  if (id && (music.players.has(id) || id === MUSIC.player || (MUSIC.rooms ?? []).some((r) => r.id === id) || (MUSIC.downstairs ?? []).includes(id))) return id;
+  throw new Error(`unknown speaker ${String(id).slice(0, 60)}`);
+}
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 async function playWithRecovery(fn) {
@@ -324,15 +329,16 @@ export async function run(a) {
     }
     case 'queue.jump': return mp.playIndex(LR, Number(arg));
 
-    // rooms
-    case 'room.join': return mp.join(LR, [arg]);
-    case 'room.leave': return mp.leave(LR, [arg]);
-    case 'room.send': return mp.transferQueue(LR, arg).then(() => toast('Music moved'));
-    case 'room.take': return mp.transferQueue(arg, LR).then(() => toast('Music moved here'));
-    case 'room.toggle': return pcmd('play_pause', {}, arg);
-    case 'room.mute': return pcmd('volume_mute', { muted: !music.players.get(arg)?.volume_muted }, arg); // round 16, smartkeys
+    // rooms. 20 Dec (security review): the speaker id comes from the action, which anyone on the LAN can send (UDP
+    // 3201, the simulator's /api/action), so only a known speaker is accepted (speaker() throws otherwise)
+    case 'room.join': return mp.join(LR, [speaker(arg)]);
+    case 'room.leave': return mp.leave(LR, [speaker(arg)]);
+    case 'room.send': return mp.transferQueue(LR, speaker(arg)).then(() => toast('Music moved'));
+    case 'room.take': return mp.transferQueue(speaker(arg), LR).then(() => toast('Music moved here'));
+    case 'room.toggle': return pcmd('play_pause', {}, speaker(arg));
+    case 'room.mute': return pcmd('volume_mute', { muted: !music.players.get(arg)?.volume_muted }, speaker(arg)); // round 16, smartkeys
     case 'room.vol+': case 'room.vol-': {
-      const rp = music.players.get(arg);
+      const rp = music.players.get(speaker(arg));
       const step = verb.endsWith('+') ? 4 : -4;
       return pcmd('volume_set', { volume_level: clamp((rp?.volume_level ?? 0) + step) }, arg);
     }
