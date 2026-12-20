@@ -15,7 +15,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
-import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
@@ -188,6 +188,8 @@ export function buildOursGui(brainXml) {
         .replace(/backgroundGradientColorBottom="[^"]*"/, `backgroundGradientColorBottom="${argb(t.gradBottom)}"`);
     }
     // 19 Dec: the brain radio switch (ui.js radioOn, the Firmware screen); firmware v7 stops the JN resets while false
+    // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)
+    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockAwake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     if (it.name === 'screen' && it.id === 'settings') {

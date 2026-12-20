@@ -66,6 +66,17 @@ CODE_PATCHES.v7 = sorted([...CODE_PATCHES.v6,
   P(0x7b514, '50ea010208bf704711f0004302d5404261eb4101', '0c9b22b12a689b1a092baaf717bdaaf724bd00bf',
     'P16 keepalive test only when the flag is 1, over the unused head of __aeabi_l2f')
 ]);
+// v8 = v7 plus the dock patches (docs/FIRMWARE-V8.md, tools/fw/v8_patches.py): on the dock (power state 2, 4 or 5) and
+// with gui_xml powerSaveTimeout odd, the guidata re-arm is 250 ms instead of 30 s, and a ChangeScreen while dark on the
+// dock requests the same wake as a key press. With an even powerSaveTimeout v8 behaves as v7.
+CODE_PATCHES.v8 = sorted([...CODE_PATCHES.v7,
+  P(0x0b746, '47f23052', '6ff015fe', 'P19 guidata re-arm: bl POLL (250 ms on the dock, else 30 s)'),
+  P(0x14aec, '70b58b68', '66f04abc', 'P20 ChangeScreen entry: b.w WAKE (wake request on the dock when dark)'),
+  P(0x7b374,
+    '80f0004002e000bf81f0004142001fbf5fea410392ea030f7fea226c7fea236c6ad04fea1262d2eb1363c1bfd218414048404140b8bf5b42192b88bf704710f0004f40f4000020f07f4018bf404211f0004f41f4000121f0',
+    '13b500f014f847f2305200b1fa2213bd07b500f00cf820b1042902d30c4895f78bfabde8074070b58b6899f7a7bb084b997f022902d0081f012807d802b505480a219df75dfa00f0010002bd002070477415002008160020',
+    'P18 POLL, WAKE and DOCK over the unused head of __aeabi_frsub/fsub/fadd')
+]);
 Object.freeze(CODE_PATCHES);
 
 export class FwRefused extends Error {}
@@ -148,7 +159,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py or verify_v7.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py or verify_v8.py) has not passed for this exact file');
   return crc;
 }
 
@@ -171,9 +182,10 @@ const DIR = new URL('../data/', import.meta.url);
  *  (v2 plus the pinned CODE_PATCHES.v3), `v4` = data/firmware/v4 (v3 plus CODE_PATCHES.v4, see-through widgets), `v5` =
  *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same), `v6` =
  *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore), `v7` = data/firmware/v7 (v6 plus
- *  the JN keepalive reset only while the 6LoWPAN flag is on). Anything
+ *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
+ *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd). Anything
  *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

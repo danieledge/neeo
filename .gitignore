@@ -11,3 +11,4 @@ __pycache__/
 docs/style/before-after.png
 # stock NEEO glyphs rendered from the firmware: not ours to publish
 docs/style/icon-font.png
+.claude/

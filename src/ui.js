@@ -1842,6 +1842,16 @@ if (uiOptions().has('overtest')) {
 // (docs/FIRMWARE-V7.md) skips the 10 s "Keepalive timeout, resetting JN" while it is false. Pairing turns the radio
 // flag back on inside the remote by itself. Changing it asks the remote to reload (data/brain/reload-now).
 const RADIO = new URL('../data/brain/radio', import.meta.url);
+// 20 Dec: firmware v8 (docs/FIRMWARE-V8.md) keeps a docked remote polling about once a second and lights the screen
+// for a pushed ChangeScreen (the doorbell) while powerSaveTimeout is odd. data/brain/dock-awake = on | off (default
+// on: on v7 and older an odd value only means 31 s instead of 30 s before sleep). brain.js makes the value odd or even.
+const DOCK = new URL('../data/brain/dock-awake', import.meta.url);
+export const dockAwake = () => { try { return readFileSync(DOCK, 'utf8').trim() !== 'off'; } catch { return true; } };
+function dockSet(on) {
+  writeFileSync(DOCK, on ? 'on\n' : 'off\n');
+  writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
+  logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
+}
 export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
 function radioSet(on) {
   writeFileSync(RADIO, on ? 'on\n' : 'off\n');
@@ -1864,7 +1874,7 @@ function fwPing() {
 if (uiOptions().has('fwinfo')) {
   SCREENS.fw = {
     title: 'Firmware', parent: ['home', 0], start: 0, poke: true,
-    stops: [{ x: P, y: 290, w: 448, h: TOUCH, ok: TA('zzfw.ping') }, { x: P, y: 470, w: 448, h: TOUCH, ok: TA('zzfw.radio') }],
+    stops: [{ x: P, y: 290, w: 448, h: TOUCH, ok: TA('zzfw.ping') }, { x: P, y: 470, w: 218, h: TOUCH, ok: TA('zzfw.radio') }, { x: P + 230, y: 470, w: 218, h: TOUCH, ok: TA('zzfw.dock') }],
     keys: { ...VOLKEYS },
     live() {
       const c = T();
@@ -1887,9 +1897,11 @@ if (uiOptions().has('fwinfo')) {
         ...row(212, 'Wi-Fi reply time', wifi, c.ink0),
         `<button x="${P}" y="290" height="${TOUCH}" width="448" onClick="${esc(TA('zzfw.ping'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
         nt(P + 16, 290 + (TOUCH - 30) / 2, 416, 30, 'Measure Wi-Fi again', 'geist18', c.ink0, 'Center'),
-        ...row(392, 'Brain radio', radioOn() ? 'On: for pairing with the brain' : 'Off: Wi-Fi only', radioOn() ? c.amber : c.ink0),
-        `<button x="${P}" y="470" height="${TOUCH}" width="448" onClick="${esc(TA('zzfw.radio'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
-        nt(P + 16, 470 + (TOUCH - 30) / 2, 416, 30, radioOn() ? 'Turn radio off' : 'Turn radio on', 'geist18', c.ink0, 'Center'),
+        ...row(392, 'Brain radio  /  on the dock (v8)', `${radioOn() ? 'Radio on' : 'Radio off'}  /  ${dockAwake() ? 'stays awake' : 'sleeps'}`, radioOn() ? c.amber : c.ink0),
+        `<button x="${P}" y="470" height="${TOUCH}" width="218" onClick="${esc(TA('zzfw.radio'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
+        nt(P + 8, 470 + (TOUCH - 30) / 2, 202, 30, radioOn() ? 'Radio off' : 'Radio on', 'geist18', c.ink0, 'Center'),
+        `<button x="${P + 230}" y="470" height="${TOUCH}" width="218" onClick="${esc(TA('zzfw.dock'))}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="14"/>`,
+        nt(P + 238, 470 + (TOUCH - 30) / 2, 202, 30, dockAwake() ? 'Dock: let sleep' : 'Dock: stay awake', 'geist18', c.ink0, 'Center'),
         foot('Hold HOME on Home to open this screen')
       ];
     }
@@ -2858,6 +2870,7 @@ export function uiAction(id) {
     id = 'zzback';
   }
   if (head === 'zzfw' && verb === 'radio') { radioSet(!radioOn()); return true; } // Firmware screen: the radio switch
+  if (head === 'zzfw' && verb === 'dock') { dockSet(!dockAwake()); return true; } // Firmware screen: awake on the dock (v8)
   if (head === 'zzfw') { FWI.pingAt = 0; fwPing(); return true; } // Firmware screen: measure the Wi-Fi again
   if (head === 'zzot') { logger(`overtest ${verb === 'ok' ? 'ok' : 'tap'} ${a1 ?? ''}`); return true; } // the overlay test screen: only a log line
   if (head === 'zzbl') {
