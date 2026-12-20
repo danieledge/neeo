@@ -1783,7 +1783,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   a house action: it runs in dry-run too and calls nothing. Ways to move: the Rooms screen (internal name `house`,
   Home's row `rooms`; OK = that room, then Home), and with `home.ch: rooms` CH+ / CH- on Home (the TV's own CH while it
   is the hero, as before). With several rooms Home's header names the room instead of the date. One room behaves
-  exactly as before. The current room is not kept over a restart (the first room).
+  exactly as before. The current room is kept over a restart in `data/brain/room` (§13; before Phase 4, the first room).
 - **providers.music: ha** (`src/providers/ha_music.js`). Reads: the room's media_player as a Music Assistant-shaped
   player (`haPlayer`): title (`media_title`), artist (`media_artist`, else `media_album_artist`), album
   (`media_album_name`), cover (`entity_picture` through our `/img/ent/` proxy), progress (`media_position`,
@@ -1806,3 +1806,60 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   `minimal` (baselines `test/snapshots-two-rooms/`, `test/snapshots-minimal/`), routing tests (every key and action;
   the Rooms screen and CH between rooms; the HA music calls; nothing but HA called), settings tests for the new
   checks. This house's snapshots and routing table are unchanged, and so are the example's and the Samsung house's.
+
+## 13. The setup page (Phase 4 of the generic release, 20 Dec)
+
+`http://<server>:<port>/admin/` on the simulator's server (same bind, same port). Backend `src/admin/`, page `admin/`
+(plain HTML, CSS and JS; Moonlit, docs/STYLE.md; Geist / Bricolage and Lucide from the project).
+
+- **Views.** Status (brain mode, last poll and its address, firmware offered and last downloaded from
+  `data/brain/fw-served.json`, HA and MA connected, the radio and dock-awake switches, reload the remote = touch
+  `data/brain/reload-now`). Config (one tab per section, forms generated from `settings.js` `describeSchema()`, entity
+  pickers by domain, MA player picker, a raw YAML tab; every change is checked by the server and problems are shown by
+  path). Home screen (rows: order, show / hide, label, glyph; the scene row; a preview drawn from the unsaved config,
+  night / day, per room). Pair a remote (the steps of §8e, one button that sends overrideBrainHost, and "remote seen at
+  10:42 from 1.2.3.4" from `brainStatus().seen`). Log (the end of `data/brain/remote.log`, cleaned).
+- **Apply.** Save = check by schema, then a child-process load of config.js, then `config.yaml.bak-<time>` (mode 600,
+  newest ten kept), then a temp file at mode 600 renamed over. The running server keeps the old config until a
+  restart: with `NEEO_SUPERVISED=1` the page offers "Restart to apply" (touch reload-now, exit 75, Docker's restart
+  brings it back); without it, it says to restart by hand.
+- **Room memory.** `data/brain/room` holds the current room's name (`src/roommem.js`); the controller starts there,
+  else in the first room.
+
+### Security design
+
+- **Login.** `NEEO_ADMIN_TOKEN` (16+ characters) from the environment. None or too short: every admin API answers 403
+  and the page says how to enable it; there is no fallback without auth. The token is compared in constant time
+  (sha256 digests, `timingSafeEqual`). Logins: 5 a minute per address.
+- **Session.** Cookie `neeo_admin=v1.<expiry>.<HMAC>`, `HttpOnly; SameSite=Strict; Path=/admin`, 12 hours, `Secure`
+  behind HTTPS. Its key is derived from the token, so it is not the token and changing the token ends every session.
+- **CSRF.** Every POST must carry an Origin whose host is the request's Host (or `X-Forwarded-Host`, or one of
+  `NEEO_ADMIN_ORIGIN`); no Origin = refused. Bodies must be `application/json` (no simple-form CSRF), 8 KB (256 KB for
+  the config).
+- **Input and output.** No request names a file: the page's three files come from a fixed map, the config path is the
+  server's own. Entity domains are `^[a-z_]{2,32}$`; brain and server addresses must be IPv4. The page builds DOM with
+  `textContent` only (no HTML from data); strict CSP (`script-src 'self'`, `frame-ancestors 'none'`), nosniff,
+  no-referrer, no-store.
+- **No secrets out.** Entities return id and name only (attributes can hold `?token=` picture URLs). The preview drops
+  picture sources. Every JSON answer is checked against the known secret values (env vars named like
+  `*TOKEN|*PASSWORD|*SECRET|*_KEY|*CREDENTIALS`, the image key) and is refused with a 500 if one appears. The log
+  view drops every line with XML (gui_xml captures hold the Wi-Fi password) and masks airkeys, tokens, passwords,
+  auth headers and the known secret values.
+- **The brain.** Only the pairing button contacts a brain, only on a press, at most once every 3 s, to an IPv4
+  address the user typed, and it is logged.
+- **`/api/action` (the simulator's), decision: not changed; proposal.** It can change the house, but so can the
+  remote's own unauthenticated channels (UDP 3201, `:3000/shorturl`), and Daniel's dev workflow drives it from the dev
+  box. Requiring the admin login would add friction without closing the house to the LAN. What is worth doing: its
+  body parser accepts any content type, so a web page on any site could POST to it from a browser on the LAN
+  (`no-cors`, text/plain). Proposal: refuse a POST whose Origin is present and is not this server (tools and curl send
+  none and stay allowed), and an opt-in `NEEO_SIM_LOCKED=1` that puts `/sim/` and `/api/*` behind the admin login for
+  installs that want it. `/api/screen` and `/api/events` show the house's state read-only.
+- **Open.** tools/deploy-nas copies dev's `data/config.yaml` to the NAS on every deploy, so a change made in prod's
+  setup page is overwritten by the next deploy. Either dev stays the source (and prod's page is for status and
+  pairing), or deploy-nas stops copying when prod's file is newer.
+- **Tests** (`test/admin.test.mjs`, offline: fakes for HA, the brain and the restart): disabled without a token, 401
+  on a wrong or forged cookie, expiry, Origin / content type / size / rate limit, a bad config refused by path with
+  nothing written, a good save (backup, mode 600, comments kept, no secret in answers), the secret guard, restart only
+  when supervised, entities (live states and the REST fallback, ids and names only), the pairing URL (sent to a fake
+  only; bad addresses never sent), log cleaning, the preview's row order, and the room memory (unit and a controller
+  start in a scratch tree).
