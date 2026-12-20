@@ -3,7 +3,7 @@
 Goal: someone with a NEEO remote (and its brain, used once for pairing) runs one container, opens a web page, picks
 their Home Assistant entities, and gets this remote experience. Nothing in the code names this house.
 
-## Where we are (19 Dec; Phases 1 and 2 done 20 Dec)
+## Where we are (19 Dec; Phases 1, 2 and 3 done 20 Dec)
 
 Already generic: the brain protocol (`brain.js`, standalone mode, no brain needed after pairing), the picture pipeline
 (`cards.js`, `fourzl.js`, RGB565 dither), the gui_xml/guidata engine and its firmware rules, the firmware gate, the
@@ -84,7 +84,7 @@ provider turns it into IR.
 | 0 | Standalone brain, container, dev/prod switch | **done 19 Dec** |
 | 1 | Pull every constant out of `config.js`, `controller.js`, `ui.js` into `data/config.yaml` with a schema and defaults; our house runs from its own config with no visible change | **done 20 Dec** (see Phase 1 below) |
 | 2 | Providers: `ha` for lights/scenes/media/cameras/events and IR (see IR); `music_assistant`, `appletv` and `neeo_brain` (the brain's IR recipes) optional. The controller talks to roles, not entity ids | **done 20 Dec** (see Phase 2 below; `neeo_brain` untested) |
-| 3 | Screens from config: Home tiles, scene buttons, room list, labels; split `ui.js` by screen | a second, made-up house config renders without code changes |
+| 3 | Screens from config: Home tiles, scene buttons, room list, labels; split `ui.js` by screen | **done 20 Dec** (see Phase 3 below; ui.js split only for Home) |
 | 4 | Web admin: pairing wizard, entity picker, screen editor with the simulator, logs | a new user pairs and configures without editing files |
 | 5 | Packaging: GHCR image, HA add-on repo, README, example configs, a fresh-install test on a clean VM | someone else installs it |
 | 6 | Firmware patches (fonts, icons, Wi-Fi latency) as an opt-in local patcher: it reads the stock files from the user's own brain and applies our diff, with the same gate. NEEO's binaries are never shipped | v6 built from a user's brain matches ours byte for byte |
@@ -137,7 +137,7 @@ screen set. Phases 2 and 4 can run in parallel once 1 is in.
   - `providers.apple_tv: ha` ignores the bridge even when `ATV_BRIDGE_URL` is set; without a bridge the cached app list
     (`data/atv-apps.json`) is not loaded.
   - The music role has one provider (`music_assistant`): the Library, Queue and Speakers screens are MA's. An `ha`
-    music provider (a plain media_player) is Phase 3 with the screens.
+    music provider (a plain media_player) is Phase 3 with the screens (done: see Phase 3).
   - `NEEO_DRYRUN=1` now covers the simulator's `/api/action` too (the sink logs instead of sending).
   - One behaviour fix: a quick app pressed while the bridge's app list is empty sent its bundle id to HA's
     `select_source`; it now sends the app's name.
@@ -146,6 +146,44 @@ screen set. Phases 2 and 4 can run in parallel once 1 is in.
   roles; a `media_player` TV's own app list. Phase 4: the admin page can list the brain's macros and recipes
   (`neeo_brain.js` `catalogue()` is there) and the entities for the routes. The brain path needs a beta owner with IR
   devices to confirm the URLs and the project's shape.
+
+## Phase 3: what was done (20 Dec)
+
+Details in KNOWLEDGE §12 "Screens from config". Branch `worktree-agent-a73191cccdfbf9b90`, not merged.
+
+- **Done when, met:** two more made-up houses render (snapshots) and route every key and action dry, without code
+  changes: `test/configs/two-rooms-ha-music.yaml` (two rooms, no Apple TV, an Android TV on its own keys, music through
+  Home Assistant, no cameras, CH between rooms) and `test/configs/minimal-lights.yaml` (one room, lights and scenes).
+  This house's snapshots are byte-identical and its routing table unchanged; the example and Samsung houses too.
+- **Config added** (all optional; `data/config.yaml` needs no change): `rooms:` (a list instead of `room:`; per room
+  name, name_lower, lights_group, music `{ player | entity }`, lights, scenes, scene_light, all_off, home_scene_row,
+  inheriting the top-level ones), `home: { rows, ch }` (rows: up to 5 of tv, music, library, lights, cameras, rooms, or
+  `{ row, label, icon }`; ch: tracks | rooms), `providers.music: ha` with `music.entity`, `apple_tv.name`, `tv.name`;
+  `apple_tv`, `tv`, `music`, `doorbell` and `light_pause` became optional; glyph names are checked; `tv.routes`
+  defaults follow what the house has.
+- **Code:** `src/ui/layout.js` (pure: Home's rows, places and focus stops, the screens a house has), `src/ui/home.js`
+  (Home and its hero, out of ui.js), `src/providers/ha_music.js` (the music role on a media_player), `config.js`
+  (`HAS`, `TV_NAME`, `ROOMS`, `useRoom`), controller `setRoom` / `playerOf`, the Rooms screen (`house`) in ui.js.
+- **Decisions.**
+  - The TV, Apple TV, cameras, doorbell, house scenes and IR are the house's, not a room's: one remote in one place
+    with one TV was the common NEEO setup. A per-room TV is an open question for later.
+  - The layout is sized by the room with the most lights and scenes, so moving between rooms never changes gui_xml.
+  - Moving between rooms is local state (no house call, runs in dry-run); the current room is not kept over a restart.
+  - This house's CH stays next / previous track on Home (`home.ch: tracks`, the default); `home.ch: rooms` is opt-in.
+  - A house without music has the lights as Home's hero; one without a TV has no TV row or screen.
+  - The HA music provider does what a media_player does (now playing, transport, volume, mute) and nothing it
+    cannot: no library, queue, shuffle, grouping or transfer; those screens are not built.
+  - Kept as it was (byte identity): without the `scenes` option Home's four scene places are the scenes, then "All
+    off" in every place left; only the first "All off" switches anything (the action for the others is empty).
+- **ui.js split, partly.** Home (the screen the config reshapes) is in `src/ui/home.js`; the layout maths in
+  `src/ui/layout.js`. Left in ui.js (2 900 lines): the other 14 screens, the gui_xml / guidata engine, focus variants,
+  twins, VIA copies, warm-up, pickup, actions. Splitting them is mechanical but each move needs the same kit-passing as
+  home.js and a byte-identical check; it changes nothing a house can configure, so it waits (Phase 4 can split the
+  screens it edits).
+- **Left for Phase 4 / later.** The admin page: an entity picker for rooms and speakers, a row editor for `home.rows`
+  with the simulator; per-room TVs; keeping the current room over a restart; per-room Speakers lists for Music
+  Assistant (`music.rooms` / `downstairs` are house-wide); the screens' state reads through roles; the rest of the
+  ui.js split; labels still in English only.
 
 ## Rules for the public code
 

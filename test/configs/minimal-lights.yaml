@@ -1,0 +1,20 @@
+# A fourth made-up house for the tests (Phase 3 of the generic release), the smallest one: one room, its lights and
+# scenes, nothing else (no TV, no music, no cameras, no doorbell). Every entity below is invented; 192.0.2.x is the
+# documentation range (RFC 5737). Rendered by test/snapshot.test.mjs (suite minimal), routed by test/routing.test.mjs.
+
+server:
+  public_host: 192.0.2.40     # made up
+  port: 3210
+  timezone: Europe/London
+
+room:
+  name: Studio
+  lights_group: studio
+
+lights:
+  - { id: light.studio_desk, name: Desk }
+  - { id: light.studio_shelf, name: Shelf }
+scenes:
+  - { id: scene.studio_work, name: Work, icon: sun }
+  - { id: scene.studio_calm, name: Calm }
+all_off: [light.studio_desk, light.studio_shelf]

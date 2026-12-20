@@ -1,0 +1,20 @@
+<element key="kclock">21:05</element>
+<element key="kdate">Lounge</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Camera</element>
+<element key="kfps">
+</element>
+<screenContent id="znp_live">
+<button image="neeo/c/1e62f6eba9047e17" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzplay')" x="90" y="6" width="300" height="300" frameColor="#00000000"/>
+<textView x="16" y="318" height="40" width="448" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Harbour Lights"/>
+<textView x="16" y="360" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="The Paper Kites Example - Quiet Rooms"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF24252A" frameColor="#FF24252A" x="40" y="406" height="4" width="400" value="35"/>
+<textView x="40" y="416" height="24" width="150" alignment="Left" font="small" textColor="#FF8A8780" text="1:04"/>
+<textView x="290" y="416" height="24" width="150" alignment="Right" font="small" textColor="#FF8A8780" text="3:01"/>
+<button image="neeo/c/ec486234c4a01966" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzprev')" x="84" y="460" width="80" height="80" frameColor="#00000000"/>
+<button image="neeo/c/6192f182daab9282" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzplay')" x="188" y="448" width="104" height="104" frameColor="#00000000"/>
+<button image="neeo/c/f9bce78ae6edde98" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zznext')" x="316" y="460" width="80" height="80" frameColor="#00000000"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text=""/>
+</screenContent>

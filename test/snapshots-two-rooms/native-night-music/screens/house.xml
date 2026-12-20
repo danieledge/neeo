@@ -1,0 +1,23 @@
+<element key="kclock">20:30</element>
+<element key="kdate">Lounge</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Camera</element>
+<element key="kfps">
+</element>
+<screenContent id="zhouse_live">
+<button x="16" y="8" height="72" width="448" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button x="36" y="24" height="40" width="40" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="28" height="32" width="4" value="100"/>
+<textView backgroundColor="#FF212021" x="88" y="30" height="28" width="88" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Lounge"/>
+<textView backgroundColor="#FF212021" x="188" y="33" height="22" width="230" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Here"/>
+<button x="422" y="28" height="32" width="32" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="88" height="72" width="448" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button x="36" y="104" height="40" width="40" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="108" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="110" height="28" width="92" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Kitchen"/>
+<textView backgroundColor="#FF212021" x="192" y="113" height="22" width="226" alignment="Right" font="geist15" textColor="#FFC9C5BC" text=""/>
+<button x="422" y="108" height="32" width="32" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="OK: this room"/>
+</screenContent>

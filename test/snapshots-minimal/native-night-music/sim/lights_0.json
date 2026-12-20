@@ -1,0 +1,423 @@
+{
+ "id": "lights/0",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.0.2.40:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Lights",
+ "deps": [
+  "lights"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 292,
+   "h": 40,
+   "text": "Lights",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "a": "lights.off",
+   "icon": "power",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "t": "btn",
+   "x": 408,
+   "y": 44,
+   "w": 64,
+   "h": 48
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 100,
+   "w": 83.2,
+   "h": 64,
+   "a": "scene:scene.studio_work",
+   "text": "Work",
+   "icon": "scene",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs"
+  },
+  {
+   "t": "btn",
+   "x": 107.2,
+   "y": 100,
+   "w": 83.2,
+   "h": 64,
+   "a": "scene:scene.studio_calm",
+   "text": "Calm",
+   "icon": "scene",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs"
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 180,
+   "w": 448,
+   "h": 94,
+   "bg": "#3a3227",
+   "r": 18,
+   "fs": true,
+   "pl": true,
+   "fo": {
+    "k": "light.studio_desk",
+    "ok": "light.toggle:light.studio_desk",
+    "left": "light.step:light.studio_desk:-1",
+    "right": "light.step:light.studio_desk:1"
+   }
+  },
+  {
+   "t": "btn",
+   "x": 24,
+   "y": 188,
+   "w": 150,
+   "h": 78,
+   "a": "light.toggle:light.studio_desk",
+   "bg": "transparent",
+   "fg": "#f5f1e8",
+   "r": 10,
+   "nf": true
+  },
+  {
+   "t": "btn",
+   "x": 28,
+   "y": 202,
+   "w": 40,
+   "h": 40,
+   "icon": "light",
+   "bg": "transparent",
+   "fg": "#f4b860"
+  },
+  {
+   "t": "text",
+   "x": 74,
+   "y": 198,
+   "w": 110,
+   "h": 26,
+   "text": "Desk",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 74,
+   "y": 226,
+   "w": 110,
+   "h": 20,
+   "text": "50%",
+   "size": "xs",
+   "color": "#f4b860"
+  },
+  {
+   "t": "btn",
+   "x": 190,
+   "y": 196,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_desk:0",
+   "nf": true,
+   "text": "Off",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 258,
+   "y": 196,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_desk:25",
+   "nf": true,
+   "text": "25",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 326,
+   "y": 196,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_desk:50",
+   "nf": true,
+   "text": "50",
+   "bg": "#f4b860",
+   "fg": "#1d1509",
+   "bold": true,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 394,
+   "y": 196,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_desk:100",
+   "nf": true,
+   "text": "100",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 284,
+   "w": 448,
+   "h": 94,
+   "bg": "#3a3227",
+   "r": 18,
+   "fs": false,
+   "pl": true,
+   "fo": {
+    "k": "light.studio_shelf",
+    "ok": "light.toggle:light.studio_shelf",
+    "left": "light.step:light.studio_shelf:-1",
+    "right": "light.step:light.studio_shelf:1"
+   }
+  },
+  {
+   "t": "btn",
+   "x": 24,
+   "y": 292,
+   "w": 150,
+   "h": 78,
+   "a": "light.toggle:light.studio_shelf",
+   "bg": "transparent",
+   "fg": "#f5f1e8",
+   "r": 10,
+   "nf": true
+  },
+  {
+   "t": "btn",
+   "x": 28,
+   "y": 306,
+   "w": 40,
+   "h": 40,
+   "icon": "light",
+   "bg": "transparent",
+   "fg": "#f4b860"
+  },
+  {
+   "t": "text",
+   "x": 74,
+   "y": 302,
+   "w": 110,
+   "h": 26,
+   "text": "Shelf",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 74,
+   "y": 330,
+   "w": 110,
+   "h": 20,
+   "text": "66%",
+   "size": "xs",
+   "color": "#f4b860"
+  },
+  {
+   "t": "btn",
+   "x": 190,
+   "y": 300,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_shelf:0",
+   "nf": true,
+   "text": "Off",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 258,
+   "y": 300,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_shelf:25",
+   "nf": true,
+   "text": "25",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 326,
+   "y": 300,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_shelf:50",
+   "nf": true,
+   "text": "50",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 394,
+   "y": 300,
+   "w": 62,
+   "h": 62,
+   "a": "light:light.studio_shelf:100",
+   "nf": true,
+   "text": "100",
+   "bg": "#2a2c33",
+   "fg": "#c9c5bc",
+   "bold": false,
+   "r": 14,
+   "size": "s"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "up": null,
+  "down": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "lights.off",
+    "el": 2,
+    "ok": "lights.off",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "light.studio_desk"
+    },
+    "left": null,
+    "right": null
+   },
+   {
+    "k": "scene:scene.studio_work",
+    "el": 3,
+    "ok": "scene:scene.studio_work",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "lights.off"
+    },
+    "down": {
+     "to": "light.studio_desk"
+    },
+    "left": null,
+    "right": {
+     "to": "scene:scene.studio_calm"
+    }
+   },
+   {
+    "k": "scene:scene.studio_calm",
+    "el": 4,
+    "ok": "scene:scene.studio_calm",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "lights.off"
+    },
+    "down": {
+     "to": "light.studio_desk"
+    },
+    "left": {
+     "to": "scene:scene.studio_work"
+    },
+    "right": null
+   },
+   {
+    "k": "light.studio_desk",
+    "el": 5,
+    "ok": "light.toggle:light.studio_desk",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "scene:scene.studio_calm"
+    },
+    "down": {
+     "to": "light.studio_shelf"
+    },
+    "left": {
+     "a": "light.step:light.studio_desk:-1"
+    },
+    "right": {
+     "a": "light.step:light.studio_desk:1"
+    }
+   },
+   {
+    "k": "light.studio_shelf",
+    "el": 14,
+    "ok": "light.toggle:light.studio_shelf",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "light.studio_desk"
+    },
+    "down": null,
+    "left": {
+     "a": "light.step:light.studio_shelf:-1"
+    },
+    "right": {
+     "a": "light.step:light.studio_shelf:1"
+    }
+   }
+  ],
+  "start": "light.studio_desk",
+  "first": "light.studio_desk",
+  "last": "light.studio_shelf"
+ }
+}

@@ -1,0 +1,54 @@
+# A third made-up house for the tests (Phase 3 of the generic release): nothing here exists. "Alder Cottage", its rooms
+# and every entity below are invented; 192.0.2.x is the documentation range (RFC 5737).
+#
+#  - two rooms (Lounge, Kitchen), each with its own lights, scenes and speaker; CH+ / CH- on Home move between them
+#    (home.ch: rooms) and Home has a Rooms row;
+#  - no Apple TV: the TV alone (an Android TV with its own remote entity in Home Assistant): power and its keys;
+#  - the music through Home Assistant alone (providers.music: ha): each room's media_player, now playing only (no
+#    library, queue or speakers);
+#  - no cameras, no doorbell, no light pause.
+# Rendered by test/snapshot.test.mjs (suite two-rooms) and routed key by key by test/routing.test.mjs.
+
+server:
+  public_host: 192.0.2.30     # made up: the baselines must not hold this machine's address
+  port: 3210
+  timezone: Europe/Dublin
+
+providers:
+  music: ha
+
+rooms:
+  - name: Lounge
+    lights_group: lounge
+    music: { entity: media_player.lounge_speaker }
+    lights:
+      - { id: light.lounge_ceiling, name: Ceiling }
+      - { id: light.lounge_lamp, name: Lamp, on_off: true }
+    scenes:
+      - { id: scene.lounge_evening, name: Evening, icon: sofa }
+      - { id: scene.lounge_full, name: Full, icon: sun }
+    all_off: [light.lounge_ceiling, light.lounge_lamp]
+  - name: Kitchen
+    lights_group: kitchen
+    music: { entity: media_player.kitchen_speaker }
+    lights:
+      - { id: light.kitchen_spots, name: Spots }
+      - { id: light.kitchen_counter, name: Counter }
+      - { id: light.kitchen_pendant, name: Pendant, on_off: true }
+    scenes:
+      - { id: scene.kitchen_cooking, name: Cooking }
+    all_off: [light.kitchen_spots, light.kitchen_counter, light.kitchen_pendant]
+
+home:
+  ch: rooms
+  rows: [tv, music, lights, { row: rooms, label: Rooms, icon: home }]
+
+music:
+  volume_step: 4
+
+tv:
+  name: TV
+  entity: media_player.lounge_tv
+  keys:
+    style: androidtv
+    remote: remote.lounge_tv
