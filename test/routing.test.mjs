@@ -149,3 +149,75 @@ test('routing samsung/tv-off: POWER switches the Samsung on; VOL goes back to th
   // the Movie scene switches the TV on first, through its route
   assert.deepEqual(by['hscene:movie'].calls.slice(2, 3), [ha('remote.turn_on', {}, 'remote.den_samsung')]);
 });
+
+// ── Phase 3: the made-up two-room house (no Apple TV, music through Home Assistant) ──
+const TWO = at('test', 'configs', 'two-rooms-ha-music.yaml');
+const MINIMAL = at('test', 'configs', 'minimal-lights.yaml');
+const rowsBy = (rows) => {
+  const by = Object.fromEntries(rows.map((r) => [r.input, r]));
+  return { by, calls: (k) => { assert.ok(by[k], `no row ${k}`); assert.equal(by[k].error, null, `${k}: ${by[k].error}`); return by[k].calls; } };
+};
+
+test('routing two-rooms/tv-on: the TV alone takes the keys; VOL and the music go to the room\'s media_player', () => {
+  const rows = route({ config: { 'config.yaml': TWO }, scenario: 'tv-on-ha', extra: true });
+  const { by, calls } = rowsBy(rows);
+  const tv = (cmd, extra = {}) => [ha('remote.send_command', { command: cmd, ...extra }, 'remote.lounge_tv')];
+  // arrows, OK, BACK, MENU, transport: the TV's own remote (androidtv names); CH while the TV is on: its fast forward
+  for (const [k, c] of [['zza.up', 'DPAD_UP'], ['zza.ok', 'DPAD_CENTER'], ['zza.back', 'BACK'], ['zza.home', 'HOME'], ['zza.play', 'MEDIA_PLAY_PAUSE'],
+    ['zzmn.home', 'HOME'], ['zzbk.home', 'BACK'], ['zzh.chu', 'MEDIA_FAST_FORWARD'], ['zzh.chd', 'MEDIA_REWIND']]) assert.deepEqual(calls(k), tv(c), k);
+  assert.deepEqual(calls('zzah.up'), tv('DPAD_UP', { hold_secs: 1 }));
+  assert.deepEqual(calls('zzpower'), [ha('remote.turn_off', {}, 'remote.lounge_tv')]);
+  // VOL (tv.routes.volume defaults to music): the Lounge's speaker through Home Assistant
+  assert.deepEqual(calls('zzvolup').map((c) => [c.service, c.target]), [['media_player.volume_set', { entity_id: 'media_player.lounge_speaker' }]]);
+  assert.deepEqual(calls('music.vol:40'), [ha('media_player.volume_set', { volume_level: 0.4 }, 'media_player.lounge_speaker')]);
+  assert.deepEqual(calls('music.toggle'), [ha('media_player.media_play_pause', {}, 'media_player.lounge_speaker')]);
+  assert.deepEqual(calls('music.next'), [ha('media_player.media_next_track', {}, 'media_player.lounge_speaker')]);
+  assert.deepEqual(calls('music.prev'), [ha('media_player.media_previous_track', {}, 'media_player.lounge_speaker')]);
+  assert.deepEqual(calls('music.mute'), [ha('media_player.volume_mute', { is_volume_muted: true }, 'media_player.lounge_speaker')]);
+  // what a media_player cannot do is said, not sent anywhere
+  for (const k of ['music.shuffle', 'music.repeat', 'music.clear', 'queue.jump:2', `play:play:${Buffer.from('example://track/1').toString('base64url')}`]) {
+    assert.match(by[k].error ?? '', /not with providers\.music ha/, k); assert.deepEqual(by[k].calls, [], k);
+  }
+  // no Music Assistant, no bridge, no brain: Home Assistant only
+  assert.deepEqual(rows.flatMap((r) => r.calls).filter((c) => c.via !== 'ha'), []);
+});
+
+test('routing two-rooms/tv-off: the Rooms screen and CH move the remote between rooms; the music and lights follow', () => {
+  const rows = route({ config: { 'config.yaml': TWO }, scenario: 'tv-off-ha' });
+  const { by, calls } = rowsBy(rows);
+  // the room switch itself changes nothing in the house
+  assert.deepEqual(calls('Lounge/zzrm.ok.0'), []);
+  assert.deepEqual(calls('Kitchen/zzrm.ok.1'), []);
+  const sp = (room) => `media_player.${room}_speaker`;
+  for (const [room, id] of [['Lounge', 'lounge'], ['Kitchen', 'kitchen']]) {
+    assert.deepEqual(calls(`${room}/music.toggle`), [ha('media_player.media_play_pause', {}, sp(id))]);
+    assert.deepEqual(calls(`${room}/music.next`), [ha('media_player.media_next_track', {}, sp(id))]);
+    assert.deepEqual(calls(`${room}/zzplay`), [ha('media_player.media_play_pause', {}, sp(id))]);
+  }
+  // All off and Home's first scene place: the room's own
+  assert.deepEqual(calls('Lounge/lights.off'), [ha('light.turn_off', {}, ['light.lounge_ceiling'])]);
+  assert.deepEqual(calls('Kitchen/lights.off'), [ha('light.turn_off', {}, ['light.kitchen_spots', 'light.kitchen_counter', 'light.kitchen_pendant'])]);
+  assert.deepEqual(calls('Lounge/zzh.sc.0'), [ha('scene.turn_on', {}, 'scene.lounge_evening')]);
+  assert.deepEqual(calls('Kitchen/zzh.sc.0'), [ha('scene.turn_on', {}, 'scene.kitchen_cooking')]);
+  // CH+ on Home with the TV off (home.ch: rooms): from the Kitchen to the next room, the Lounge, and nothing is called
+  assert.deepEqual(calls('Lounge/zzh.chu'), []);
+  assert.equal(by['room-after-chu'].room, 'Lounge');
+  // pause everything: every room's speaker that plays (the Lounge's)
+  assert.deepEqual(calls('all.pause'), [ha('media_player.media_pause', {}, sp('lounge'))]);
+  assert.deepEqual(rows.flatMap((r) => r.calls).filter((c) => c.via !== 'ha'), []);
+});
+
+test('routing minimal: lights and scenes only; the other keys call nothing', () => {
+  const rows = route({ config: { 'config.yaml': MINIMAL }, scenario: 'tv-off-ha', extra: true });
+  const { by, calls } = rowsBy(rows);
+  assert.deepEqual(calls('light:light.studio_desk:50'), [ha('light.turn_on', { brightness_pct: 50 }, 'light.studio_desk')]);
+  assert.deepEqual(calls('scene:scene.studio_calm'), [ha('scene.turn_on', {}, 'scene.studio_calm')]);
+  assert.deepEqual(calls('lights.off'), [ha('light.turn_off', {}, ['light.studio_desk'])]);
+  // every key of the remote: no call, no error (no TV, no music: nothing to send them to)
+  for (const k of ['zza.up', 'zza.ok', 'zzmn.home', 'zzbk.home', 'zzh.chu', 'zzh.chd', 'zzpower', 'zzvolup', 'zzvoldn', 'zzmute', 'zzplay', 'zznext', 'zzprev']) assert.deepEqual(calls(k), [], k);
+  // the music's actions say there is none; light_pause likewise
+  assert.match(by['music.toggle'].error, /no music in the config/);
+  assert.match(by['lights.pause'].error, /no light_pause/);
+  // Home Assistant only, and only lights and scenes
+  assert.deepEqual([...new Set(rows.flatMap((r) => r.calls).map((c) => `${c.via} ${c.service?.split('.')[0]}`))].sort(), ['ha light', 'ha scene']);
+});

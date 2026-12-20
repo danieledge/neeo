@@ -13,7 +13,7 @@
 
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemChildren, door, b64, tvDisplay, tvAwake, tvExtra, unreliableApp } from './controller.js';
-import { SCREEN, MUSIC, APPLE_TV, ATV_STALE_MS, TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL, ROOM, TIMEZONE, cap } from './config.js';
+import { SCREEN, MUSIC, APPLE_TV, ATV_STALE_MS, TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL, ROOM, TIMEZONE, TV_NAME, HAS, cap } from './config.js';
 import { img } from './images.js';
 import { theme } from './theme.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
@@ -91,9 +91,9 @@ function nowPlaying() {
   const t = tv ? atvNow() : null;
   return {
     p, cm, playing, tv,
-    title: tv ? (t.title && t.title !== 'Apple TV' ? t.title : 'TV sound') : ghost ? 'Nothing playing' : cm?.title ?? (p ? 'Nothing playing' : 'Music Assistant offline'),
+    title: tv ? (t.title && t.title !== TV_NAME ? t.title : 'TV sound') : ghost ? 'Nothing playing' : cm?.title ?? (p ? 'Nothing playing' : HAS.ma ? 'Music Assistant offline' : 'Music is offline'),
     // MA down: the last state stays on screen, but say it isn't live (it reconnects by itself)
-    sub: p && !music.ok ? 'Music Assistant reconnecting…' : tv ? ['From the TV', t.app].filter(Boolean).join(' · ') : ghost ? '' : [cm?.artist, cm?.album].filter(Boolean).join(' · '),
+    sub: p && !music.ok ? (HAS.ma ? 'Music Assistant reconnecting…' : 'Reconnecting…') : tv ? ['From the TV', t.app].filter(Boolean).join(' · ') : ghost ? '' : [cm?.artist, cm?.album].filter(Boolean).join(' · '),
     art: tv || ghost ? undefined : cm?.image_url,
     tvArt: tv ? t.artSrcBig : undefined,
     source: ghost ? null : src,
@@ -203,7 +203,7 @@ export function atvNow() {
     on, display: disp.state, watts: disp.watts,
     state: on ? (playing ? 'playing' : 'on') : 'off',
     app, appId,
-    title: on ? title || app || 'Apple TV' : 'TV off',
+    title: on ? title || app || TV_NAME : 'TV off',
     sub: on ? sub || (idle ? 'Nothing playing' : '') : offCaption,
     // paused = the Apple TV itself reported a pause in the last 20 minutes (Now playing's TV mode: then the Sonos's
     // own "playing" does not count); idle = nothing playing, the app stands in for a session left behind
@@ -577,7 +577,7 @@ const builders = {
   // MENU is the Apple TV's Home (hold: Control Centre). The screen shows what's on and the buttons with no physical key.
   async atv() {
     const tv = atvNow();
-    const els = [...header('Apple TV', { right: { a: 'atv.power', icon: 'power', bg: 'transparent', fg: tv.on ? C.green : C.ink3 } })];
+    const els = [...header(TV_NAME, { right: { a: 'atv.power', icon: 'power', bg: 'transparent', fg: tv.on ? C.green : C.ink3 } })];
     let y = TOP + 64;
     const A = 248, art = tv.artAt(A);
     els.push(art ? { t: 'img', x: (W - A) / 2, y, w: A, h: A, src: art, r: 18 } : { t: 'btn', x: (W - A) / 2, y, w: A, h: A, icon: 'tv', bg: C.card, fg: tv.on ? C.blue : C.ink3, r: 18 });
@@ -608,7 +608,7 @@ const builders = {
     row.forEach((b, i) => els.push({ t: 'btn', x: PAD + i * (bw + 8), y, w: bw, h: 64, bg: C.card2, fg: C.ink, r: 14, size: 'xs', ...b }));
     els.push({ t: 'text', x: PAD, y: H - 40, w: W - 2 * PAD, h: 20, text: 'Arrows · OK · hold for long press · Back = Menu', size: 'label', align: 'center', color: C.ink3 });
     return {
-      title: 'Apple TV', deps: ['atv'], els, direct: true,
+      title: TV_NAME, deps: ['atv'], els, direct: true,
       keys: {
         ...KEYS, VOLUP: 'atv.vol+', VOLDOWN: 'atv.vol-', MUTE: 'atv.mute',
         UP: 'atv:up', DOWN: 'atv:down', LEFT: 'atv:left', RIGHT: 'atv:right', OK: 'atv:ok',

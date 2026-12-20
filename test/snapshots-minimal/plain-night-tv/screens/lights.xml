@@ -1,0 +1,22 @@
+<element key="kclock">21:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">
+</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Camera</element>
+<element key="kfps">
+</element>
+<screenContent id="zlights_live">
+<button image="neeo/c/fd5337cc0f3df3b2" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.0')" x="16" y="8" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView x="200" y="32" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="50%"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="76" height="6" width="72" value="50"/>
+<button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.0')" x="300" y="24" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.0')" x="388" y="24" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/4cde258cf1f25851" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.1')" x="16" y="124" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView x="200" y="148" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Off"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0F13" frameColor="#FF0E0F13" x="208" y="192" height="6" width="72" value="0"/>
+<button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.sd.1')" x="300" y="140" width="72" height="72" frameColor="#00000000"/>
+<button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzlt.su.1')" x="388" y="140" width="72" height="72" frameColor="#00000000"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Left and right: level"/>
+</screenContent>

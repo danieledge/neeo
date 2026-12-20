@@ -52,13 +52,13 @@ test('bad values are named by their path', () => {
 test('missing required parts and cross-checks', () => {
   const raw = example();
   delete raw.apple_tv.media;
-  delete raw.light_pause;
+  delete raw.doorbell.camera; // (light_pause and the doorbell are optional since Phase 3; a part that is there is checked)
   raw.tv.art_watts = 200;
   raw.home_scene_row = ['movie', 'nope'];
   const bad = raw.house_scenes[0].steps.push({ do: 'explode' }) - 1;
   const p = problems(raw);
   assert.ok(p.some((x) => x.startsWith('apple_tv.media: missing')), p.join('\n'));
-  assert.ok(p.some((x) => x.startsWith('light_pause: missing')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('doorbell.camera: missing')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith('tv.art_watts (200) must not be above on_watts')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith(`house_scenes[0].steps[${bad}].do: "explode" is not one of`)), p.join('\n'));
   // the scene-row check runs only once the rest is valid
@@ -116,4 +116,57 @@ test('Phase 2: bad keys, routes and IR devices are named by their path', () => {
     assert.ok(p2.some((x) => x.startsWith(want)), `${want}\n${p2.join('\n')}`);
   const r3 = example(); r3.tv.keys = { style: 'custom', remote: 'remote.x' };
   assert.ok(problems(r3).some((x) => x.startsWith('tv.keys.map: style custom needs a map')));
+});
+
+// ── Phase 3: rooms, Home's rows, optional parts, providers.music ha ──
+const yaml = (f) => parseConfig(readFileSync(new URL(`./configs/${f}`, import.meta.url), 'utf8'));
+
+test('Phase 3: one room behaves as before; Home lists every row the house has', () => {
+  const s = validate(example());
+  assert.deepEqual(s.rooms.map((r) => r.name), ['Lounge']);
+  assert.deepEqual(s.home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'cameras']);
+  assert.equal(s.home.ch, 'tracks');
+  assert.equal(s.apple_tv.name, 'Apple TV');
+});
+
+test('Phase 3: the made-up houses load, with rows and routes from what they have', () => {
+  const two = validate(yaml('two-rooms-ha-music.yaml'));
+  assert.deepEqual(two.rooms.map((r) => [r.name, r.music.entity, r.lights.length]), [['Lounge', 'media_player.lounge_speaker', 2], ['Kitchen', 'media_player.kitchen_speaker', 3]]);
+  assert.deepEqual(two.home.rows.map((r) => r.row), ['tv', 'music', 'lights', 'rooms']);
+  assert.deepEqual(two.tv.routes, { nav: 'tv', transport: 'tv', volume: 'music', power: 'tv' });
+  assert.equal(two.apple_tv, null);
+  const min = validate(yaml('minimal-lights.yaml'));
+  assert.deepEqual(min.home.rows.map((r) => r.row), ['lights']);
+  assert.deepEqual(min.tv.routes, { nav: 'none', transport: 'none', volume: 'none', power: 'none' });
+  assert.equal(min.music, null);
+  assert.equal(min.doorbell, null);
+  assert.equal(min.light_pause, null);
+});
+
+test('Phase 3: bad rooms, rows and music are named by their path', () => {
+  const both = example(); both.rooms = [{ name: 'Den' }];
+  assert.ok(problems(both).some((p) => /^rooms: give either room/.test(p)));
+  const none = example(); delete none.room;
+  assert.ok(problems(none).some((p) => /^room: missing/.test(p)));
+  const dup = yaml('two-rooms-ha-music.yaml'); dup.rooms[1].name = 'Lounge';
+  assert.ok(problems(dup).some((p) => /^rooms\[1\]\.name: "Lounge" is the name of another room/.test(p)));
+  const noEnt = yaml('two-rooms-ha-music.yaml'); delete noEnt.rooms[1].music;
+  assert.ok(problems(noEnt).some((p) => /^rooms\[1\]\.music\.entity: missing/.test(p)));
+  const maPlayer = yaml('two-rooms-ha-music.yaml'); maPlayer.rooms[0].music = { player: 'lounge' };
+  assert.ok(problems(maPlayer).some((p) => /^music\.player: a Music Assistant id/.test(p)));
+  const lib = yaml('two-rooms-ha-music.yaml'); lib.home.rows.push('library');
+  assert.ok(problems(lib).some((p) => /^home\.rows\[4\]: "library" needs/.test(p)));
+  const twice = yaml('two-rooms-ha-music.yaml'); twice.home.rows.push('tv');
+  assert.ok(problems(twice).some((p) => /^home\.rows\[4\]: "tv" is listed twice/.test(p)));
+  const cams = yaml('minimal-lights.yaml'); cams.home = { rows: ['lights', 'cameras'] };
+  assert.ok(problems(cams).some((p) => /^home\.rows\[1\]: "cameras" needs/.test(p)));
+  const ch = yaml('minimal-lights.yaml'); ch.home = { ch: 'rooms' };
+  assert.ok(problems(ch).some((p) => /^home\.ch: "rooms" needs two rooms/.test(p)));
+  const icon = yaml('minimal-lights.yaml'); icon.scenes[0].icon = 'rocket';
+  assert.ok(problems(icon).some((p) => /^scenes\[0\]\.icon: .*glyph/.test(p)));
+  const route = yaml('minimal-lights.yaml'); route.tv = { routes: { nav: 'apple_tv' } };
+  assert.ok(problems(route).some((p) => /^tv\.routes\.nav: "apple_tv" needs an apple_tv section/.test(p)));
+  const step = yaml('minimal-lights.yaml');
+  step.house_scenes = [{ key: 'film', name: 'Film', steps: [{ do: 'music.resume' }] }];
+  assert.ok(problems(step).some((p) => /^house_scenes\[0\]\.steps\[0\]: "music\.resume" needs/.test(p)));
 });

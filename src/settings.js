@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { GLYPHS } from '../tools/fw/glyphs.mjs';
 
 // ── a small schema language: each node checks a value at a path and returns it with its defaults filled ──
 class ConfigError extends Error {
@@ -86,6 +87,11 @@ const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume',
 const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'cc', 'apps', 'info', 'guide', 'ch_up', 'ch_down',
   'play_pause', 'play', 'pause', 'fwd', 'rew', 'next', 'previous', 'vol_up', 'vol_down', 'mute', 'power', 'power_on', 'power_off'];
 const KEY_STYLES = ['appletv', 'samsung', 'androidtv', 'custom'];
+// Phase 3: Home's rows (src/ui/layout.js) and the glyphs a config may name (tools/fw/glyphs.mjs, the patched firmware's
+// icon font ico28; sofa, lbpause and lbrestore need firmware v6 and show a stand-in before it)
+const HOME_ROWS = ['tv', 'music', 'library', 'lights', 'cameras', 'rooms'];
+const GLYPH_NAMES = GLYPHS.map(([n]) => n);
+const glyph = (doc) => str(doc, { pattern: new RegExp(`^(${GLYPH_NAMES.map((n) => n.replace(/[+-]/g, '\\$&')).join('|')})$`), hint: `a glyph of tools/fw/glyphs.mjs (${GLYPH_NAMES.join(', ')})` });
 const IR_TEMPLATES = ['tv', 'amp', 'soundbar', 'projector'];
 const SERVICE = /^[a-z_]+\.[a-z0-9_]+$/;
 /** An HA target: an entity id, a list of them, or { entity_id / device_id / area_id }. */
@@ -126,6 +132,29 @@ const app = obj('an Apple TV app for a quick button', {
   name: str('the app\'s name as in the Apple TV source list'),
   id: str('the app\'s bundle id')
 });
+// The parts of a room (Phase 3): the top-level ones are the one room (`room`), or what every room of `rooms` that
+// leaves them out shares
+const LIGHTS = list('the Lights screen\'s rows, in order', obj('a light', {
+  id: entity('the light', 'light'), name: str('its label'), on_off: optional(bool('on / off only (no dimming)'), false)
+}));
+const SCENES = list('lighting scenes on the Lights screen', obj('a scene', { id: entity('the scene', 'scene'), name: str('its label'), icon: optional(glyph('a glyph name (tools/fw/glyphs.mjs)'), null) }));
+const SCENE_LIGHT = entity('a scene counts as on only while this light is on', 'light');
+const ALL_OFF = list('lights "All off" switches off (only those that are on)', entity('a light', 'light'));
+const HOME_SCENE_ROW = list('Home\'s scene row: house scene keys or lighting scene ids', str('a key or scene id'), { max: 4 });
+const ROOM_NAME = {
+  name: str('its name as a title ("Living Room")'),
+  name_lower: optional(str('its name inside a sentence ("the living room"); default: name in lower case'), null),
+  lights_group: optional(str('what "All off" switches, inside a sentence ("downstairs" lights off)'), 'all the')
+};
+const ROOM = obj('a room', {
+  ...ROOM_NAME,
+  music: optional(obj('its speaker (the rest of `music` is shared)', {
+    player: optional(str('its Music Assistant player id'), null),
+    entity: optional(entity('providers.music ha: its media_player', 'media_player'), null)
+  }), null),
+  lights: optional(LIGHTS, null), scenes: optional(SCENES, null), scene_light: optional(SCENE_LIGHT, null),
+  all_off: optional(ALL_OFF, null), home_scene_row: optional(HOME_SCENE_ROW, null)
+});
 export const SCHEMA = obj('the config', {
   server: optional(obj('this server', {
     public_host: optional(str('the address the remote uses to reach this server (env NEEO_PUBLIC_HOST wins)'), null),
@@ -140,7 +169,7 @@ export const SCHEMA = obj('the config', {
     ip: optional(str('the remote\'s IP, for the Firmware screen\'s Wi-Fi ping before it has fetched firmware'), null)
   }), {}),
   providers: optional(obj('which service serves each role (src/providers/)', {
-    music: optional(oneOf('the music role', ['music_assistant']), 'music_assistant'),
+    music: optional(oneOf('the music role: music_assistant (library, queue, speakers) or ha (a media_player: now playing only)', ['music_assistant', 'ha']), 'music_assistant'),
     apple_tv: optional(oneOf('the Apple TV: appletv = the pyatv bridge (HA while it is down), ha = Home Assistant only', ['appletv', 'ha']), null),
     lights: optional(oneOf('lights', ['ha']), 'ha'),
     scenes: optional(oneOf('scenes and scripts', ['ha']), 'ha'),
@@ -148,24 +177,29 @@ export const SCHEMA = obj('the config', {
     doorbell: optional(oneOf('the doorbell (ring event, LCD replies)', ['ha']), 'ha'),
     ir: optional(oneOf('the default provider of an IR device', ['ha', 'neeo_brain']), 'ha')
   }), {}),
-  room: obj('the room the remote is in', {
-    name: str('its name as a title ("Living Room")'),
-    name_lower: optional(str('its name inside a sentence ("the living room"); default: name in lower case'), null),
-    lights_group: optional(str('what "All off" switches, inside a sentence ("downstairs" lights off)'), 'all the')
-  }),
+  // one room: `room` (and the top-level lights, scenes, music ...); several: `rooms` (Phase 3), not both
+  room: optional(obj('the room the remote is in', ROOM_NAME), null),
+  rooms: optional(list('the rooms the remote moves between (CH+ / CH- or the Rooms screen), the first one at start', ROOM, { max: 8 }), null),
+  home: optional(obj('Home: its rows and keys (Phase 3)', {
+    rows: optional(list('Home\'s rows, in order, below the hero (default: every one the config has, tv music library lights cameras rooms)',
+      either('a row', (v) => typeof v === 'string', oneOf('a row', HOME_ROWS), obj('a row', { row: oneOf('which row', HOME_ROWS), label: optional(str('its name on Home'), null), icon: optional(glyph('its glyph'), null) })), { max: 5 }), null),
+    ch: optional(oneOf('CH+ / CH- on Home: tracks (next / previous track, or the TV\'s skip while it is on) or rooms (the next / previous room)', ['tracks', 'rooms']), 'tracks')
+  }), {}),
   theme: optional(obj('day / night', {
     sun: optional(entity('the sun entity: below the horizon = night', 'sun'), 'sun.sun'),
     night_mode: optional(obj('used while the sun is unknown', { entity: entity('an entity whose state names the house mode'), night: str('its state at night') }), null)
   }), {}),
-  music: obj('Music Assistant', {
-    player: str('the room\'s Music Assistant player id (also its queue id)'),
+  music: optional(obj('the music (Music Assistant, or a Home Assistant media_player with providers.music: ha)', {
+    player: optional(str('the room\'s Music Assistant player id (also its queue id)'), null),
+    entity: optional(entity('providers.music ha: the room\'s media_player in Home Assistant', 'media_player'), null),
     ha_entity: optional(entity('the same speaker in Home Assistant: AirPlay on it means TV sound', 'media_player'), null),
     volume_step: optional(num('volume step of VOL+ / VOL-', { min: 1, max: 20, int: true }), 3),
     rooms: optional(list('players on the Rooms screen, in order', obj('a player', { id: str('Music Assistant player id'), name: str('its name') })), []),
     rooms_from_ma: optional(bool('also list every other available Music Assistant player'), true),
     downstairs: optional(list('the speakers of the Speakers screen and of "pause everything", this room\'s first', str('a Music Assistant player id')), [])
-  }),
-  apple_tv: obj('the Apple TV', {
+  }), null),
+  apple_tv: optional(obj('the Apple TV (optional: without it the TV screen is the TV alone)', {
+    name: optional(str('its name on the remote ("Apple TV")'), 'Apple TV'),
     media: entity('its media_player', 'media_player'),
     remote: entity('its remote entity', 'remote'),
     bridge_url: optional(url('the native pyatv bridge (env ATV_BRIDGE_URL wins); none = Home Assistant only'), null),
@@ -174,8 +208,9 @@ export const SCHEMA = obj('the config', {
     hidden_apps: optional(list('apps never shown', str('an app name')), []),
     quick_apps: optional(list('the Apple TV screen\'s two app buttons', app, { max: 2 }), []),
     volume_player: optional(str('the Music Assistant player the Apple TV screen\'s volume keys drive; default music.player'), null)
-  }),
-  tv: obj('the TV (on / art / off from a power sensor, or its own entity)', {
+  }), null),
+  tv: optional(obj('the TV (on / art / off from a power sensor, or its own entity)', {
+    name: optional(str('its name on the remote when there is no Apple TV ("TV")'), 'TV'),
     power_sensor: optional(entity('a power sensor (W) on the TV\'s socket', 'sensor'), null),
     entity: optional(entity('the TV\'s own entity: on / off when there is no power sensor', 'media_player', 'remote', 'switch', 'binary_sensor'), null),
     keys: optional(obj('the TV\'s own remote in Home Assistant: how the remote\'s keys become its commands', {
@@ -184,10 +219,10 @@ export const SCHEMA = obj('the config', {
       map: optional(dict('per key: a command name or a full action (custom: every key it uses)', command('the key\'s command'), { keys: new RegExp(`^(${KEY_NAMES.join('|')})$`), keyHint: `a key (${KEY_NAMES.join(', ')})` }), {})
     }, { check: (k, p, e) => { if (k.style === 'custom' && !Object.keys(k.map ?? {}).length) e.push(`${p}.map: style custom needs a map of keys`); } }), null),
     routes: optional(obj('where each group of the remote\'s TV keys goes', {
-      nav: optional(route('arrows, OK, BACK, MENU / Home', ['remote']), 'apple_tv'),
-      transport: optional(route('play / pause, forward, rewind (CH+ / CH-)', ['remote', 'media_player']), 'apple_tv'),
-      volume: optional(route('VOL+ / VOL- / MUTE while the TV is on', ['media_player', 'remote']), 'music'),
-      power: optional(route('POWER', ['media_player', 'remote', 'switch']), 'apple_tv')
+      nav: optional(route('arrows, OK, BACK, MENU / Home', ['remote']), null),
+      transport: optional(route('play / pause, forward, rewind (CH+ / CH-)', ['remote', 'media_player']), null),
+      volume: optional(route('VOL+ / VOL- / MUTE while the TV is on', ['media_player', 'remote']), null),
+      power: optional(route('POWER', ['media_player', 'remote', 'switch']), null)
     }), {}),
     on_watts: optional(num('at or above: the TV is on', { min: 0 }), 95),
     art_watts: optional(num('at or above (below on_watts): art mode', { min: 0 }), 25),
@@ -204,22 +239,20 @@ export const SCHEMA = obj('the config', {
         if (/^remote\./.test(r) && g === 'volume') e.push(`${p}.routes.${g}: a remote entity cannot take volume keys; use tv with tv.keys`);
       }
     }
-  }),
-  lights: optional(list('the Lights screen\'s rows, in order', obj('a light', {
-    id: entity('the light', 'light'), name: str('its label'), on_off: optional(bool('on / off only (no dimming)'), false)
-  })), []),
+  }), {}),
+  lights: optional(LIGHTS, []),
   light_levels: optional(list('the dimming steps (0 = off)', num('a level', { min: 0, max: 100, int: true })), [0, 25, 50, 100]),
-  scenes: optional(list('lighting scenes on the Lights screen', obj('a scene', { id: entity('the scene', 'scene'), name: str('its label'), icon: optional(str('a glyph name (tools/fw/glyphs.mjs)'), null) })), []),
-  scene_light: optional(entity('a scene counts as on only while this light is on', 'light'), null),
-  light_pause: obj('pause / resume the house\'s lighting automations (the Lights screen\'s third scene place)', {
+  scenes: optional(SCENES, []),
+  scene_light: optional(SCENE_LIGHT, null),
+  light_pause: optional(obj('pause / resume the house\'s lighting automations (the Lights screen\'s last scene place)', {
     timer: entity('a timer that is active while they are paused', 'timer'),
     pause: entity('the script that pauses them', 'script'),
     resume: entity('the script that resumes them', 'script'),
-    name: optional(str('its label'), 'Pause auto'), icon: optional(str('its glyph'), 'lbpause')
-  }),
-  all_off: optional(list('lights "All off" switches off (only those that are on)', entity('a light', 'light')), []),
+    name: optional(str('its label'), 'Pause auto'), icon: optional(glyph('its glyph'), 'lbpause')
+  }), null),
+  all_off: optional(ALL_OFF, []),
   cameras: optional(list('the Cameras screen, in order', obj('a camera', { id: entity('the camera', 'camera'), name: str('its label') })), []),
-  doorbell: obj('the doorbell', {
+  doorbell: optional(obj('the doorbell', {
     ring: entity('an entity whose state is the time of the last ring', 'event', 'sensor', 'input_datetime'),
     person: optional(entity('a person-detected sensor', 'binary_sensor'), null),
     camera: entity('its camera', 'camera'),
@@ -231,14 +264,14 @@ export const SCHEMA = obj('the config', {
     replies: optional(list('quick replies for the LCD', obj('a reply', { label: str('the button\'s label'), text: optional(str('a custom message (30 characters at most)'), undefined), option: optional(str('one of the LCD\'s presets'), undefined) }, {
       check: (r, p, e) => { if (!r.text === !r.option) e.push(`${p}: give either text or option`); }
     })), [])
-  }),
+  }), null),
   house_scenes: optional(list('one-press house scenes', obj('a house scene', {
-    key: str('its id'), name: str('its label'), icon: optional(str('a glyph name'), null), screen: optional(str('where the remote goes after the press (atv, np, home)'), null),
+    key: str('its id'), name: str('its label'), icon: optional(glyph('a glyph name'), null), screen: optional(oneOf('where the remote goes after the press', ['atv', 'np', 'home']), null),
     steps: list('the steps, in order', obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
       open: true, check: (s, p, e) => { if (s.do && !STEP_DOS.includes(s.do)) e.push(`${p}.do: ${show(s.do)} is not one of ${STEP_DOS.join(', ')}`); }
     }))
   })), []),
-  home_scene_row: optional(list('Home\'s scene row: house scene keys or lighting scene ids', str('a key or scene id'), { max: 4 }), []),
+  home_scene_row: optional(HOME_SCENE_ROW, []),
   ir: optional(obj('IR: devices whose commands go out through an HA blaster or the stock brain', {
     neeo_brain: optional(obj('the stock NEEO brain\'s REST API (provider neeo_brain; untested)', {
       host: optional(str('its address; default brain.ip'), null),
@@ -269,13 +302,74 @@ export function validate(raw, file) {
       if (prov === 'neeo_brain' && strings && !(d.room && d.device)) errs.push(`ir.devices.${name}: provider neeo_brain needs room and device for its named commands`);
       if (prov === 'neeo_brain' && !out.ir.neeo_brain.host && !out.brain.ip) errs.push(`ir.neeo_brain.host: missing (or brain.ip): where the brain is`);
     }
-    for (const [g, r] of Object.entries(out.tv.routes)) if (r.startsWith('ir:') && !devs[r.slice(3)]) errs.push(`tv.routes.${g}: no IR device ${show(r.slice(3))} in ir.devices`);
-    (out.house_scenes ?? []).forEach((sc, i) => sc.steps.forEach((st, j) => {
-      if (st.do === 'ir' && !devs[st.device]) errs.push(`house_scenes[${i}].steps[${j}].device: ${show(st.device)} is not in ir.devices`);
-      if (st.do === 'ir' && !st.command) errs.push(`house_scenes[${i}].steps[${j}].command: missing (the IR device's command, e.g. power_on)`);
+    // Phase 3: the parts a house may leave out (apple_tv, music, the TV, the doorbell ...), and what needs them
+    const atv = !!out.apple_tv, tvKeys = !!out.tv.keys, ma = !!out.music && out.providers.music === 'music_assistant';
+    const hasTv = atv || !!(out.tv.power_sensor || out.tv.entity || tvKeys);
+    // where each key group goes when the config does not say: as the server always did with an Apple TV, else the TV's
+    // own remote (tv.keys), else nowhere; POWER without either: the TV's own entity when it can be switched
+    const R = out.tv.routes, own = out.tv.entity && !/^binary_sensor\./.test(out.tv.entity) ? out.tv.entity : null;
+    R.nav ??= atv ? 'apple_tv' : tvKeys ? 'tv' : 'none';
+    R.transport ??= atv ? 'apple_tv' : tvKeys ? 'tv' : 'none';
+    R.volume ??= out.music ? 'music' : tvKeys ? 'tv' : 'none';
+    R.power ??= atv ? 'apple_tv' : tvKeys ? 'tv' : own ?? 'none';
+    for (const [g, r] of Object.entries(R)) {
+      if (r.startsWith('ir:') && !devs[r.slice(3)]) errs.push(`tv.routes.${g}: no IR device ${show(r.slice(3))} in ir.devices`);
+      if (r === 'apple_tv' && !atv) errs.push(`tv.routes.${g}: "apple_tv" needs an apple_tv section (this house has none: tv, none, ir:<device> or an entity)`);
+      if (r === 'music' && !out.music) errs.push(`tv.routes.${g}: "music" needs a music section`);
+    }
+    // the rooms: `room` (one) or `rooms` (several); every room gets its own lights, scenes, All off, scene row and
+    // speaker, or the top-level ones
+    if (out.room && out.rooms) errs.push('rooms: give either room (one room) or rooms (several), not both');
+    if (!out.room && !out.rooms) errs.push('room: missing (the room the remote is in: { name }), or rooms: a list of them');
+    if (out.rooms && !out.rooms.length) errs.push('rooms: at least one room');
+    const many = !!out.rooms;
+    const rooms = (out.rooms ?? (out.room ? [out.room] : [])).map((r) => ({
+      name: r.name, name_lower: r.name_lower ?? null, lights_group: r.lights_group,
+      music: { player: r.music?.player ?? out.music?.player ?? null, entity: r.music?.entity ?? out.music?.entity ?? null },
+      lights: r.lights ?? out.lights, scenes: r.scenes ?? out.scenes, scene_light: r.scene_light ?? out.scene_light,
+      all_off: r.all_off ?? out.all_off, home_scene_row: r.home_scene_row ?? out.home_scene_row
     }));
-    const known = new Set([...(out.house_scenes ?? []).map((s) => s.key), ...(out.scenes ?? []).map((s) => s.id)]);
-    out.home_scene_row?.forEach((k, i) => { if (!known.has(k)) errs.push(`home_scene_row[${i}]: ${show(k)} is neither a house_scenes key nor a scenes id`); });
+    const at = (i, f) => (many ? `rooms[${i}].${f}` : f);
+    const names = rooms.map((r) => r.name);
+    names.forEach((n, i) => { if (names.indexOf(n) !== i) errs.push(`rooms[${i}].name: ${show(n)} is the name of another room`); });
+    if (out.music) {
+      if (out.providers.music === 'ha') {
+        rooms.forEach((r, i) => { if (!r.music.entity) errs.push(`${at(i, 'music.entity')}: missing (providers.music ha: the room's media_player)`); });
+        if (out.music.player || out.rooms?.some((r) => r.music?.player)) errs.push('music.player: a Music Assistant id; with providers.music ha give music.entity (a media_player)');
+        for (const f of ['rooms', 'downstairs']) if (out.music[f].length) errs.push(`music.${f}: the Speakers screen needs Music Assistant (providers.music ha has none)`);
+      } else {
+        rooms.forEach((r, i) => { if (!r.music.player) errs.push(`${at(i, 'music.player')}: missing (the room's Music Assistant player id)`); });
+        if (out.music.entity || out.rooms?.some((r) => r.music?.entity)) errs.push('music.entity: for providers.music ha; Music Assistant names its player in music.player');
+      }
+    } else if (out.rooms?.some((r) => r.music)) errs.push('music: missing (a room names a speaker; the music section says how music is played)');
+    // house scenes: each step needs what it acts on
+    const steps = { 'atv.app': [atv, 'an apple_tv section'], 'music.resume': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.pause.all': [!!out.music, 'a music section'], tv: [hasTv, 'a TV (apple_tv, or tv with power_sensor, entity or keys)'] };
+    (out.house_scenes ?? []).forEach((sc, i) => {
+      if (sc.screen && !{ atv: hasTv, np: !!out.music, home: true }[sc.screen]) errs.push(`house_scenes[${i}].screen: ${show(sc.screen)} is a screen this house does not have`);
+      sc.steps.forEach((st, j) => {
+        if (st.do === 'ir' && !devs[st.device]) errs.push(`house_scenes[${i}].steps[${j}].device: ${show(st.device)} is not in ir.devices`);
+        if (st.do === 'ir' && !st.command) errs.push(`house_scenes[${i}].steps[${j}].command: missing (the IR device's command, e.g. power_on)`);
+        if (steps[st.do] && !steps[st.do][0]) errs.push(`house_scenes[${i}].steps[${j}]: "${st.do}" needs ${steps[st.do][1]}`);
+      });
+    });
+    rooms.forEach((r, ri) => {
+      const known = new Set([...(out.house_scenes ?? []).map((s) => s.key), ...r.scenes.map((s) => s.id)]);
+      const own = many && out.rooms[ri].home_scene_row ? `rooms[${ri}].home_scene_row` : 'home_scene_row';
+      r.home_scene_row.forEach((k, i) => { if (!known.has(k)) errs.push(`${own}[${i}]: ${show(k)} is neither a house_scenes key nor a scenes id${many ? ` of ${r.name}` : ''}`); });
+    });
+    // Home's rows: as listed, or every one this house has, in the usual order (at most five fit)
+    const has = { tv: hasTv, music: !!out.music, library: ma, lights: rooms.some((r) => r.lights.length), cameras: out.cameras.length > 0, rooms: rooms.length > 1 };
+    const need = { tv: 'a TV (apple_tv, or tv with power_sensor, entity or keys)', music: 'a music section', library: 'Music Assistant (providers.music music_assistant): the library is its', lights: 'lights', cameras: 'cameras', rooms: 'two rooms or more (rooms)' };
+    let rows = (out.home.rows ?? HOME_ROWS.filter((k) => has[k])).map((x) => (typeof x === 'string' ? { row: x, label: null, icon: null } : x));
+    if (!out.home.rows && rows.length > 5) rows = rows.filter((x) => x.row !== 'rooms');
+    if (out.home.rows) rows.forEach((x, i) => {
+      if (!has[x.row]) errs.push(`home.rows[${i}]: ${show(x.row)} needs ${need[x.row]}`);
+      if (rows.findIndex((y) => y.row === x.row) !== i) errs.push(`home.rows[${i}]: ${show(x.row)} is listed twice`);
+    });
+    if (out.home.ch === 'rooms' && rooms.length < 2) errs.push('home.ch: "rooms" needs two rooms or more (rooms)');
+    out.home.rows = rows;
+    out.rooms = rooms;
+    out.room = rooms[0] ? { name: rooms[0].name, name_lower: rooms[0].name_lower, lights_group: rooms[0].lights_group } : null;
   }
   if (errs.length) throw new ConfigError(errs, file);
   return out;

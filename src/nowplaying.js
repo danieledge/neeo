@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { lrPlayer, music, run, tvAwake } from './controller.js';
 import { maImage, maUrl } from './ma.js';
 import { theme } from './theme.js';
-import { MUSIC, PORT, PUBLIC_HOST } from './config.js';
+import { MUSIC, PORT, PUBLIC_HOST, TV_NAME } from './config.js';
 import { atvNow } from './screens.js';
 import { iconFor } from './atv.js';
 import { img } from './images.js';
@@ -109,7 +109,7 @@ export function npState() {
     // never disagrees with Home's; the Sonos's own state still counts unless the Apple TV has just reported a pause
     if (!live(opt.playing)) s.playing = t.playing || (realPlaying && !t.paused);
     s.title = t.title || 'TV sound'; s.artist = t.sub || t.app || 'From the TV'; s.album = t.app && t.sub && t.app !== t.title ? t.app : '';
-    if (s.artist === s.title) s.artist = 'Apple TV';
+    if (s.artist === s.title) s.artist = TV_NAME;
     s.art = t.artAt(512);
     // the app's App Store icon (no programme artwork): marked so npArt trims its grey rim and re-rounds the corners
     const icon = t.appId && iconFor(t.appId);

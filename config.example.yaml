@@ -25,7 +25,8 @@ remote:
 # ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
 # All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.
 providers:
-  music: music_assistant      # the only music provider so far (library, queue, speakers)
+  music: music_assistant      # music_assistant (library, queue, speakers) or ha: a Home Assistant media_player per room,
+                              #   now playing only (title, artist, cover, play / pause, next / previous, volume, mute)
   apple_tv: appletv           # appletv = the pyatv bridge (apple_tv.bridge_url), Home Assistant while it is down;
                               #   ha = Home Assistant's apple_tv integration only (the bridge is never contacted).
                               #   Default: appletv when there is a bridge_url, else ha.
@@ -41,6 +42,31 @@ room:
   name_lower: lounge          # (optional, name in lower case) inside a sentence: "Ana's speaker joins the lounge"
   lights_group: ground floor  # (optional, "all the") what All off switches, in a sentence: "Ground floor lights off"
 
+# Several rooms (instead of `room`): each its own name, lights, scenes, All off, Home scene row and speaker; the TV,
+# cameras and doorbell are the house's. A room leaves out what it shares: lights, scenes, scene_light, all_off and
+# home_scene_row default to the top-level ones below. The Rooms screen (Home's row `rooms`) moves the remote between
+# them, and with home.ch: rooms CH+ / CH- do on Home. The remote starts in the first room after a restart.
+# rooms:
+#   - name: Lounge
+#     music: { player: lounge_speaker }          # Music Assistant: its player id; providers.music ha: { entity: media_player.x }
+#     lights: [{ id: light.lounge_ceiling, name: Ceiling }]
+#     scenes: [{ id: scene.lounge_cosy, name: Cosy, icon: sofa }]
+#     home_scene_row: [movie, scene.lounge_cosy, evening]   # (its own: the top-level row names a scene it lacks)
+#     all_off: [light.lounge_ceiling]
+#   - name: Kitchen
+#     name_lower: kitchen
+#     music: { player: kitchen_speaker }
+#     lights: [{ id: light.kitchen_spots, name: Spots }]
+
+# Home's rows (optional). Left out: every row the house has, in this order: tv, music, library, lights, cameras (and
+# rooms with several rooms, when there is space: at most 5 rows). A row is a name, or { row, label, icon } with its own
+# words and a glyph of tools/fw/glyphs.mjs. A row needs its part: tv a TV, music a music section, library Music
+# Assistant, lights some lights, cameras some cameras, rooms two rooms or more.
+# home:
+#   rows: [tv, music, lights, { row: cameras, label: Garden, icon: camera }]
+#   ch: tracks                # (tracks) CH+ / CH- on Home: next / previous track (the TV's while it is the hero);
+#                             #   rooms: the next / previous room
+
 # ── day and night (the theme) ───────────────────────────────────────────────────────────────────────────────────────
 theme:
   sun: sun.sun                # (optional, sun.sun) below the horizon = the night theme
@@ -49,8 +75,10 @@ theme:
     night: Night
 
 # ── music: Music Assistant ──────────────────────────────────────────────────────────────────────────────────────────
+# (optional) Left out: no music (no Music row, no Now playing; VOL goes to the TV, if it has keys).
 music:
-  player: lounge_speaker      # the room's Music Assistant player id (also its queue id)
+  player: lounge_speaker      # the room's Music Assistant player id (also its queue id). With providers.music ha give
+                              #   entity: media_player.x instead (and no rooms / downstairs: those are Music Assistant's)
   ha_entity: media_player.lounge_speaker  # (optional) the same speaker in Home Assistant. While the TV is on, AirPlay on
                               #   it means the TV's sound, and its title stands in when the Apple TV names nothing.
   volume_step: 3              # (optional, 3) VOL+ / VOL- step, in percent
@@ -63,7 +91,9 @@ music:
     - kitchen_speaker
 
 # ── the Apple TV ────────────────────────────────────────────────────────────────────────────────────────────────────
+# (optional) Left out: no Apple TV. The TV row and screen are then the TV's own (power, and its keys with tv.keys).
 apple_tv:
+  # name: Apple TV                        # (optional, "Apple TV") what the screens call it ("Apple TV remote")
   media: media_player.lounge_apple_tv     # its media_player (Home Assistant apple_tv integration)
   remote: remote.lounge_apple_tv          # its remote entity
   bridge_url: http://192.168.1.40:5181    # (optional) a pyatv bridge (faster, holds keys, launches apps by bundle id).
@@ -74,11 +104,13 @@ apple_tv:
   quick_apps:                             # (optional, at most 2) the Apple TV screen's own app buttons
     - { key: netflix, label: Netflix, name: Netflix, id: com.netflix.Netflix }   # key: lower-case letters and digits
     - { key: youtube, label: YouTube, name: YouTube, id: com.google.ios.youtube } # name: as in the source list; id: bundle id
-  volume_player: lounge_speaker           # (optional, music.player) the speaker the Apple TV screen's VOL keys drive
+  volume_player: lounge_speaker           # (optional, the room's speaker) the speaker the Apple TV screen's VOL keys drive
 
 # ── the TV: on, art mode or off, from a power sensor on its socket ──────────────────────────────────────────────────
 # A TV's own entities rarely say whether anyone is watching, so the watts decide. Measure your own bands for a week.
+# (optional) Left out with no Apple TV either: no TV row and no TV screen.
 tv:
+  # name: TV                  # (optional, "TV") what the screens call it when there is no Apple TV
   power_sensor: sensor.lounge_tv_socket_power   # (optional) watts on the TV's socket. Without it: `entity` below says
                                                 #   on / off, else the Apple TV's own state.
   # entity: media_player.lounge_tv            # (optional) the TV's own entity (media_player / remote / switch), for
@@ -109,9 +141,12 @@ tv:
   #   music     the Music Assistant speaker (volume only)        none   nowhere
   #   ir:<device>  an IR device of ir.devices                    or an entity: media_player.x, remote.x, switch.x
   routes:
+    # The defaults follow what the house has: apple_tv with an Apple TV, else tv with tv.keys, else none; volume music
+    # with a music section; power the TV's entity when it has no keys.
     nav: apple_tv             # (apple_tv) arrows, OK, BACK, MENU
     transport: apple_tv       # (apple_tv) play / pause, forward, rewind
-    volume: music             # (music) VOL+ / VOL- / MUTE while the TV is on (music = apple_tv.volume_player)
+    volume: music             # (music) VOL+ / VOL- / MUTE while the TV is on (music = apple_tv.volume_player, else the
+                              #   room's speaker)
     power: apple_tv           # (apple_tv) POWER: waking the Apple TV wakes the TV over HDMI-CEC
 
 # ── lights and scenes ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -125,7 +160,7 @@ scenes:                       # (optional) lighting scenes on the Lights screen;
   - { id: scene.lounge_bright, name: Bright, icon: sun }
   - { id: scene.lounge_cosy, name: Cosy, icon: sofa }
 scene_light: light.lounge_ceiling   # (optional) a scene shows as on only while this light is on
-light_pause:                  # the Lights screen's third scene place: pause / resume the lighting automations
+light_pause:                  # (optional) the Lights screen's last scene place: pause / resume the lighting automations
   timer: timer.lighting_paused        # active while they are paused (its finishes_at shows the time left)
   pause: script.pause_lighting
   resume: script.resume_lighting
@@ -144,6 +179,7 @@ cameras:                      # (optional) the Cameras screen, in order
   - { id: camera.front_door, name: Front door }
   - { id: camera.drive, name: Drive }
   - { id: camera.back_garden, name: Garden }
+# (optional) Left out: no doorbell popup, no Doorbell screen.
 doorbell:
   ring: event.front_doorbell_ring       # its state is the time of the last ring (an event entity, or a timestamp sensor)
   person: binary_sensor.front_doorbell_person   # (optional) person detected

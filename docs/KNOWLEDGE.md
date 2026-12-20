@@ -1748,3 +1748,61 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   (baseline `test/snapshots-samsung/`). This house's snapshots are byte-identical. One intended change found by the
   routing test: a quick app pressed while the bridge's app list is empty used to send its bundle id to HA's
   `select_source`; it now sends the app's name.
+
+### Screens from config (Phase 3 of the generic release, 20 Dec)
+
+- **Optional parts.** `apple_tv`, `tv`, `music`, `doorbell`, `light_pause` and `cameras` may be left out. A screen of
+  a part the house lacks is not built at all (`src/ui/layout.js` `SCREENS_ON`: atv needs a TV, apps an Apple TV, np
+  music, lib / list / item / queue / rooms Music Assistant, lights some lights, cams / cam cameras or a doorbell, door
+  a doorbell, house two rooms). Every way into such a screen (NEAR, WARM_SCREENS, PREDICT_TO, VIA, MENU, POWER, the
+  house scenes' `screen`, pickup) is filtered, so no key leads to a screen that does not exist. `config.js` gives the
+  missing parts an inert shape (DOORBELL with `ring: null`, APPLE_TV with no entities and provider `none`) and `HAS`
+  says what is there.
+- **Home from config** (`home: { rows, ch }`). `rows`: up to 5 of tv, music, library, lights, cameras, rooms, each a
+  name or `{ row, label, icon }` (icon: a glyph of `tools/fw/glyphs.mjs`; picture icons without `native` fall back to
+  the row's own when icons.js has no such picture). Left out: every row the house has, in the old order. With
+  `native` the rows are 72 px from y 152 in the listed order; without it the TV (or the first row) is the wide place
+  with its power button and the others are 2 x 2 tiles. `src/ui/layout.js` computes the places and the focus stops
+  once (hero, rows, the four scene places when any room has a scene row); the parents of TV / Now playing / Library /
+  Lights / Cameras / Rooms, PREDICT_TO and the scene stops' twins (`instantOf`) come from it (`stopOf(kind)`,
+  `sceneStop0`). Daniel's rows (tv, music, library, lights, cameras) give exactly the old layout.
+- **Home's code** moved to `src/ui/home.js` (`homeScreen(kit)`: ui.js hands it the drawing helpers and state it uses;
+  it returns the screen and the hero helpers ui.js still needs). The rest of ui.js is unsplit (see the plan).
+- **Labels.** `apple_tv.name` (default "Apple TV") and `tv.name` (default "TV"); `TV_NAME` is the one the screens say
+  ("Apple TV remote", "Back and Menu: Apple TV", the TV screen's title). The TV screen without an Apple TV shows power,
+  the picture, transport and no app buttons; its keys go to `tv.keys` by `tv.routes` (Phase 2).
+- **No music:** no Music row, no Now playing; Home's hero is the lights (the `evening` look) whenever the TV is off;
+  PLAY / NEXT / PREV do nothing, VOL only reaches the TV's own keys; the music actions answer "no music in the config".
+- **Several rooms** (`rooms:` instead of `room:`): each room has its name, lights, scenes, scene_light, all_off,
+  home_scene_row and speaker (`music: { player }` or `{ entity }`), inheriting the top-level ones it leaves out. The TV,
+  Apple TV, cameras, doorbell, house scenes and IR are the house's. `config.js` `useRoom(i)` changes the room's exports
+  in place (LIGHTS, SCENES, ALL_OFF, HOME_SCENE_ROW, MUSIC.player / name, ROOM; ESM live bindings for SCENE_LIGHT and
+  ROOM_INDEX), so every reader follows without a new import; controller `setRoom(i)` also resets light steps, re-reads
+  the MA queue and redraws. The layout is sized by the room with the most lights and scenes (LIGHTS_MAX,
+  SCENES_MAX), so moving between rooms never changes gui_xml (the layout number stays). The move is local state, not
+  a house action: it runs in dry-run too and calls nothing. Ways to move: the Rooms screen (internal name `house`,
+  Home's row `rooms`; OK = that room, then Home), and with `home.ch: rooms` CH+ / CH- on Home (the TV's own CH while it
+  is the hero, as before). With several rooms Home's header names the room instead of the date. One room behaves
+  exactly as before. The current room is not kept over a restart (the first room).
+- **providers.music: ha** (`src/providers/ha_music.js`). Reads: the room's media_player as a Music Assistant-shaped
+  player (`haPlayer`): title (`media_title`), artist (`media_artist`, else `media_album_artist`), album
+  (`media_album_name`), cover (`entity_picture` through our `/img/ent/` proxy), progress (`media_position`,
+  `media_duration`, `media_position_updated_at`), playing / paused / idle, volume (`volume_level`) and mute
+  (`is_volume_muted`). Commands: play, pause, play_pause, next / previous track, volume_set (VOL+ / VOL- step), mute,
+  select_source. Not there: the library, the queue, shuffle / repeat, grouping speakers and moving the music (the
+  Library, Queue and Speakers screens and the np pills are left out; those actions reject with "not with
+  providers.music ha"). "Pause everything" pauses every room's media_player that plays. Music Assistant is not started.
+- **Checks** (settings.js, by path): room vs rooms ("give either room ... or rooms ..., not both", "room: missing"),
+  duplicate room names, a room's speaker missing for its provider (`rooms[1].music.entity: missing`), the wrong kind
+  of id (`music.player: a Music Assistant id; with providers.music ha give music.entity`), music.rooms / downstairs with
+  provider ha, a room speaker without a music section, house-scene steps that need a missing part (`atv.app` an Apple
+  TV, `music.resume` Music Assistant, `music.pause.all` music, `tv` a TV) and screens that do not exist, `home.rows`
+  needing a part ("cameras" needs cameras) or listed twice, `home.ch: rooms` with one room, glyph names, routes naming
+  a missing part. `tv.routes` defaults follow what the house has (apple_tv, else tv with keys, else none; volume music
+  with music; power the TV's entity when it has no keys).
+- **Tests:** two more made-up houses, `test/configs/two-rooms-ha-music.yaml` (two rooms, a TV with an Android TV
+  remote and no Apple TV, music through HA, no cameras, home.ch rooms) and `test/configs/minimal-lights.yaml` (one
+  room, lights and scenes only): snapshot suites `two-rooms` (plus a variant on its second room, `SNAP_ROOM=1`) and
+  `minimal` (baselines `test/snapshots-two-rooms/`, `test/snapshots-minimal/`), routing tests (every key and action;
+  the Rooms screen and CH between rooms; the HA music calls; nothing but HA called), settings tests for the new
+  checks. This house's snapshots and routing table are unchanged, and so are the example's and the Samsung house's.

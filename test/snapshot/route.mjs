@@ -84,10 +84,13 @@ st(APPLE_TV.media, on ? 'playing' : 'standby', { app_name: 'Example TV', source_
 LIGHTS.forEach((l, i) => st(l.id, i === 0 ? 'on' : 'off', i === 0 ? { brightness: 128 } : {}));
 (ALL_OFF ?? []).forEach((id, i) => { if (!ha.states.has(id)) st(id, i < 2 ? 'on' : 'off'); });
 st(DOORBELL.lcdText, 'WELCOME');
-const ids = [...new Set([MUSIC.player, ...(MUSIC.rooms ?? []).map((r) => r.id), ...(MUSIC.downstairs ?? [])])];
+const ids = [...new Set([MUSIC.player, ...(MUSIC.rooms ?? []).map((r) => r.id), ...(MUSIC.downstairs ?? [])])].filter(Boolean);
 ctl.music.players = new Map(ids.map((id, i) => [id, { player_id: id, display_name: `Speaker ${i + 1}`, available: true, playback_state: i === 0 && !on ? 'playing' : 'idle', state: 'idle', volume_level: 30 + i * 7, volume_muted: false, group_members: [] }]));
 ctl.music.queue = { queue_id: MUSIC.player, current_index: 0, shuffle_enabled: false, repeat_mode: 'off' };
 ctl.music.ok = true;
+// providers.music ha (Phase 3): the speakers are media_players in Home Assistant, the room's own playing with the TV off
+if (MUSIC.provider === 'ha') { ctl.music.players = new Map(); (cfg.ALL_SPEAKERS ?? []).forEach((id, i) => st(id, i === 0 && !on ? 'playing' : 'idle', { volume_level: 0.3, is_volume_muted: false, media_title: 'Harbour Lights' })); }
+(cfg.ALL_LIGHTS ?? []).forEach((id) => { if (!ha.states.has(id)) st(id, cfg.lightById(id) && !LIGHTS.length ? 'off' : 'on'); }); // the other rooms' lights (Phase 3): on, so All off has work
 // a configured bridge keeps its last app list on disk (data/atv-apps.json) even while it is down; HA only: none
 const quick = new Map((APPLE_TV.quickApps ?? []).map((q) => [q.name, q.id]));
 atvb.atv.apps = APPLE_TV.bridgeUrl ? apps.map((name) => ({ name, id: quick.get(name) ?? `example.app.${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}` })) : [];
@@ -137,6 +140,29 @@ for (const a of ACTIONS) {
   try { await ctl.run(a); } catch (e) { error = e.message; }
   await sleep(a === 'atv:apps' ? 200 : 5);
   rows.push({ input: a, actions: [a], calls: calls.map(clean), error });
+}
+// Phase 3, several rooms: each room in turn from the Rooms screen (zzrm.ok.<i>), then the keys and actions that follow
+// the room (the music, the lights, Home's CH), recorded as "<room>/<input>"
+if ((cfg.ROOMS?.length ?? 1) > 1) {
+  const press = async (input, key) => {
+    actions.length = 0; calls = [];
+    let error = null;
+    try { if (key) ui.uiAction(input); else await ctl.run(input); } catch (e) { error = e.message; }
+    await sleep(160);
+    const acts = key ? [...actions] : [input];
+    if (key) for (const a of acts) { try { await ctl.run(a); } catch (e) { error = e.message; } }
+    await sleep(5);
+    rows.push({ input: `${cfg.ROOM.name}/${input}`, actions: acts, calls: calls.map(clean), error });
+  };
+  for (let i = 0; i < cfg.ROOMS.length; i++) {
+    await sleep(450); // the room key's own throttle
+    await press(`zzrm.ok.${i}`, true);
+    for (const a of ['music.toggle', 'music.next', 'music.vol:40', 'lights.off', ...cfg.SCENES.map((x) => `scene:${x.id}`)]) await press(a, false);
+    for (const k of ['zzplay', 'zzh.sc.0']) await press(k, true);
+  }
+  await sleep(450);
+  await press('zzh.chu', true); // with the TV off and home.ch rooms: the next room (the first again, from the last)
+  rows.push({ input: 'room-after-chu', actions: [], calls: [], error: null, room: cfg.ROOM.name });
 }
 console.log(JSON.stringify({ scenario: SCENARIO, rows, violations }));
 process.exit(0);
