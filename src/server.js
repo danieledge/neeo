@@ -86,6 +86,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, id === 'doorbell' && Date.now() > door.popupUntil ? null : popup(id));
     }
     if (url.pathname === '/api/action' && req.method === 'POST') {
+      // 20 Dec (Daniel): a page from another site, open in a browser on the LAN, may not send actions. The simulator
+      // (same origin) and scripts (no Origin header) still can
+      const origin = req.headers.origin;
+      if (origin) { let ok = false; try { ok = new URL(origin).host === req.headers.host; } catch { /* bad origin */ } if (!ok) return json(res, 403, { ok: false, error: 'foreign origin' }); }
       const { a } = await body(req);
       if (typeof a !== 'string' || a.length > 600) return json(res, 400, { ok: false, error: 'bad action' });
       try { await run(a); return json(res, 200, { ok: true }); }
