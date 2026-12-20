@@ -170,10 +170,13 @@ const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo', 'regulatory'];
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
 /** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
  *  one row lower (y 250). */
-function settingsButton(about, x, click, text, glyph) {
+function settingsButton(about, x, click, text, on) {
+  // 20 Dec (Daniel: not clear what is active): the name of the feature stays; on = an amber tick, off = a grey cross
+  // and grey word. A press switches it (and the reload redraws it)
   let b = about;
-  // our icon from ico28 (declared with the native fonts), else no icon rather than About's
-  try { b = b.replace(/icoFont="[^"]*"/, 'icoFont="ico28"').replace(/icoChar="[^"]*"/, `icoChar="#${fwGlyph(glyph)}"`); } catch { b = b.replace(/\sicoFont="[^"]*"|\sicoChar="[^"]*"/g, ''); }
+  const ink = on ? '#FFF4B860' : '#FF8A8780', word = on ? '#FFFFFFFF' : '#FF8A8780';
+  try { b = b.replace(/icoFont="[^"]*"/, 'icoFont="ico28"').replace(/icoChar="[^"]*"/, `icoChar="#${fwGlyph(on ? 'check' : 'x')}"`); } catch { b = b.replace(/\sicoFont="[^"]*"|\sicoChar="[^"]*"/g, ''); }
+  b = b.replace(/\sicoColor="[^"]*"/, ` icoColor="${ink}"`).replace(/\stextColor="[^"]*"/, ` textColor="${word}"`);
   return b.replace(/\sx="\d+"/, ` x="${x}"`).replace(/\sy="\d+"/, ' y="250"').replace(/onClick="[^"]*"/, `onClick="${click}"`)
     .replace(/text="[^"]*"/, `text="${text}"`);
 }
@@ -212,8 +215,8 @@ export function buildOursGui(brainXml, { keepTheme = false } = {}) {
       // brain's three, in their style; each press flips it and reloads the layout (ui.js radioSet / dockSet), so the
       // labels say the state. They replace the held-HOME Firmware screen
       x = x.replace(/(<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>)/, (about) => about
-        + settingsButton(about, 15, `TriggerAction('zzfw.radio')`, radioOn() ? 'RADIO ON' : 'RADIO OFF', 'offline')
-        + settingsButton(about, 175, `TriggerAction('zzfw.dock')`, dockAwake() ? 'DOCK: AWAKE' : 'DOCK: SLEEP', 'sun'));
+        + settingsButton(about, 15, `TriggerAction('zzfw.radio')`, 'BRAIN RADIO', radioOn())
+        + settingsButton(about, 175, `TriggerAction('zzfw.dock')`, 'DOCK AWAKE', dockAwake()));
     }
     return x;
   });
