@@ -1,6 +1,8 @@
 # Prod brain on the NAS. Host networking: the remote talks to the NAS's own address on :3000 (HTTP) and :3201 (UDP).
 # Standalone (no hardware brain) is data/brain/standalone = on in the data volume (src/brain.js).
 # Secrets come from neeo.env next to this file's deployed copy (chmod 600, copied from the dev box by tools/deploy-nas).
+# The setup page (/admin/ on the simulator port) is on only when neeo.env sets NEEO_ADMIN_TOKEN (16+ characters).
+# NEEO_SUPERVISED: the page may restart the server to apply a saved config (exit 75; `restart` brings it back).
 services:
   neeo:
     build:
@@ -14,6 +16,7 @@ services:
     env_file: ../../neeo.env
     environment:
       NEEO_PUBLIC_HOST: "${NEEO_PUBLIC_HOST:-172.24.1.245}"
+      NEEO_SUPERVISED: "1"
     volumes:
       - ../../data:/app/data
     mem_limit: 512m
