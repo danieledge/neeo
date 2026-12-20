@@ -1342,7 +1342,16 @@ const SCREENS = {
         const title = it ? it.name : i === 0 ? say0[0] : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : i === 0 ? say0[1] : '';
         const pic = it ? art(it.image, 0, 0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c) : [];
         // as a list row: the cover is the picture and the touch target, the words native text beside it
-        if (withNative()) { els.push(ib(r.x, r.y, 72, 72, onCard(pic), click, { p: !!it?.image }), ...under(r.x + 80, r.y, 368, 72, click), ...rowText(r.x + 96, r.y, 340, title, sub, c)); return; }
+        // 20 Dec (Daniel: the blank boxes don't look great): no grey cards. The cover on the page (an empty place is
+        // the page colour, so nothing shows), the words straight on the page and a page-coloured touch area behind
+        // them (no pressed colour: the words would stay page-coloured on it; the focus frame shows the row). The page is one solid colour (theme.js), so all of it matches exactly
+        if (withNative()) {
+          const pg = A(c.gradTop);
+          els.push(ib(r.x, r.y, 72, 72, it ? pic : [], click, { p: !!it?.image, page: true, edge: false }),
+            `<button x="${r.x + 80}" y="${r.y}" height="72" width="368" onClick="${esc(click)}" frameColor="#00000000" backgroundColor="${pg}" activeBackgroundColor="${pg}" edgeRadius="14"/>`,
+            ...rowText(r.x + 96, r.y, 340, title, sub, c).map((x) => x.replace('<textView ', `<textView backgroundColor="${pg}" `)));
+          return;
+        }
         els.push(ib(r.x, r.y, r.w, r.h, [...(it ? art(it.image, 8, 8, 56, it.type === 'artist' ? 28 : 10, it.type === 'radio' ? 'radio' : 'music', c) : []),
           { o: 't', x: 80, y: 32, w: 352, s: title, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 80, y: 54, w: 352, s: sub, z: TYPE.xs, c: c.ink2 }], click, { bg: c.surface, r: 14, p: !!it?.image }));
       });
