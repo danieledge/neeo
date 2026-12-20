@@ -14,10 +14,10 @@
 <textView x="40" y="416" height="24" width="150" alignment="Left" font="geist15" textColor="#FF8A8780" text="1:08"/>
 <textView x="290" y="416" height="24" width="150" alignment="Right" font="geist15" textColor="#FF8A8780" text="3:01"/>
 <button x="84" y="460" height="80" width="80" onClick="TriggerAction('zzprev')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
-<button x="102" y="478" height="44" width="44" onClick="TriggerAction('zzprev')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e102" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<button x="102" y="478" height="44" width="44" onClick="TriggerAction('zzprev')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e102" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <button x="188" y="448" height="104" width="104" onClick="TriggerAction('zzplay')" frameColor="#00000000" icoFont="disc104" icoChar="#e201" icoColor="#FFF4B860" activeIcoColor="#FFC3934D"/>
-<button x="212" y="472" height="56" width="56" onClick="TriggerAction('zzplay')" backgroundColor="#FFF4B860" activeBackgroundColor="#FFC3934D" edgeRadius="0" icoFont="ico40" icoChar="#e101" icoColor="#FF1D1509" activeIcoColor="#FF1D1509"/>
+<button x="212" y="472" height="56" width="56" onClick="TriggerAction('zzplay')" frameColor="#00000000" backgroundColor="#FFF4B860" activeBackgroundColor="#FFC3934D" edgeRadius="0" icoFont="ico40" icoChar="#e101" icoColor="#FF1D1509" activeIcoColor="#FF1D1509"/>
 <button x="316" y="460" height="80" width="80" onClick="TriggerAction('zznext')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
-<button x="334" y="478" height="44" width="44" onClick="TriggerAction('zznext')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e103" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<button x="334" y="478" height="44" width="44" onClick="TriggerAction('zznext')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e103" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="CH: next track"/>
 </screenContent>

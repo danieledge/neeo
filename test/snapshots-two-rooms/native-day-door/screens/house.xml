@@ -8,16 +8,16 @@
 </element>
 <screenContent id="zhouse_live">
 <button x="16" y="8" height="72" width="448" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
-<button x="36" y="24" height="40" width="40" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5"/>
+<button x="36" y="24" height="40" width="40" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5"/>
 <progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="26" y="28" height="32" width="4" value="100"/>
 <textView backgroundColor="#FF28384E" x="88" y="30" height="28" width="88" alignment="Left" font="geist22" textColor="#FFF8F9FA" text="Lounge"/>
 <textView backgroundColor="#FF28384E" x="188" y="33" height="22" width="230" alignment="Right" font="geist15" textColor="#FFDEE1E5" text="Here"/>
-<button x="422" y="28" height="32" width="32" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FFBEC4CC" activeIcoColor="#FFBEC4CC"/>
+<button x="422" y="28" height="32" width="32" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FFBEC4CC" activeIcoColor="#FFBEC4CC"/>
 <button x="16" y="88" height="72" width="448" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
-<button x="36" y="104" height="40" width="40" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5"/>
+<button x="36" y="104" height="40" width="40" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5"/>
 <progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="26" y="108" height="32" width="4" value="0"/>
 <textView backgroundColor="#FF28384E" x="88" y="110" height="28" width="92" alignment="Left" font="geist22" textColor="#FFF8F9FA" text="Kitchen"/>
 <textView backgroundColor="#FF28384E" x="192" y="113" height="22" width="226" alignment="Right" font="geist15" textColor="#FFDEE1E5" text=""/>
-<button x="422" y="108" height="32" width="32" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FFBEC4CC" activeIcoColor="#FFBEC4CC"/>
+<button x="422" y="108" height="32" width="32" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FFBEC4CC" activeIcoColor="#FFBEC4CC"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="OK: this room"/>
 </screenContent>

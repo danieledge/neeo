@@ -165,13 +165,22 @@ export async function itemChildren(uri) {
       ma.maCall('music/artists/artist_albums', args).catch(() => [])
     ]);
     let [tracks, albums] = await get({ item_id: item.itemId, provider_instance_id_or_domain: item.provider, in_library_only: false });
-    if (!tracks.length && !albums.length) {
-      // a library artist often only has albums through its streaming-provider mapping (Spotify)
+    if (!tracks.length) {
+      // a library artist often only has its tracks (and albums) through its streaming-provider mapping (Spotify).
+      // 20 Dec: also when the library has albums but no tracks (David Guetta showed "0 top tracks")
       const raw = await ma.maCall('music/item_by_uri', { uri }).catch(() => null);
       for (const m of raw?.provider_mappings ?? []) {
-        [tracks, albums] = await get({ item_id: m.item_id, provider_instance_id_or_domain: m.provider_instance });
-        if (tracks.length || albums.length) break;
+        const [t, a] = await get({ item_id: m.item_id, provider_instance_id_or_domain: m.provider_instance });
+        if (t.length) { tracks = t; if (!albums.length) albums = a; break; }
+        if (!albums.length && a.length) albums = a;
       }
+    }
+    if (!tracks.length && item.name) {
+      // 20 Dec: Spotify gives no artist top tracks now (0 for David Guetta), but a search by name finds them: the
+      // tracks credited to this artist, in the search's order (popularity)
+      const s = await ma.maCall('music/search', { search_query: item.name, media_types: ['track'], limit: 40 }).catch(() => null);
+      const name = item.name.toLowerCase();
+      tracks = (s?.tracks ?? []).filter((t) => (t.artists ?? []).some((x) => x.name?.toLowerCase() === name));
     }
     items = { tracks: tracks.slice(0, 30).map(ma.toItem), albums: albums.map(ma.toItem) };
     for (const i of [...items.tracks, ...items.albums]) itemIndex.set(i.uri, i);

@@ -7,7 +7,7 @@
 <element key="kfps">
 </element>
 <screenContent id="zhouse_live">
-<button x="16" y="8" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FFF4B860" activeBackgroundColor="#FFCF9C52" font="normal" text="Lounge" textColor="#FF1D1509" activeTextColor="#FF1D1509"/>
-<button x="16" y="88" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Kitchen" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="16" y="8" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FFF4B860" activeBackgroundColor="#FFCF9C52" font="normal" text="Lounge" textColor="#FF1D1509" activeTextColor="#FF1D1509"/>
+<button x="16" y="88" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzrm.ok.1');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Kitchen" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="OK: this room"/>
 </screenContent>

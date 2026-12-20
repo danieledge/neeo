@@ -11,8 +11,8 @@
 <textView x="16" y="352" height="26" width="448" alignment="Center" font="geist15" textColor="#FF8A8780" text="Couldn't get a picture"/>
 <textView x="16" y="384" height="24" width="448" alignment="Center" font="geist15" textColor="#FF8A8780" text="Last ring today 18:30"/>
 <textView x="16" y="410" height="24" width="448" alignment="Center" font="geist15" textColor="#FFF4B860" text=""/>
-<button x="16" y="448" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.refresh')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Refresh" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<button x="16" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.prev')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Door" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<button x="246" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.next')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Door" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="16" y="448" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.refresh')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Refresh" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="16" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.prev')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Door" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="246" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.next')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist22" text="Door" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Left and right: camera"/>
 </screenContent>

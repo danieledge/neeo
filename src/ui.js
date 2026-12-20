@@ -201,6 +201,14 @@ function itemNow() {
 }
 /** A single item's second button (in Shuffle's place): play its album from this track, or the artist; null = none
  *  (then Play is drawn twice as wide over both places, and both stops play). */
+/** 20 Dec (Daniel: "needs proper icons"): the item screen's four buttons as glyph over name (Geist 18), as Home's
+ *  scene buttons; Play keeps the one amber fill. Without `native`, the plain pill as before. */
+const ITEM_GLYPH = { Play: 'play', Shuffle: 'shuffle', 'Up next': 'queue', Add: 'plus', Album: 'library', Artist: 'music' };
+function itemPill(x, y, w, h, label, click, primary = false) {
+  if (!withNative()) return nb(x, y, w, h, label, click, { primary });
+  const c = T();
+  return gb(x, y, w, h, ITEM_GLYPH[label] ?? 'music', click, { fg: primary ? c.amberInk : c.ink0, afg: primary ? c.amberInk : c.ink0, bg: primary ? c.amber : c.surface2, abg: primary ? mix(c.amber, '#000000', 0.15) : c.lit, r: 14, text: label, tfont: 'geist18', tfg: primary ? c.amberInk : c.ink0, vp: 6 });
+}
 const itemSecond = (d) => (!d || !isSingle(d.it) ? 'Shuffle' : d.from === 'album' && d.it.albumUri ? 'Album' : d.from === 'artist' && d.it.artistUri ? 'Artist' : null);
 
 // ── feedback ──────────────────────────────────────────────────────────
@@ -358,7 +366,7 @@ function ico(x, y, w, h, name, click, { font = 'symbol', fg, afg, bg, abg, r = 1
   if (!GLYPHS[font]?.has(code)) throw new Error(`glyph ${name} (#${code}) is not in the font ${font}`);
   fg ??= c.ink0;
   return `<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}"`
-    + (bg ? ` backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
+    + (bg ? ` frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
     + ` icoFont="${font}" icoChar="#${code}" icoColor="${A(fg)}" activeIcoColor="${A(afg ?? (bg ? fg : c.ink2))}"`
     + (text != null ? ` alignment="Center" font="${tfont}" text="${esc(clean(text, 24))}" textColor="${A(tfg ?? c.ink0)}" activeTextColor="${A(tfg ?? c.ink0)}"` : '') + '/>';
 }
@@ -461,7 +469,7 @@ function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r
   if (V6_STANDIN[name] && !remoteHasV6()) name = V6_STANDIN[name];
   code ??= fwGlyph(name, font); fg ??= c.ink0;
   return `<button x="${x}" y="${y}" height="${h}" width="${w}"` + (click ? ` onClick="${esc(click)}"` : '')
-    + (bg ? ` backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
+    + (bg ? ` frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
     + ` icoFont="${font}" icoChar="#${code}" icoColor="${A(fg)}" activeIcoColor="${A(afg ?? (bg ? fg : c.ink2))}"`
     + (text != null ? ` alignment="Center" verticalPadding="${vp}" font="${tfont}" text="${esc(fwCut(tfont, asc(text), w - 12))}" textColor="${A(tfg ?? c.ink0)}" activeTextColor="${A(tfg ?? c.ink0)}"` : '') + '/>';
 }
@@ -492,7 +500,8 @@ function vmark(x, y, h, on, behind) {
  *  labels that change rarely). primary = the screen's one amber fill. */
 function nb(x, y, w, h, label, click, { primary = false, on = false, font = hf('normal'), r = 14 } = {}) {
   const c = T(), bg = primary ? c.amber : on ? c.lit : c.surface2, fg = primary ? c.amberInk : on ? c.amber : c.ink0;
-  return `<button x="${x}" y="${y}" height="${h}" width="${w}" alignment="Center" edgeRadius="${r}" onClick="${esc(click)}" backgroundColor="${A(bg)}" activeBackgroundColor="${A(primary ? mix(c.amber, '#000000', 0.15) : c.lit)}" font="${font}" text="${esc(clean(label, 24))}" textColor="${A(fg)}" activeTextColor="${A(fg)}"/>`;
+  // 20 Dec: no frameColor meant the firmware's own frame, drawn as pale chipped corners round the amber Play (Artist screen)
+  return `<button x="${x}" y="${y}" height="${h}" width="${w}" alignment="Center" edgeRadius="${r}" onClick="${esc(click)}" frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(primary ? mix(c.amber, '#000000', 0.15) : c.lit)}" font="${font}" text="${esc(clean(label, 24))}" textColor="${A(fg)}" activeTextColor="${A(fg)}"/>`;
 }
 /** A short amber bar under a native button that marks it as on, set in place (its value is a variable: 100 shows it,
  *  0 draws only the page colour behind it). Outside the button, so nothing is layered. */
@@ -764,6 +773,20 @@ function apps() {
   return [...all].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per)); S.page[name] = Math.max(0, Math.min(S.page[name] ?? 0, total - 1)); return { pg: S.page[name], total }; };
+/** 20 Dec (Daniel): on a short last page the empty places are still focus stops (they are fixed in gui_xml). When the
+ *  focus lands on one, the stop to send it to instead: the last filled place (the first stop when nothing is there). */
+function emptyStop(name, k) {
+  if (k == null || !Number.isFinite(k)) return null;
+  const rows = { list: [0, LIST_PER, () => listItems(S.listKind)?.length], apps: [0, APPS_PER, () => apps().length],
+    item: [ITEM_PILLS.length, ITEM_PER, () => itemNow()?.tracks.length], queue: [3, 7, () => (music.queueItems ?? []).length] }[name];
+  if (!rows) return null;
+  const [from, per, len] = rows, n = len();
+  if (n == null || k < from) return null;
+  const pg = Math.max(0, Math.min(S.page[name] ?? 0, Math.ceil(n / per) - 1)); // as pageOf clamps it when drawing
+  const filled = Math.max(0, Math.min(per, n - pg * per));
+  if (k - from < filled) return null;
+  return filled ? from + filled - 1 : from > 0 ? from - 1 : null;
+}
 const doorActive = () => HAS.doorbell && Date.now() < door.popupUntil;
 const camBucket = (ms) => Math.floor(Date.now() / ms);
 
@@ -1199,9 +1222,9 @@ const SCREENS = {
         // the buttons keep the four places (the focus stops are fixed): Play, then in Shuffle's place Album (the album
         // from this track) or Artist (when the rows are the artist's); with neither, Play spans both places
         const pl = ITEM_PILLS;
-        if (sec) els.push(nb(pl[0].x, pl[0].y, pl[0].w, pl[0].h, 'Play', go, { primary: true }), nb(pl[1].x, pl[1].y, pl[1].w, pl[1].h, sec, `${TA('zzi.shuffle')};${GO('znp')}`));
-        else els.push(nb(pl[0].x, pl[0].y, pl[1].x + pl[1].w - pl[0].x, pl[0].h, 'Play', go, { primary: true }));
-        els.push(nb(pl[2].x, pl[2].y, pl[2].w, pl[2].h, 'Up next', TA('zzi.next')), nb(pl[3].x, pl[3].y, pl[3].w, pl[3].h, 'Add', TA('zzi.add')));
+        if (sec) els.push(itemPill(pl[0].x, pl[0].y, pl[0].w, pl[0].h, 'Play', go, true), itemPill(pl[1].x, pl[1].y, pl[1].w, pl[1].h, sec, `${TA('zzi.shuffle')};${GO('znp')}`));
+        else els.push(itemPill(pl[0].x, pl[0].y, pl[1].x + pl[1].w - pl[0].x, pl[0].h, 'Play', go, true));
+        els.push(itemPill(pl[2].x, pl[2].y, pl[2].w, pl[2].h, 'Up next', TA('zzi.next')), itemPill(pl[3].x, pl[3].y, pl[3].w, pl[3].h, 'Add', TA('zzi.add')));
         // nothing for the rows (no album, artist or other station known): the first row says where it will play
         if (!tracks.length) {
           const r = ITEM_ROWS[0];
@@ -1225,7 +1248,7 @@ const SCREENS = {
       // native buttons (round 6): Play is the screen's one amber fill. "Up next" because "Play next" does not fit 103 px
       // in the firmware's bold 23
       const acts = ['Play', sec ?? 'Play', 'Up next', 'Add'];
-      if (!(withNative() && single)) ITEM_PILLS.forEach((r, i) => els.push(nb(r.x, r.y, r.w, r.h, acts[i], i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`), { primary: i === 0 })));
+      if (!(withNative() && single)) ITEM_PILLS.forEach((r, i) => els.push(itemPill(r.x, r.y, r.w, r.h, acts[i], i < 2 ? `${TA(`zzi.${['play', 'shuffle'][i]}`)};${GO('znp')}` : TA(`zzi.${['play', 'shuffle', 'next', 'add'][i]}`), i === 0)));
       const { pg, total } = pageOf('item', tracks.length, ITEM_PER);
       tracks.slice(pg * ITEM_PER, pg * ITEM_PER + ITEM_PER).forEach((tr, i) => {
         const r = ITEM_ROWS[i];
@@ -2643,6 +2666,8 @@ export function uiAction(id) {
       S.cur = verb;
       if (fix && verb === fix.via && verb !== fix.to) { /* passing through on the way back: the stack stays */ }
       else { if (fix) S.backFix = null; stackOn(verb, k); focusMemory(verb, k, entering); }
+      const to = uiOptions().has('nofocus') ? null : emptyStop(verb, k);
+      if (to != null && to !== k && SCREENS[verb].stops?.[to] && !S.backPush) { S.backPush = { id: vid(verb, to), at: Date.now(), dir: 0, ms: 2500, only: verb, k }; logger(`focus on an empty place ${verb}.${k}: moved to ${to}`); }
       backSeen(verb, k);
       if (INSTANT) viaFix(verb, k);
       if (PREDICT()) predictFocus(verb, k);
