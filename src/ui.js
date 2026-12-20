@@ -2752,7 +2752,8 @@ export function uiAction(id) {
         if (to && SCREENS[to.slice(1)]) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
       }
       else if (verb === 'sc') {
-        if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); }
+        // 20 Dec: every place past the scenes shows All off, so every one of them is All off
+        if (n >= SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); }
         else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
       }
       return true;
