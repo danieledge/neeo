@@ -298,7 +298,31 @@ function crashGuard(req, url) {
 // file, so a server restart does not leave a remote that is on our screens without content.
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
 const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
-let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null;
+let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null, remoteStart = 0;
+// 20 Dec (Daniel: the setup page said "not seen" and the wrong firmware): the last poll and the last boot are kept in
+// data/brain/remote-seen.json, so a restart of this server does not forget them (the remote may be asleep)
+const SEEN_FILE = new URL('../data/brain/remote-seen.json', import.meta.url);
+try { ({ poll: lastPoll = 0, ip: lastPollIp = null, boot: remoteStart = 0 } = JSON.parse(readFileSync(SEEN_FILE, 'utf8'))); } catch { /* none yet */ }
+let seenWritten = 0;
+function seenSave(force = false) {
+  if (!force && Date.now() - seenWritten < 60_000) return;
+  seenWritten = Date.now();
+  try { writeFileSync(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
+}
+/** The remote started its app (a gui_xml with its serial and versions). A firmware it downloaded before this start is
+ *  the one it now runs: data/brain/fw-running follows it (it was written by hand, and was left at v6 after v8). */
+function remoteBooted() {
+  remoteStart = Date.now(); seenSave(true);
+  try {
+    const served = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8'));
+    const file = new URL('../data/brain/fw-running', import.meta.url);
+    let running = ''; try { running = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
+    if (served?.build && served.at && served.at < remoteStart && served.build !== running) {
+      writeFileSync(file, `${served.build}\n`);
+      log(`firmware: the remote started after downloading ${served.build}, so it runs ${served.build} now (was ${running || 'unknown'})`);
+    }
+  } catch { /* nothing served yet */ }
+}
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
 // which layout of our screens the remote has (ui.js GUI_LAYOUT): after a restart with a newer one, its focus stops
 // are the old ones until Settings > Reload, and Home says so
@@ -382,14 +406,14 @@ async function serveOurs(req, res, url) {
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
     const xml = buildOursGui(brainXml, { keepTheme: reconnect });
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) remoteBooted(); } // the remote's fresh GUI starts on Home with empty live areas
     send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
     // sent plain (no gzip) with Content-Length, as the brain does; ours goes after its screenContent id="active"
-    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; }
+    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); }
     const brain = dropStalePush(await brainGuidata(url.pathname));
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
