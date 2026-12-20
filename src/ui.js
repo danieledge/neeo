@@ -1607,13 +1607,13 @@ const RADIO = new URL('../data/brain/radio', import.meta.url);
 // on: on v7 and older an odd value only means 31 s instead of 30 s before sleep). brain.js makes the value odd or even.
 const DOCK = new URL('../data/brain/dock-awake', import.meta.url);
 export const dockAwake = () => { try { return readFileSync(DOCK, 'utf8').trim() !== 'off'; } catch { return true; } };
-function dockSet(on) {
+export function dockSet(on) {
   writeFileSync(DOCK, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
 }
 export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
-function radioSet(on) {
+export function radioSet(on) {
   writeFileSync(RADIO, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);

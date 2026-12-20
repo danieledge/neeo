@@ -10,6 +10,10 @@ import { createRoles } from './providers/index.js';
 import { sink } from './providers/sink.js';
 import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
+import { savedRoom, saveRoom } from './roommem.js';
+
+// Phase 4: the room the remote was on before a restart (data/brain/room, by name); none kept = the first room
+{ const r0 = savedRoom(ROOMS.map((r) => r.name)); if (r0 > 0) useRoom(r0); }
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -435,6 +439,7 @@ export async function run(a) {
  *  screens follow on their next answer; Music Assistant's queue is read again for the room's player. */
 export function setRoom(i) {
   if (!Number.isInteger(i) || !useRoom(i)) throw new Error(`no room ${i}`);
+  saveRoom(ROOMS[i].name); // kept over a restart (Phase 4)
   lastStep.clear();
   if (HAS.ma) { music.lastItem = undefined; queueSoon(); }
   bus.emit('room', i);

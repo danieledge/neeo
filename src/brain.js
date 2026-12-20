@@ -278,7 +278,7 @@ function crashGuard(req, url) {
 // file, so a server restart does not leave a remote that is on our screens without content.
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
 const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
-let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0;
+let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null;
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
 // which layout of our screens the remote has (ui.js GUI_LAYOUT): after a restart with a newer one, its focus stops
 // are the old ones until Settings > Reload, and Home says so
@@ -367,7 +367,7 @@ async function serveOurs(req, res, url) {
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
     // sent plain (no gzip) with Content-Length, as the brain does; ours goes after its screenContent id="active"
-    if (!local(req)) lastPoll = Date.now();
+    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; }
     const brain = dropStalePush(await brainGuidata(url.pathname));
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
@@ -550,6 +550,28 @@ async function serveFwLocal(req, res, url, build) {
   if (kind === 'neeo_release.bin' && !r) try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build: build ?? 'stock', crc, who, at: Date.now() })); } catch {}
 }
 
+// ── what the admin page shows (Phase 4) ──────────────────────────────────────────────────────────────────────
+// The last requests from anything but this machine: when and from where, and what kind (the path's kind only, never
+// its query: checkAirkey carries the airkey). The pairing wizard shows "remote seen at 10:42 from 1.2.3.4" from it.
+const SEEN = [];
+const seenKind = (p) => (p === 'udp' ? 'action (udp)' : /checkAirkey/.test(p) ? 'checkAirkey' : /\/gui_xml$/.test(p) ? 'gui_xml' : /\/guidata_xml$/.test(p) ? 'guidata'
+  : FW_PATH.test(p) ? 'firmware' : /^\/shorturl\//.test(p) ? 'action' : /^\/neeo\/c\//.test(p) ? 'picture' : /^\/guilogger\//.test(p) ? 'log upload' : 'other');
+function noteSeen(ip, path) {
+  const what = seenKind(path), at = Date.now(), who = String(ip ?? '').replace(/^::ffff:/, '');
+  const last = SEEN[0];
+  if (last && last.ip === who && last.what === what) { last.at = at; last.n++; return; }
+  SEEN.unshift({ at, ip: who, what, n: 1 });
+  SEEN.length = Math.min(SEEN.length, 12);
+}
+/** The brain side's state for the admin page: no secrets, no file contents. */
+export function brainStatus() {
+  return {
+    standalone: standalone(), mode: mode(), upstream: upstream(), brainIp: REAL_BRAIN ?? null,
+    lastPoll: lastPoll || null, lastPollIp, oursLoaded, layoutStale: oursLoaded && uiStaleNow(),
+    seen: SEEN.map((x) => ({ ...x }))
+  };
+}
+
 // ── dev/prod switch (19 Dec) ──────────────────────────────────────────────────────────────────────────────────
 // The remote keeps one server address (it changes only on a radio re-pair), so prod is its fixed address and, while
 // data/brain/upstream names a host (the dev box), prod passes every request and datagram on to that host's :3000 and
@@ -560,6 +582,7 @@ let upLogged = null;
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
+  if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
   if (up && !local(req) && !req.headers['x-neeo-via']) { relayHttp(req, res, undefined, up, { 'x-neeo-via': '1' }); return; }
@@ -651,6 +674,7 @@ export function startBrain() {
   udp.on('message', (msg, from) => {
     const text = msg.toString('utf8');
     const id = text.trim().split('/').pop();
+    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
     const m = mode();
     // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
     if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);

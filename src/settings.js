@@ -28,23 +28,23 @@ const str = (doc, { pattern, hint } = {}) => field(doc, (v, p, e) => {
   if (typeof v !== 'string' || !v.trim()) { e.push(`${where(p)}: expected ${hint ?? 'a non-empty string'}, got ${show(v)}`); return v; }
   if (pattern && !pattern.test(v)) e.push(`${where(p)}: ${show(v)} is not ${hint ?? `in the form ${pattern}`}`);
   return v;
-});
+}, { kind: 'str', hint });
 /** A Home Assistant entity id, optionally of the given domains. */
-const entity = (doc, ...domains) => str(doc, {
+const entity = (doc, ...domains) => ({ ...str(doc, {
   pattern: domains.length ? new RegExp(`^(${domains.join('|')})\\.[a-z0-9_]+$`) : /^[a-z_]+\.[a-z0-9_]+$/,
   hint: domains.length ? `an entity id of ${domains.map((d) => `${d}.`).join(' / ')}` : 'an entity id (domain.object_id)'
-});
-const url = (doc) => str(doc, { pattern: /^https?:\/\/[^\s/]+(\/\S*)?$/, hint: 'an http(s) URL' });
+}), kind: 'entity', domains });
+const url = (doc) => ({ ...str(doc, { pattern: /^https?:\/\/[^\s/]+(\/\S*)?$/, hint: 'an http(s) URL' }), kind: 'url' });
 const num = (doc, { min = -Infinity, max = Infinity, int = false } = {}) => field(doc, (v, p, e) => {
   if (typeof v !== 'number' || !Number.isFinite(v) || (int && !Number.isInteger(v)) || v < min || v > max) e.push(`${where(p)}: expected ${int ? 'a whole number' : 'a number'}${min > -Infinity ? ` from ${min}` : ''}${max < Infinity ? ` to ${max}` : ''}, got ${show(v)}`);
   return v;
-});
-const bool = (doc) => field(doc, (v, p, e) => { if (typeof v !== 'boolean') e.push(`${where(p)}: expected true or false, got ${show(v)}`); return v; });
+}, { kind: 'num', min, max, int });
+const bool = (doc) => field(doc, (v, p, e) => { if (typeof v !== 'boolean') e.push(`${where(p)}: expected true or false, got ${show(v)}`); return v; }, { kind: 'bool' });
 const list = (doc, of, { max } = {}) => field(doc, (v, p, e) => {
   if (!Array.isArray(v)) { e.push(`${where(p)}: expected a list, got ${show(v)}`); return v; }
   if (max != null && v.length > max) e.push(`${where(p)}: at most ${max} entries, got ${v.length}`);
   return v.map((x, i) => run(of, x, `${p}[${i}]`, e));
-});
+}, { kind: 'list', of, max });
 const obj = (doc, fields, { open = false, check } = {}) => field(doc, (v, p, e) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) { e.push(`${where(p)}: expected a mapping (key: value), got ${show(v)}`); return v; }
   const out = {};
@@ -53,9 +53,9 @@ const obj = (doc, fields, { open = false, check } = {}) => field(doc, (v, p, e) 
   for (const [k, node] of Object.entries(fields)) { const r = run(node, v[k], p ? `${p}.${k}` : k, e); if (r !== undefined) out[k] = r; }
   check?.(out, p, e);
   return out;
-});
-const any = (doc) => field(doc, (v) => v);
-const oneOf = (doc, values) => field(doc, (v, p, e) => { if (!values.includes(v)) e.push(`${where(p)}: ${show(v)} is not one of ${values.join(', ')}`); return v; });
+}, { kind: 'obj', fields, open });
+const any = (doc) => field(doc, (v) => v, { kind: 'any' });
+const oneOf = (doc, values) => field(doc, (v, p, e) => { if (!values.includes(v)) e.push(`${where(p)}: ${show(v)} is not one of ${values.join(', ')}`); return v; }, { kind: 'enum', values });
 /** A mapping whose keys are names the user picks (IR devices, key overrides), each value checked by `of`. */
 const dict = (doc, of, { keys, keyHint } = {}) => field(doc, (v, p, e) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) { e.push(`${where(p)}: expected a mapping (key: value), got ${show(v)}`); return v; }
@@ -65,9 +65,9 @@ const dict = (doc, of, { keys, keyHint } = {}) => field(doc, (v, p, e) => {
     out[k] = run(of, x, p ? `${p}.${k}` : k, e);
   }
   return out;
-});
+}, { kind: 'dict', of, keyHint });
 /** A value that is either of two kinds, told apart by `pick(v)` (true = the first). */
-const either = (doc, pick, a, b) => field(doc, (v, p, e) => run(pick(v) ? a : b, v, p, e));
+const either = (doc, pick, a, b) => field(doc, (v, p, e) => run(pick(v) ? a : b, v, p, e), { kind: 'either', a, b });
 function run(node, v, p, e) {
   if (v === undefined || v === null) {
     if (node.optional) {
@@ -91,7 +91,7 @@ const KEY_STYLES = ['appletv', 'samsung', 'androidtv', 'custom'];
 // icon font ico28; sofa, lbpause and lbrestore need firmware v6 and show a stand-in before it)
 const HOME_ROWS = ['tv', 'music', 'library', 'lights', 'cameras', 'rooms'];
 const GLYPH_NAMES = GLYPHS.map(([n]) => n);
-const glyph = (doc) => str(doc, { pattern: new RegExp(`^(${GLYPH_NAMES.map((n) => n.replace(/[+-]/g, '\\$&')).join('|')})$`), hint: `a glyph of tools/fw/glyphs.mjs (${GLYPH_NAMES.join(', ')})` });
+const glyph = (doc) => ({ ...str(doc, { pattern: new RegExp(`^(${GLYPH_NAMES.map((n) => n.replace(/[+-]/g, '\\$&')).join('|')})$`), hint: `a glyph of tools/fw/glyphs.mjs (${GLYPH_NAMES.join(', ')})` }), kind: 'enum', values: GLYPH_NAMES });
 const IR_TEMPLATES = ['tv', 'amp', 'soundbar', 'projector'];
 const SERVICE = /^[a-z_]+\.[a-z0-9_]+$/;
 /** An HA target: an entity id, a list of them, or { entity_id / device_id / area_id }. */
@@ -100,7 +100,7 @@ const target = (doc) => field(doc, (v, p, e) => {
   if (typeof v === 'string' ? ok(v) : Array.isArray(v) ? v.length && v.every(ok) : v && typeof v === 'object' && Object.keys(v).length && Object.keys(v).every((k) => ['entity_id', 'device_id', 'area_id', 'label_id'].includes(k))) return v;
   e.push(`${where(p)}: expected an entity id, a list of them, or { entity_id / device_id / area_id }, got ${show(v)}`);
   return v;
-});
+}, { kind: 'target' });
 /** One action a key or an IR command sends: a Home Assistant action, or a macro / recipe on the stock NEEO brain. */
 const action = obj('an action', {
   provider: optional(oneOf('ha or neeo_brain (default: the device\'s)', ['ha', 'neeo_brain']), null),
@@ -287,6 +287,22 @@ export const SCHEMA = obj('the config', {
     }), { keys: /^[a-z0-9_]+$/, keyHint: 'a device name in lower case (letters, digits, _)' }), {})
   }), {})
 });
+
+/** The schema as plain data, for the admin page's forms (Phase 4): each node's kind, doc, default and what it allows.
+ *  The checks themselves stay here; the page sends the whole config back and validate() decides. */
+export function describeSchema(node = SCHEMA) {
+  const d = { kind: node.kind ?? 'any', doc: node.doc };
+  if (node.optional) { d.optional = true; if (node.def !== undefined && node.def !== null && typeof node.def !== 'object') d.def = node.def; }
+  if (node.hint) d.hint = node.hint;
+  if (node.domains?.length) d.domains = node.domains;
+  if (node.values) d.values = node.values;
+  if (node.kind === 'num') Object.assign(d, { min: Number.isFinite(node.min) ? node.min : null, max: Number.isFinite(node.max) ? node.max : null, int: !!node.int });
+  if (node.kind === 'list') { d.of = describeSchema(node.of); if (node.max != null) d.max = node.max; }
+  if (node.kind === 'dict') { d.of = describeSchema(node.of); if (node.keyHint) d.keyHint = node.keyHint; }
+  if (node.kind === 'obj') d.fields = Object.fromEntries(Object.entries(node.fields).map(([k, v]) => [k, describeSchema(v)]));
+  if (node.kind === 'either') { d.a = describeSchema(node.a); d.b = describeSchema(node.b); }
+  return d;
+}
 
 /** Check a parsed config; returns it with defaults filled, or throws a ConfigError listing every problem. */
 export function validate(raw, file) {
