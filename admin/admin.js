@@ -6,8 +6,10 @@ import { renderEls, iconSvg } from '/sim/draw.js';
 const app = document.getElementById('app');
 const S = {
   view: location.hash.slice(1) || 'status', icons: {}, simIcons: {}, status: null, cfg: null, work: null, savedJson: '',
-  problems: [], effective: null, section: 0, ents: new Map(), players: null, timers: [], theme: 'night', room: 0, raw: null
+  problems: [], effective: null, section: 0, picked: false, ents: new Map(), players: null, timers: [], theme: 'night', room: 0, raw: null
 };
+// A phone (or anything narrower than the sidebar layout): bottom tabs, Config as a list of sections. Matches admin.css.
+const narrow = matchMedia('(max-width: 899px)');
 
 // ── tiny DOM helpers ─────────────────────────────────────────────────
 function h(tag, attrs = {}, ...kids) {
@@ -96,17 +98,21 @@ function gate() {
 }
 
 const VIEWS = [
-  ['status', 'Status', 'shield-check'], ['config', 'Config', 'settings-2'], ['home', 'Home screen', 'house'],
-  ['pair', 'Pair a remote', 'link-2'], ['logs', 'Log', 'file-text']
+  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['home', 'Home screen', 'house', 'Home'],
+  ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log']
 ];
 function shell() {
-  const nav = VIEWS.map(([id, name, icon]) => h('button', { class: 'nav', 'data-view': id, onclick: () => go(id) }, ico(icon), name));
+  // one set of buttons: the sidebar on a wide screen, the bottom tab bar on a phone (admin.css)
+  const nav = VIEWS.map(([id, name, icon, short]) => h('button', { class: 'nav', 'data-view': id, onclick: () => go(id) }, ico(icon), h('span', { class: 'full' }, name), h('span', { class: 'short', 'aria-hidden': 'true' }, short)));
   const main = h('main', { class: 'main', id: 'main', tabindex: '-1' });
+  const logout = async () => { await api('/admin/api/logout', {}); gate(); };
   app.replaceChildren(h('div', { class: 'shell' },
+    h('header', { class: 'topbar' }, h('div', {}, h('p', { class: 'eyebrow' }, 'NEEO server'), h('p', { class: 'tname' }, 'Setup')),
+      h('button', { class: 'ab ghost icon', 'aria-label': 'Log out', onclick: logout }, ico('log-out'))),
     h('nav', { class: 'side', 'aria-label': 'Sections' },
       h('div', { class: 'brand' }, h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup')),
       ...nav, h('div', { class: 'spacer' }),
-      h('button', { class: 'nav', onclick: async () => { await api('/admin/api/logout', {}); gate(); } }, ico('log-out'), 'Log out')),
+      h('button', { class: 'nav out', onclick: logout }, ico('log-out'), 'Log out')),
     main));
   go(S.view);
 }
@@ -118,6 +124,7 @@ async function go(view) {
   for (const b of document.querySelectorAll('.nav[data-view]')) { if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   const main = document.getElementById('main');
   main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+  scrollTo(0, 0);
   try { await ({ status: viewStatus, config: viewConfig, home: viewHome, pair: viewPair, logs: viewLogs })[view](main); }
   catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
 }
@@ -162,7 +169,7 @@ async function viewStatus(main) {
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
-        h('div', { class: 'row' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
+        h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
       ...(s.pendingApply ? [applyCard(s)] : [])
     );
@@ -215,11 +222,11 @@ function showProblems() {
     const f = document.querySelector(`[data-path="${CSS.escape(p.path)}"]`);
     if (f) { f.classList.add('bad-field'); f.append(h('span', { class: 'err', 'data-errfor': p.path }, p.message)); }
   }
-  for (const t of document.querySelectorAll('.tab[data-keys]')) {
+  for (const t of document.querySelectorAll('.tab[data-keys], .secrow[data-keys]')) {
     const keys = t.dataset.keys.split(',');
     const n = S.problems.filter((p) => keys.includes(p.path.split(/[.[]/)[0])).length;
     t.querySelector('.count')?.remove();
-    if (n) t.append(h('span', { class: 'count' }, String(n)));
+    if (n) (t.querySelector('.cslot') ?? t).append(h('span', { class: 'count', 'aria-label': `${n} problem${n > 1 ? 's' : ''}` }, String(n)));
   }
   if (!box) return;
   if (!S.problems.length) { box.replaceChildren(); box.hidden = true; return; }
@@ -230,7 +237,7 @@ function showProblems() {
 function jumpTo(path) {
   const top = path.split(/[.[]/)[0];
   const i = SECTIONS.findIndex(([, keys]) => keys?.includes(top));
-  if (i >= 0 && i !== S.section && S.view === 'config') { S.section = i; drawSection(); }
+  if (i >= 0 && (i !== S.section || !S.picked) && S.view === 'config') { S.section = i; S.picked = true; drawSection(); }
   const f = document.querySelector(`[data-path="${CSS.escape(path)}"]`);
   f?.scrollIntoView({ block: 'center' }); f?.querySelector('input,select,textarea')?.focus();
 }
@@ -258,15 +265,23 @@ function saveBar() {
 }
 async function viewConfig(main) {
   await loadConfig();
-  const tabs = h('div', { class: 'tabs', role: 'tablist' }, SECTIONS.map(([name, keys], i) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(i === S.section), 'data-keys': keys?.join(',') ?? '', onclick: () => { S.section = i; drawSection(); } }, name)));
+  const pick = (i) => { S.section = i; S.picked = true; drawSection(); if (narrow.matches) { scrollTo(0, 0); document.getElementById('back')?.focus(); } };
+  // wide: a row of tabs; phone: a list of sections, one opened at a time with a way back (admin.css shows one or the other)
+  const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Config sections' }, SECTIONS.map(([name, keys], i) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(i === S.section), 'data-keys': keys?.join(',') ?? '', onclick: () => pick(i) }, name)));
+  const list = h('nav', { class: 'seclist', 'aria-label': 'Config sections' }, SECTIONS.map(([name, keys], i) => h('button', { class: 'secrow', 'data-keys': keys?.join(',') ?? '', onclick: () => pick(i) },
+    h('span', { class: 'sname' }, h('span', {}, name), h('span', { class: 'skeys' }, keys ? keys.join(' · ') : 'the file as text')), h('span', { class: 'cslot' }), h('span', { class: 'chev', 'aria-hidden': 'true' }))));
+  const back = h('div', { class: 'secback' }, h('button', { class: 'ab ghost back', id: 'back', onclick: () => { S.picked = false; drawSection(); scrollTo(0, 0); list.children[S.section]?.focus(); } }, h('span', { class: 'chev left', 'aria-hidden': 'true' }), 'Sections'),
+    h('h2', { id: 'secname' }));
   main.replaceChildren(head('Config', `${S.cfg.file}: the house's settings. Each field is checked by the server's own schema; nothing is written until you save, and the old file is kept.`),
-    h('div', { class: 'problems', id: 'problems', hidden: true }), tabs, h('div', { id: 'section', class: 'form' }), saveBar());
-  if (S.cfg.parseError) S.section = SECTIONS.length - 1;
+    h('div', { class: 'problems', id: 'problems', hidden: true }), h('div', { class: 'cfg', id: 'cfg' }, tabs, list, back, h('div', { id: 'section', class: 'form' })), saveBar());
+  if (S.cfg.parseError) { S.section = SECTIONS.length - 1; S.picked = true; }
   drawSection();
 }
 function drawSection() {
   const box = document.getElementById('section');
   for (const t of document.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t === document.querySelectorAll('.tab')[S.section]));
+  document.getElementById('cfg')?.classList.toggle('picked', S.picked);
+  const sn = document.getElementById('secname'); if (sn) sn.textContent = SECTIONS[S.section][0];
   const [, keys] = SECTIONS[S.section];
   if (!keys) { box.replaceChildren(rawEditor()); showProblems(); return; }
   const sch = S.cfg.schema.fields;
@@ -397,7 +412,7 @@ function listBody(node, p, arr = []) {
     const ip = [...p, i];
     const body = ['obj', 'list', 'dict'].includes(of.kind) ? h('div', { class: 'group', 'data-path': pathStr(ip) }, fieldBody(of, ip))
       : h('label', { class: 'f', 'data-path': pathStr(ip) }, input(of, ip, x, `f-${pathStr(ip).replace(/[^\w-]/g, '_')}`));
-    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' },
+    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' }, h('span', { class: 'idx' }, `${i + 1}`),
       h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${i + 1} up`, onclick: () => moveIn(p, i, -1) }, ico('arrow-up', 16)),
       h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${i + 1} down`, onclick: () => moveIn(p, i, 1) }, ico('arrow-down', 16)),
       h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${i + 1}`, onclick: () => { getIn(S.work, p).splice(i, 1); changed(); drawAgain(); } }, ico('trash-2', 16))));
@@ -414,7 +429,7 @@ function dictBody(node, p, obj = {}) {
     const ip = [...p, k];
     const body = ['obj', 'list', 'dict'].includes(node.of.kind) ? h('div', { class: 'group', 'data-path': pathStr(ip) }, h('h3', {}, k), fieldBody(node.of, ip))
       : h('label', { class: 'f', 'data-path': pathStr(ip) }, h('span', {}, k), input(node.of, ip, obj[k], `f-${pathStr(ip).replace(/[^\w-]/g, '_')}`));
-    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' },
+    return h('div', { class: 'item' }, h('div', { class: 'body' }, body), h('div', { class: 'ctl' }, h('span', { class: 'idx' }, k),
       h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${k}`, onclick: () => { delete getIn(S.work, p)[k]; changed(); drawAgain(); } }, ico('trash-2', 16))));
   });
   const name = h('input', { type: 'text', placeholder: node.keyHint ?? 'name', 'aria-label': 'New entry\'s name', spellcheck: 'false' });
@@ -437,15 +452,24 @@ async function viewHome(main) {
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(S.theme === t), onclick: (ev) => { S.theme = t; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(); } }, t === 'night' ? 'Night' : 'Day')));
   const roomSel = h('select', { id: 'proom', 'aria-label': 'Room shown', onchange: (ev) => { S.room = Number(ev.target.value); previewSoon(); } });
   const look = S.cfg.look;
-  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is drawn by the simulator from the unsaved config; nothing reaches the remote until you save and the server restarts.'),
+  const jump = h('button', { class: 'ab phone-only', onclick: () => document.getElementById('pvbox')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, ico('eye', 18), 'Preview');
+  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is drawn by the simulator from the unsaved config; nothing reaches the remote until you save and the server restarts.', jump),
     h('div', { class: 'problems', id: 'problems', hidden: true }),
     h('div', { class: 'homeed' }, ed,
-      h('aside', { class: 'preview', 'aria-label': 'Preview' }, h('div', { class: 'inline' }, seg, roomSel),
+      h('aside', { class: 'preview', id: 'pvbox', 'aria-label': 'Preview' }, h('div', { class: 'pvctl' }, seg, roomSel),
         h('div', { class: 'frame' }, wrap), h('p', { class: 'note', id: 'pnote' }, `Layout as this server draws it: ${look.native ? 'rows (native)' : 'tiles'}${look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`))),
     saveBar());
   S.previewEl = scr;
+  fitPreview(wrap, scr);
   drawHomeForm();
   previewSoon(0);
+}
+/** The remote's 480×800 screen scaled to the width the frame has (336 px on a wide screen, less on a narrow phone). */
+let fitObs;
+function fitPreview(wrap, scr) {
+  fitObs?.disconnect();
+  fitObs = new ResizeObserver(() => { const k = wrap.clientWidth / 480; if (k > 0) scr.style.transform = `scale(${k})`; });
+  fitObs.observe(wrap);
 }
 /** home.rows as objects, the config's or (none set) the default rows. */
 function currentRows() {
@@ -467,7 +491,7 @@ function drawHomeForm() {
       if (r.on) rows.splice(i, 1); else rows.push({ row: r.row, label: null, icon: null });
       setRows(rows); drawHomeForm();
     } }, ico(r.on ? 'eye' : 'eye-off', 18)),
-    ico(ROWS[r.row][1], 20), h('span', { class: 'name' }, ROWS[r.row][0]),
+    Object.assign(ico(ROWS[r.row][1], 20), { className: 'gl' }), h('span', { class: 'name' }, ROWS[r.row][0]),
     h('input', { class: 'lbl', type: 'text', value: r.label ?? '', placeholder: 'Its name on Home', 'aria-label': `${ROWS[r.row][0]}: name on Home`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].label = ev.target.value.trim() || null; setRows(rows); } }),
     h('select', { class: 'ico', 'aria-label': `${ROWS[r.row][0]}: glyph`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].icon = ev.target.value || null; setRows(rows); } },
       h('option', { value: '' }, 'Its own glyph'), ...GLYPHS().map((g) => h('option', { value: g, selected: r.icon === g }, g))),
@@ -493,7 +517,7 @@ function drawHomeForm() {
     h('section', { class: 'group', 'data-path': pathStr(sp) }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, `Scene row${sp[0] === 'rooms' ? ` · ${rooms[S.room].name}` : ''}`),
       h('p', {}, S.cfg.look.scenes ? 'The four buttons under the rows: house scenes or lighting scenes, in this order. Empty = no scene row.' : 'This server draws Home without the `scenes` option word: the scene places are the room\'s lighting scenes and All off. The list below is used once `native` and `scenes` are on.'))),
       h('div', { class: 'items' }, row.length ? row.map((k, i) => h('div', { class: 'hrow srow' },
-        h('span', { class: 'num muted' }, String(i + 1)), ico('sparkles', 18), h('span', { class: 'name' }, nameOf(k)),
+        h('span', { class: 'num muted' }, String(i + 1)), Object.assign(ico('sparkles', 18), { className: 'gl' }), h('span', { class: 'name' }, nameOf(k)),
         h('div', { class: 'moves' },
           h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} left`, disabled: i === 0, onclick: () => { const a = getIn(S.work, sp); [a[i - 1], a[i]] = [a[i], a[i - 1]]; changed(); drawHomeForm(); } }, ico('arrow-up', 16)),
           h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} right`, disabled: i === row.length - 1, onclick: () => { const a = getIn(S.work, sp); [a[i + 1], a[i]] = [a[i], a[i + 1]]; changed(); drawHomeForm(); } }, ico('arrow-down', 16)),
@@ -581,14 +605,15 @@ async function viewLogs(main) {
   const info = h('p', { class: 'muted', style: 'font-size:13px' });
   const draw = async () => {
     const r = await api(`/admin/api/logs?lines=${lines}`);
-    pre.replaceChildren(...(r.lines ?? []).flatMap((l) => { const m = /^(\S+Z) (.*)$/.exec(l); return m ? [h('span', { class: 't' }, m[1].slice(11, 19)), ` ${m[2]}\n`] : [`${l}\n`]; }));
+    // one block per line, so a wrapped line hangs under its own time on a narrow screen
+    pre.replaceChildren(...(r.lines ?? []).map((l) => { const m = /^(\S+Z) (.*)$/.exec(l); return h('span', { class: 'ln' }, ...(m ? [h('span', { class: 't' }, m[1].slice(11, 19)), ` ${m[2]}`] : [l]), '\n'); }));
     info.textContent = r.missing ? 'No log yet (data/brain/remote.log).' : `${(r.lines ?? []).length} lines${r.left ? `, ${r.left} left out (they held XML)` : ''}. Airkeys and secrets are hidden.`;
     if (follow) pre.scrollTop = pre.scrollHeight;
   };
   const sel = h('select', { 'aria-label': 'How many lines', onchange: (ev) => { lines = Number(ev.target.value); draw(); } }, [100, 300, 1000].map((n) => h('option', { value: n, selected: n === lines }, `${n} lines`)));
   main.replaceChildren(head('Log', 'The end of data/brain/remote.log: what the remote asked for and what the server did.', sel,
-    h('label', { class: 'switch' }, h('span', {}, 'Follow'), h('input', { type: 'checkbox', role: 'switch', checked: true, onchange: (ev) => { follow = ev.target.checked; } })),
-    h('button', { class: 'ab', onclick: draw }, ico('refresh-cw', 18), 'Refresh')), info, pre);
+    h('label', { class: 'switch follow' }, h('span', {}, 'Follow'), h('input', { type: 'checkbox', role: 'switch', checked: true, onchange: (ev) => { follow = ev.target.checked; } })),
+    h('button', { class: 'ab refresh', 'aria-label': 'Refresh', onclick: draw }, ico('refresh-cw', 18), h('span', { class: 'txt' }, 'Refresh'))), info, pre);
   await draw();
   S.timers.push(setInterval(() => { if (follow) draw().catch(() => {}); }, 4000));
 }
