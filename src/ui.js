@@ -15,14 +15,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { ha } from './ha.js';
-import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus } from './controller.js';
+import { music, lrPlayer, libList, itemInfo, itemFull, itemChildren, door, b64, tvAwake, tvExtra, run, bus, setRoom } from './controller.js';
 import { maImage } from './ma.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
 import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
@@ -748,7 +748,7 @@ function apps() {
   return [...all].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per)); S.page[name] = Math.max(0, Math.min(S.page[name] ?? 0, total - 1)); return { pg: S.page[name], total }; };
-const doorActive = () => Date.now() < door.popupUntil;
+const doorActive = () => HAS.doorbell && Date.now() < door.popupUntil;
 const camBucket = (ms) => Math.floor(Date.now() / ms);
 
 // ── screens ───────────────────────────────────────────────────────────
@@ -768,11 +768,13 @@ const ITEM_ROWS = grid(ITEM_PER, 1, P, 236, 448, TOUCH, 0, 8);
 const QUEUE_PILLS = grid(3, 3, P, 8, 141, TOUCH, 12.5);
 const QUEUE_ROWS = grid(7, 1, P, 92, 448, TOUCH, 0, 8);
 const ROOM_ROWS = grid(Math.max(1, Math.min(4, MUSIC.downstairs.length)), 1, P, 8, 448, MUSIC.downstairs.length <= 2 ? 148 : 104, 0, 16);
-const LIGHT_ROWS = grid(Math.min(5, LIGHTS.length), 1, P, 8, 448, 104, 0, 12);
+// (Phase 3: sized by the room with the most, so moving between rooms never changes the layout)
+const LIGHT_ROWS = grid(Math.min(5, LIGHTS_MAX), 1, P, 8, 448, 104, 0, 12);
 // round 16, `scenes`: Bright / Focus / Relax under the five rows (5 x 104 + 4 x 12 ends at 576), their marks at 662
-const LIGHT_SCENES = grid(Math.min(3, SCENES.length + 1), 3, P, 588, 144, 72, 8); // the last place: pause automations
+const LIGHT_SCENES = grid(Math.min(3, SCENES_MAX + (LIGHT_PAUSE ? 1 : 0)), 3, P, 588, 144, 72, 8); // the last place: pause automations (when the house has light_pause)
 /** 17 Dec: lighting automations paused? { on, left } (minutes left, from the HA timer's finishes_at) */
 function lightPause() {
+  if (!LIGHT_PAUSE) return { on: false, left: 0 };
   if (ha.state(LIGHT_PAUSE.timer) !== 'active') return { on: false, left: 0 };
   const end = Date.parse(ha.attr(LIGHT_PAUSE.timer, 'finishes_at') ?? '');
   return { on: true, left: end ? Math.max(1, Math.ceil((end - Date.now()) / 60_000)) : 0 };
@@ -938,10 +940,11 @@ const SCREENS = {
   np: {
     // Arrows move the focus like everywhere: previous / play / next, and under them Queue / Library / Speakers.
     // OK presses the focused one. CH+ / CH- are next / previous track from any focus.
-    title: 'Now playing', parent: ['home', 2], backVia: 'server', poke: true, start: 1,
+    title: 'Now playing', parent: ['home', HL.stopOf('music')], backVia: 'server', poke: true, start: 1,
     stops: [
       { x: 84, y: 460, w: 80, h: 80, ok: TA('zzprev') }, { x: 188, y: 448, w: 104, h: 104, ok: TA('zzplay') }, { x: 316, y: 460, w: 80, h: 80, ok: TA('zznext') },
-      ...QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) }))
+      // Queue / Library / Speakers are Music Assistant's (Phase 3: providers.music ha has none of them)
+      ...(HAS.ma ? QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) })) : [])
     ],
     // BACK key: the Apple TV's back while this shows the TV, else back a screen (zzbk.np); the header arrow always leaves
     // 16 Dec, `native` (Daniel, option A): the BACK key is always screen back here, on the remote itself (localBack);
@@ -961,7 +964,7 @@ const SCREENS = {
       if (key !== S.npKey) { S.npKey = key; S.trackAt = Date.now(); }
       // (after a track change the sharp cover follows 1.5 s later, a second sooner than after opening the screen)
       const title = s.title || (s.ok ? 'Nothing playing' : MUSIC_OFF[1]);
-      const sub = s.title ? [s.artist, s.album].filter(Boolean).join(' · ') : s.ok ? 'OK carries on, or pick from the library' : MUSIC_OFF[2];
+      const sub = s.title ? [s.artist, s.album].filter(Boolean).join(' · ') : s.ok ? (HAS.ma ? 'OK carries on, or pick from the library' : 'OK carries on') : MUSIC_OFF[2];
       // round 17, `npart` (v4+): music with a cover: the cover is the backdrop, 448 x 392 (the 720 000 B class, one
       // picture as before), darkened towards its foot inside the picture, and the title and the line under it lie on it
       // as see-through native text (a full redraw on the remote once a track, with the new cover anyway). The bar, the
@@ -983,7 +986,7 @@ const SCREENS = {
       els.push(bar(40, 406, 400, 4, has ? (s.elapsed / s.duration) * 100 : 0, c));
       els.push(tx(40, 416, 150, 24, has ? fmtTime(s.elapsed) : s.title && s.playing && !s.tv && !st ? 'LIVE' : '', hf('small'), c.ink2, 'Left'), tx(290, 416, 150, 24, has ? fmtTime(s.duration) : '', hf('small'), c.ink2, 'Right'));
       els.push(roundBtn(84, 460, 80, 'prev', TA('zzprev')), roundBtn(188, 448, 104, s.playing ? 'pause' : 'play', TA('zzplay'), true, s.ok !== false), roundBtn(316, 460, 80, 'next', TA('zznext')));
-      QUEUE_PILLS.map(round).forEach((r, i) => els.push(pill(r.x, 572, r.w, TOUCH, ['queue', 'library', 'rooms'][i], ['Queue', 'Library', 'Speakers'][i], GO(['zqueue', 'zlib', 'zrooms'][i]))));
+      if (HAS.ma) QUEUE_PILLS.map(round).forEach((r, i) => els.push(pill(r.x, 572, r.w, TOUCH, ['queue', 'library', 'rooms'][i], ['Queue', 'Library', 'Speakers'][i], GO(['zqueue', 'zlib', 'zrooms'][i]))));
       const nx = (music.queueItems ?? [])[(music.queue?.current_index ?? 0) + 1 - (music.queueStart ?? 0)];
       // round 17, `upnext`: the line at the foot names the next track and its artist (npNext: after a waiting skip, the
       // one after that), native text set in place. The bar and times above already move with every answer (npState
@@ -991,7 +994,7 @@ const SCREENS = {
       // remote is in use (the poke, every 2 s for 90 s after a key); no poll is added.
       const un = UPNEXT() && !s.tv ? npNext() : null;
       if (un) els.push(foot(`Up next: ${clean([un.title, un.artist].filter(Boolean).join(' - '), 60)}`));
-      else els.push(foot(s.tv ? (withNative() ? 'Menu: Apple TV home' : 'Back = Apple TV back') : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? 'CH: next track - Menu: queue' : ''));
+      else els.push(foot(s.tv ? (withNative() ? `Menu: ${TV_NAME} home` : `Back = ${TV_NAME} back`) : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? (HAS.ma ? 'CH: next track - Menu: queue' : 'CH: next track') : ''));
       return els;
     }
   },
@@ -1000,7 +1003,7 @@ const SCREENS = {
     // The one screen where the arrows do not move a focus: they are the Apple TV's own arrows, which is what this
     // screen is for. The BACK key is the Apple TV's back here (and on Home / Now Playing while the TV is what is on);
     // the header's back arrow and HOME leave the screen.
-    title: 'Apple TV', parent: ['home', 1], poke: true, direct: true,
+    title: TV_NAME, parent: ['home', HL.stopOf('tv')], poke: true, direct: true,
     keys: {
       ...VOLKEYS,
       UP: { p: TA('zza.up'), lr: TA('zza.up') }, DOWN: { p: TA('zza.down'), lr: TA('zza.down') }, LEFT: { p: TA('zza.left'), lr: TA('zza.left') }, RIGHT: { p: TA('zza.right'), lr: TA('zza.right') },
@@ -1014,7 +1017,7 @@ const SCREENS = {
       if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV', p: true, page: true })); // 19 Dec: opaque (a smaller picture class): the 300 kB see-through one was never fetched after a reload // 17 Dec: no wall square behind it (it showed as a box above the Frame)
       else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV' }));
       const sub = !ha.connected ? HA_OFF[2] : pend ? 'One moment' : tv.on ? [tv.app !== tv.title ? tv.app : null, tv.sub].filter(Boolean).join(' · ') : tvOffSub(tv);
-      const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || 'Apple TV' : 'Turn on the TV';
+      const head = pend ? (pend.on ? 'Turning on the TV' : 'Turning off the TV') : !ha.connected ? HA_OFF[1] : tv.on ? tv.title || tv.app || TV_NAME : 'Turn on the TV';
       // round 15, `native`: the title card (a picture of two lines of text) is two native lines, set in place
       if (withNative()) els.push(nt(P, 266, 448, 40, head, 'brico28', c.ink0, 'Center'), nt(P, 308, 448, 26, sub, 'geist15', c.ink1, 'Center'));
       else els.push(ib(P, 262, 448, 80, heroTitle(head, sub, c), TA(tv.on ? 'zza.play' : 'zzpower'), {}));
@@ -1029,11 +1032,12 @@ const SCREENS = {
       els.push(roundBtn(188, 400, 104, tv.on ? (tv.playing ? 'pause' : 'play') : 'power', TA(tv.on ? 'zza.play' : 'zzpower'), true));
       // Round 10: iPlayer, Netflix, Apps, Control. The Apple TV's Menu and Home are the BACK and MENU keys, so their
       // two buttons are gone; the two apps start as they do from the Apps screen (zza.app.<key>).
-      if (tv.on) {
+      // (Phase 3: a TV without an Apple TV has no apps: power and its keys only)
+      if (tv.on && HAS.appleTv) {
         APPLE_TV.quickApps.forEach((app, i) => els.push(appPill(ITEM_PILLS[i].x, 524, ITEM_PILLS[i].w, TOUCH, app, TA(`zza.app.${app.key}`))));
         els.push(pill(ITEM_PILLS[2].x, 524, ITEM_PILLS[2].w, TOUCH, 'apps', 'Apps', GO('zapps')), pill(ITEM_PILLS[3].x, 524, ITEM_PILLS[3].w, TOUCH, 'scene', 'Control', TA('zza.cc')));
       }
-      els.push(foot(tv.on ? 'Arrows, OK and Back: Apple TV. Menu: its Home' : '', 624));
+      els.push(foot(tv.on ? `Arrows, OK and Back: ${TV_NAME}. Menu: its Home` : '', 624));
       return els;
     }
   },
@@ -1075,7 +1079,7 @@ const SCREENS = {
   },
 
   lib: {
-    title: 'Library', parent: ['home', 3], backVia: 'server', start: 0,
+    title: 'Library', parent: ['home', HL.stopOf('library')], backVia: 'server', start: 0,
     stops: [...LIB_CELLS.map((r, i) => ({ ...r, ok: `${TA(`zzlib.ok.${i}`)};${GO('zlist')}` })), { x: P, y: 500, w: 218, h: TOUCH, ok: GO('zqueue') }, { x: 246, y: 500, w: 218, h: TOUCH, ok: GO('zrooms') }],
     keys: { ...VOLKEYS },
     live() {
@@ -1321,7 +1325,7 @@ const SCREENS = {
 
   lights: {
     // One row a light: the card toggles it, minus and plus step its level (Off, 25, 50, 100). Scenes are on Home.
-    title: 'Lights', parent: ['home', 4], start: 0,
+    title: 'Lights', parent: ['home', HL.stopOf('lights')], start: 0,
     stops: [...LIGHT_ROWS.map((r, i) => ({ ...r, ok: TA(`zzlt.ok.${i}`), left: TA(`zzlt.sd.${i}`), right: TA(`zzlt.su.${i}`), repeat: true })),
       ...(SCENES_ON ? LIGHT_SCENES.map((r, i) => ({ ...r, ok: TA(`zzlt.sc.${i}`) })) : [])],
     keys: { ...VOLKEYS },
@@ -1367,7 +1371,7 @@ const SCREENS = {
       });
       // round 16, `scenes`: the three lounge scenes (Home's row holds the house scenes then), the active one marked
       if (SCENES_ON) { const act = activeScene()?.id; LIGHT_SCENES.forEach((r, i) => { const sc = SCENES[i];
-        if (i === SCENES.length) { const lp = lightPause(); els.push(gb(r.x, r.y, r.w, r.h, LIGHT_PAUSE.icon, TA(`zzlt.sc.${i}`), { fg: lp.on ? c.bad : c.ink1, bg: c.surface2, r: 14, text: pauseLabel(lp), tfont: 'geist18', tfg: lp.on ? c.bad : undefined, vp: 6 })); return; }
+        if (i === SCENES.length && LIGHT_PAUSE) { const lp = lightPause(); els.push(gb(r.x, r.y, r.w, r.h, LIGHT_PAUSE.icon, TA(`zzlt.sc.${i}`), { fg: lp.on ? c.bad : c.ink1, bg: c.surface2, r: 14, text: pauseLabel(lp), tfont: 'geist18', tfg: lp.on ? c.bad : undefined, vp: 6 })); return; }
         if (sc) els.push(gb(r.x, r.y, r.w, r.h, sc.icon ?? ['sun', 'light', 'scene'][i] ?? 'scene', TA(`zzlt.sc.${i}`), { fg: c.ink1, bg: c.surface2, r: 14, text: sc.name, tfont: 'geist18', vp: 6 }), mark(r.x + r.w / 2, r.y + r.h + 2, sc.id === act)); }); }
       els.push(foot(off ? '' : 'Left and right: level'));
       return els;
@@ -1378,7 +1382,7 @@ const SCREENS = {
     // round 8: stills. Each picture loads once on opening (half detail, then sharp one at a time) and is refreshed one at
     // a time, each about every 30 s, never within 5 s of a key (planStills). One native line says how old they are.
     // BACK is native (Home's Cameras tile): it used to ask the server, whose jump got lost while the remote was busy.
-    title: 'Cameras', parent: ['home', 5], backNote: true, start: 0, poke: true,
+    title: 'Cameras', parent: ['home', HL.stopOf('cameras')], backNote: true, start: 0, poke: true,
     stops: [{ x: P, y: 8, w: 448, h: 252, ok: `${TA('zzcams.ok.0')};${GO('zcam')}` }, ...CAM_THUMBS.map((r, i) => ({ ...round(r), ok: `${TA(`zzcams.ok.${i + 1}`)};${GO('zcam')}` }))],
     keys: { ...VOLKEYS },
     live() {
@@ -1484,6 +1488,26 @@ const SCREENS = {
     }
   }
 };
+// Phase 3: the Rooms screen, for a house with several rooms (config `rooms`). A row a room; OK makes it the remote's
+// room and goes back to Home. Home's row `rooms` opens it; with `home.ch: rooms` CH+ / CH- move between rooms on Home.
+const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);
+if (HAS.rooms) SCREENS.house = {
+  title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
+  stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
+  keys: { ...VOLKEYS },
+  live() {
+    const c = T(), els = [];
+    ROOMS.forEach((rm, i) => {
+      const r = HOUSE_ROWS[i], here = i === ROOM_INDEX, click = `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}`;
+      if (withNative()) els.push(...HOME.homeRow(r.y, r.w, 'home', rm.name, here ? 'Here' : '', here, click));
+      else els.push(nb(r.x, r.y, r.w, r.h, rm.name, click, { primary: here }));
+    });
+    els.push(foot('OK: this room'));
+    return els;
+  }
+};
+// Phase 3: the screens of parts the house does not have are not built at all (src/ui/layout.js SCREENS_ON)
+for (const [name, on] of Object.entries(SCREENS_ON)) if (!on) delete SCREENS[name];
 /** Camera / Doorbell: the 448 x 336 picture at y and the native line under it (how old it is). With `livecam`, the old
  *  near-live frames and their LIVE badge. */
 function viewer(slot, ent, name, y, click) {
@@ -1700,8 +1724,8 @@ function instantOf(name, k) {
     const live = tvHero ? tv.playing : np.playing, show = now || tvHero ? live : !live; // the TV hero's OK opens its remote: no change
     return [ppFace(360, y, 104, show ? 'pause' : 'play', TA('zzh.play'), tvHero || np.ok)];
   } }];
-  if (name === 'home' && k >= 6 && k < 6 + HOME_SCENES.length) {
-    const i = k - 6;
+  if (name === 'home' && k >= HL.sceneStop0 && k < HL.sceneStop0 + HOME_SCENES.length) {
+    const i = k - HL.sceneStop0;
     return [{ key: 'OK', tag: 's', els: (now) => HOME_SCENES.map((r, j) => mark(r.x + r.w / 2, SCENE_MARK_Y, now ? sceneOn(j) : j === i && (SCENES_ON ? !!homeSceneAt(i) : !!SCENES[i]))) }];
   }
   if (name === 'lights' && k < Math.min(LIGHTS.length, LIGHT_ROWS.length)) {
@@ -1724,7 +1748,7 @@ const INSTANT_ACTS = new Map(); // action id -> { name, k, tag }
 // BACK goes to that parent's row. The copies Clone the same live area, so they look the same and cost no content.
 // A copy that does not match the way back the server keeps (a chain: Queue from a Library opened from Now playing,
 // list and album back to Library) is put right by a quiet jump to the same stop of the right copy (viaFix).
-const VIA = [{ name: 'lib', via: 'np', k: 4 }, { name: 'queue', via: 'lib', k: 6 }, { name: 'rooms', via: 'lib', k: 7 }];
+const VIA = [{ name: 'lib', via: 'np', k: 4 }, { name: 'queue', via: 'lib', k: 6 }, { name: 'rooms', via: 'lib', k: 7 }].filter((v) => SCREENS[v.name] && SCREENS[v.via]);
 const vidV = (name, k, via) => { const b = vid(name, k); return via ? b.replace(/^(z[a-z0-9]+)/i, `$1_${via}`) : b; };
 /** Inside screen `name`, the ways into a screen that has a copy for it lead to that copy. */
 const viaRw = (name, s) => (!INSTANT || s == null ? s : VIA.filter((v) => v.via === name).reduce((a, v) => a.replace(new RegExp(`ChangeScreen\\('z${v.name}'(?=[,)])`, 'g'), `ChangeScreen('z${v.name}_${name}'`), s));
@@ -1968,7 +1992,8 @@ const SCENES_WARM = () => Object.fromEntries(Object.entries(SCREENS).filter(([n]
 // Screens one press away: their pictures are fetched by the remote ahead of time (a few per poll, while it is idle),
 // so that opening them shows them at once. The remote's image cache is shared by all screens and drops unused
 // pictures by itself when it needs room (ContentManager::MakeSpace).
-const NEAR = { home: ['np', 'atv', 'lights', 'lib'], np: ['queue', 'rooms', 'lib'], atv: ['apps'], lib: ['list', 'queue', 'rooms'], list: ['item'], lights: [], cams: [], queue: [], rooms: [], item: ['np'], apps: [] };
+const NEAR = Object.fromEntries(Object.entries({ home: ['np', 'atv', 'lights', 'lib'], np: ['queue', 'rooms', 'lib'], atv: ['apps'], lib: ['list', 'queue', 'rooms'], list: ['item'], lights: [], cams: [], queue: [], rooms: [], item: ['np'], apps: [], house: [] })
+  .filter(([n]) => SCREENS[n]).map(([n, l]) => [n, l.filter((x) => SCREENS[x])])); // (Phase 3: only the screens the house has)
 /** The remote has asked for a card. */
 export function uiFetchStart(url) {
   const now = Date.now();
@@ -2169,7 +2194,7 @@ const WARM_IDLE = 5000, WARM_AWAKE = 120_000, WARM_OFFERS = 60, WARM_AREA_MAX = 
 const SLOT_COUNT = { 32768: 500, 65536: 160, 139000: 40, 300000: 16, 720000: 16, 1200000: 3 };
 const WARM_CAP = { 32768: 120, 65536: 60, 139000: 30, 300000: 8, 720000: 8, 1200000: 0 };
 const SLOT_CLASSES = Object.keys(SLOT_COUNT).map(Number);
-const WARM_SCREENS = ['home', 'np', 'atv', 'lights', 'lib', 'rooms', 'queue', 'list', 'item'];
+const WARM_SCREENS = ['home', 'np', 'atv', 'lights', 'lib', 'rooms', 'queue', 'list', 'item'].filter((n) => SCREENS[n]);
 const picClass = (u) => { const sp = cardSpec(String(u).split('/').pop()); return sp ? SLOT_CLASSES.find((c) => specBytes(sp) <= c) ?? null : null; };
 const isCamPic = (u) => JSON.stringify(cardSpec(String(u).split('/').pop())?.ops ?? '').includes('"u":"cam:');
 const hasCount = (c) => { let n = 0; for (const v of S.has.values()) if (v.c === c) n++; return n; };
@@ -2225,7 +2250,7 @@ export function pickupJump(t = Date.now()) {
   if (idle < PICKUP_IDLE) { logger(`pickup: idle ${Math.round(idle / 1000)} s, under ${PICKUP_IDLE / 1000} s: stays on ${S.cur}`); return null; }
   if (!SCREENS[S.cur] || S.cur === 'door' || doorActive() || S.backPush) return null;
   const np = npState(), tv = tvNow();
-  const to = np.playing && !np.tv ? 'np' : tv.on ? 'atv' : 'home';
+  const to = np.playing && !np.tv && SCREENS.np ? 'np' : tv.on && SCREENS.atv ? 'atv' : 'home';
   if (S.cur === to) return null;
   S.stack = [{ name: 'home', k: 0 }];
   S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: to === 'home' ? -1 : 1, from: S.cur };
@@ -2264,7 +2289,11 @@ function warmPics(name) {
 // cannot be taken back; nothing new is offered). Home's Cameras row is left out on purpose (stills are made on demand).
 const PREDICT_MS = 400;
 const PF = { name: null, k: null, at: 0, cur: null, tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
-const PREDICT_TO = { home: { 1: 'atv', 2: 'np', 3: 'lib', 4: 'lights' }, np: { 3: 'queue', 4: 'lib', 5: 'rooms' }, lib: { 6: 'queue', 7: 'rooms' }, atv: {}, queue: {} };
+// (Phase 3: Home's stops from its layout; a screen the house does not have is left out)
+const PREDICT_TO = Object.fromEntries(Object.entries({
+  home: Object.fromEntries([['tv', 'atv'], ['music', 'np'], ['library', 'lib'], ['lights', 'lights']].filter(([kind]) => HL.row(kind)).map(([kind, to]) => [HL.stopOf(kind), to])),
+  np: { 3: 'queue', 4: 'lib', 5: 'rooms' }, lib: { 6: 'queue', 7: 'rooms' }, atv: {}, queue: {}
+}).map(([n, m]) => [n, Object.fromEntries(Object.entries(m).filter(([, to]) => SCREENS[to]))]));
 function predictFocus(name, k) { if (PF.name !== name || PF.k !== k) { PF.name = name; PF.k = k; PF.at = Date.now(); PF.tried.clear(); } }
 /** The pictures the screen behind a stop will show. Library tiles and list rows set what the next screen shows only
  *  when pressed, so the server builds it as it would then be and puts its own state back. */
@@ -2388,7 +2417,8 @@ export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
   const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`); // header values are native text: ASCII
   el('kclock', now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
-  el('kdate', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
+  // (Phase 3: with several rooms Home's header names the room the remote is on instead of the date)
+  el('kdate', HAS.rooms ? ROOM.name : now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
   el('kvol', !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`);
   el('klt', KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library');
   const it = S.item ? itemData.get(S.item)?.it : null;
@@ -2550,6 +2580,15 @@ function tvVol(id) {
 }
 const enc = (uri) => b64.enc(uri);
 function setLight(l, pct) { S.optLight.set(l.id, { pct, until: Date.now() + 4000 }); }
+/** Move the remote to another room (Phase 3: controller setRoom): what Home, Lights and the music show follows. */
+// Not a house action (nothing in the house changes), so it runs in a dry run too.
+function goRoom(i) {
+  if (!throttle('room', 400) || !ROOMS[i]) return;
+  setRoom(i);
+  S.scene = null; S.optLight.clear();
+  logger(`room: ${ROOM.name}`);
+  say(ROOM.name, 1500);
+}
 /** A TriggerAction id from the remote (UDP :3201 or /shorturl). True when it is one of ours. */
 export function uiAction(id) {
   if (!/^zz[a-z0-9.]*$/i.test(id)) return false;
@@ -2599,8 +2638,8 @@ export function uiAction(id) {
     if (SCREENS[verb]) here(verb);
     const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
     if (tvCtx) { if (throttle('atv.home', 300)) exec('atv:home'); }
-    else if (verb === 'home') S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, Daniel: MENU on Home opens the TV, not Lights
-    else if (verb === 'np' && withNative()) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
+    else if (verb === 'home' && SCREENS.atv) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, Daniel: MENU on Home opens the TV, not Lights
+    else if (verb === 'np' && withNative() && SCREENS.queue) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
     return true;
   }
   // Keys repeat every 80 ms while held (keypadMapping): one track, page or camera a press, however long it is held
@@ -2660,15 +2699,16 @@ export function uiAction(id) {
       if (Date.now() - (lastAt.get('pwlong') ?? 0) < 4000) { logger('power release after the long press: ignored'); return true; }
       if (!throttle('power', 8000)) { logger('power ignored (pressed again within 8 s)'); return true; }
       S.power = { on: !tvAwake(), until: Date.now() + 20_000 };
-      if (S.power.on && (S.cur === 'home' || S.cur === 'np')) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // switching on: straight to its remote
+      if (S.power.on && SCREENS.atv && (S.cur === 'home' || S.cur === 'np')) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // switching on: straight to its remote
       exec('tv.power'); return true;
     }
     case 'zzvolup': case 'zzvoldn': case 'zzmute':
       if (TV_VOL && tvAwake()) { tvVol(id); return true; }
+      if (!HAS.music) return true; // (Phase 3: no music and the TV off or without volume: nothing to turn up)
       // round 16, `smartkeys`: VOL and MUTE go to the speaker that plays (volTarget); the living room as always otherwise
       if (SMART_KEYS) { smartVol(id); return true; }
       npAction(id); return true;
-    case 'zzplay': case 'zznext': case 'zzprev': npAction(id); return true;
+    case 'zzplay': case 'zznext': case 'zzprev': if (HAS.music) npAction(id); return true; // (Phase 3: a house without music: nothing)
     case 'zzmutelong':
       // round 16, `smartkeys`: MUTE held = pause everything (the release that may follow is ignored, as POWER's)
       lastAt.set('mutelong', Date.now());
@@ -2685,8 +2725,21 @@ export function uiAction(id) {
     case 'zzh':
       here('home');
       if (verb === 'relax') { const r = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0]; if (r && throttle('h.relax', 1500)) { S.scene = { id: r.id, until: Date.now() + 6000 }; exec(`scene:${r.id}`); say(`${r.name} scene on`); } return true; }
-      if (verb === 'play') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* the TV is the hero: OK opens its remote (19 Dec, Daniel: open only, no play / pause) */ else if (heroState(np, tv).kind === 'greet') S.backPush = { id: 'zlights', at: Date.now(), fwd: true, from: S.cur }; /* round 16, adaptive: the lights hero opens Lights */ else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; /* round 17, heroart: the Frame hero opens the TV screen */ else S.backPush = { id: 'znp', at: Date.now(), fwd: true, from: S.cur }; /* 19 Dec (Daniel): music opens Now Playing, no play / pause */ }
-      else if (verb === 'chu' || verb === 'chd') { const tv = atvNow(), np = npState(); if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew'); else npAction(verb === 'chu' ? 'zznext' : 'zzprev'); }
+      if (verb === 'play') {
+        const tv = atvNow(), np = npState(), go = (to) => { if (SCREENS[to]) S.backPush = { id: `z${to}`, at: Date.now(), fwd: true, from: S.cur }; };
+        if (tv.on && (np.tv || !np.playing)) go('atv'); /* the TV is the hero: OK opens its remote (19 Dec, Daniel: open only, no play / pause) */
+        else if (heroState(np, tv).kind === 'greet' || (!HAS.music && !tv.on)) go('lights'); /* round 16, adaptive: the lights hero opens Lights (Phase 3: and in a house without music) */
+        else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) go('atv'); /* round 17, heroart: the Frame hero opens the TV screen */
+        else go('np'); /* 19 Dec (Daniel): music opens Now Playing, no play / pause */
+      }
+      else if (verb === 'chu' || verb === 'chd') {
+        // CH+ / CH-: the TV's fast forward / rewind while it is the hero; else (home.ch) the next / previous track, or
+        // with `ch: rooms` the next / previous room (Phase 3)
+        const tv = atvNow(), np = npState();
+        if (tv.on && (np.tv || !np.playing)) exec(verb === 'chu' ? 'atv:fwd' : 'atv:rew');
+        else if (HOME_CFG.ch === 'rooms' || !HAS.music) { if (ROOMS.length > 1) goRoom((ROOM_INDEX + (verb === 'chu' ? 1 : ROOMS.length - 1)) % ROOMS.length); }
+        else npAction(verb === 'chu' ? 'zznext' : 'zzprev');
+      }
       else if (verb === 'sc' && SCENES_ON) {
         // round 16, `scenes`: a house scene (its plan in controller.js) and the remote follows it (Movie: Apple TV,
         // Music: Now playing); the fourth place may be a lighting scene
@@ -2696,12 +2749,17 @@ export function uiAction(id) {
         if (sc.light) { exec(`scene:${sc.light.id}`); say(`${sc.name} scene on`); return true; }
         exec(`hscene:${sc.key}`); say(`${sc.name} scene on`);
         const to = { atv: 'zatv', np: 'znp' }[sc.house.screen];
-        if (to) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
+        if (to && SCREENS[to.slice(1)]) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
       }
       else if (verb === 'sc') {
         if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); }
         else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
       }
+      return true;
+    case 'zzrm':
+      // the Rooms screen (Phase 3): OK makes that room the remote's; the screen's button then goes back to Home
+      here('house');
+      if (verb === 'ok') goRoom(n);
       return true;
     case 'zza': case 'zzah': {
       here('atv');
@@ -2787,7 +2845,7 @@ export function uiAction(id) {
     case 'zzlt': {
       here('lights');
       if (verb === 'off') { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); return true; }
-      if (verb === 'sc' && n === SCENES.length && SCENES_ON) { if (throttle('lt.pause', 2000)) { const on = lightPause().on; exec(on ? 'lights.resume' : 'lights.pause'); say(on ? 'Lighting automations back on' : 'Lighting automations paused'); } return true; }
+      if (verb === 'sc' && n === SCENES.length && SCENES_ON && LIGHT_PAUSE) { if (throttle('lt.pause', 2000)) { const on = lightPause().on; exec(on ? 'lights.resume' : 'lights.pause'); say(on ? 'Lighting automations back on' : 'Lighting automations paused'); } return true; }
       if (verb === 'sc') { if (SCENES[n]) { exec(`scene:${SCENES[n].id}`); if (SCENES_ON) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; say(`${SCENES[n].name} scene on`); } } return true; }
       const l = LIGHTS[n];
       if (!l) return true;

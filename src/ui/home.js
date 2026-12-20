@@ -29,7 +29,8 @@ export function homeScreen(k) {
     if (doorActive()) return 'door';
     if (tv.on && (np.tv || !np.playing)) return 'tv';
     if (np.playing) return 'music';
-    if (adaptiveOn() && evening()) return 'evening';
+    // Phase 3: a house without music has the lights at the top whenever the TV is not on
+    if ((adaptiveOn() && evening()) || !HAS.music) return 'evening';
     return 'idle';
   }
   /** A house scene for Home's scene row with `scenes`: { key, name, icon, house } or a lighting scene of SCENES. */
@@ -42,7 +43,8 @@ export function homeScreen(k) {
 
   /** Home's Music tile, for the state `np` and the number of tracks after this one. */
   const upNextNow = () => Math.max(0, (music.queue?.items ?? 0) - (music.queue?.current_index ?? 0) - 1);
-  const musicTile = (np, upNext, c) => ['music', 'Music', !np.ok ? 'Player and queue' : upNext ? `${upNext} up next` : np.title ? 'Last track' : 'Nothing queued', np.playing ? c.amber : c.ink1, 'znp', np.playing ? c.lit : c.surface];
+  // (Phase 3: providers.music ha has no queue, so the line says what the speaker does)
+  const musicTile = (np, upNext, c) => ['music', 'Music', !HAS.ma ? (!np.ok ? 'Speaker' : np.playing ? 'Playing' : np.title ? 'Paused' : 'Nothing playing') : !np.ok ? 'Player and queue' : upNext ? `${upNext} up next` : np.title ? 'Last track' : 'Nothing queued', np.playing ? c.amber : c.ink1, 'znp', np.playing ? c.lit : c.surface];
   const tileBtn = (r, [icon, name, sub, tint, to, bg], c) => ib(r.x, r.y, r.w, r.h, [{ o: 'i', n: icon, x: 16, y: 18, z: 28, c: tint }, { o: 't', x: 16, y: 74, w: 190, s: name, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 16, y: 96, w: 190, s: sub, z: TYPE.xs, c: bg === c.lit ? c.ink1 : c.ink2 }], GO(to), { bg, st: c.surface });
 
   /** Home's hero card for music (336 x 164): cover, the room and whether it plays, title and artist. One function, so
@@ -50,7 +52,7 @@ export function homeScreen(k) {
   function musicHero(np) {
     const c = T();
     const title = np.title || (np.ok ? 'Nothing playing' : 'Music is offline');
-    const sub = np.title ? np.artist : np.ok ? 'Pick something from the library' : 'Reconnecting…';
+    const sub = np.title ? np.artist : np.ok ? (HAS.ma ? 'Pick something from the library' : 'Start it from its app') : 'Reconnecting…';
     return ib(P, 8, 336, 164, [
       ...art(np.art, 16, 26, 112, 10, np.ok ? 'music' : 'offline', c, {}),
       { o: 't', x: 144, y: 44, w: 180, s: `${np.name}${np.playing ? ' · playing' : np.title ? ' · paused' : ''}`, z: TYPE.label, wt: 600, ls: 1, up: true, c: np.playing ? c.amber : c.ink2 },
@@ -124,7 +126,7 @@ export function homeScreen(k) {
     if (ctx === 'evening') return greeting();
     if (tvHero) {
       const live = tv.playing;
-      return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || TV_NAME, line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : 'Apple TV'), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // the picture takes the touch, not the round button: a touch opens the TV screen
+      return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || TV_NAME, line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : TV_NAME), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // the picture takes the touch, not the round button: a touch opens the TV screen
     }
     if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (Daniel): art mode shows the greeting; the TV row already says Art mode
       const p = tvExtra.painting;
@@ -132,7 +134,7 @@ export function homeScreen(k) {
     }
     const live = np.playing;
     if (!live) return greeting(); // 19 Dec: paused or stopped music is not shown; the Music row says what is queued
-    return { kind: 'music', bg: backdrop(np.art), head: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), line: np.title ? [np.artist, live ? null : 'paused'].filter(Boolean).join(' - ') : np.ok ? 'Pick from the library' : 'Reconnecting...', btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), np.ok], art: !!np.art };
+    return { kind: 'music', bg: backdrop(np.art), head: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), line: np.title ? [np.artist, live ? null : 'paused'].filter(Boolean).join(' - ') : np.ok ? (HAS.ma ? 'Pick from the library' : 'Start it from its app') : 'Reconnecting...', btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), np.ok], art: !!np.art };
   }
 
   const HERO_BTN = { x: 376, y: 8 + (132 - 72) / 2, d: 72 }; // 19 Dec (Daniel): no label under the circle; the circle centred in the 132 px hero, 16 px to the right
@@ -261,7 +263,7 @@ export function homeScreen(k) {
           // the programme or artist and never "Playing" again; with nothing to say there the title is simply centred
           if (withNative()) els.push(...heroNative(tvHero
             ? { u: tv.art, icon: 'tv', opt: tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art), to: 'zatv', where: tv.app && tv.app !== tv.title && tv.app !== 'TV' ? tv.app : TV_NAME, live, paused: !live && !tv.idle, title: tv.title, sub: tv.sub || (tv.idle ? 'Nothing playing' : null) }
-            : { u: np.art, icon: np.ok ? 'music' : 'offline', to: 'znp', where: np.name, live, paused: !live && !!np.title, title: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), sub: np.title ? np.artist : np.ok ? 'Pick from the library' : 'Reconnecting...', third: np.title ? np.album : '' }));
+            : { u: np.art, icon: np.ok ? 'music' : 'offline', to: 'znp', where: np.name, live, paused: !live && !!np.title, title: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), sub: np.title ? np.artist : np.ok ? (HAS.ma ? 'Pick from the library' : 'Start it from its app') : 'Reconnecting...', third: np.title ? np.album : '' }));
           else if (!tvHero) els.push(musicHero(np));
           else els.push(ib(P, 8, 336, 164, [
             ...art(tv.art, 16, 26, 112, 10, 'tv', c, tv.isIcon ? { ic: true, r: 24 } : wholeArt(tv.art)),
@@ -301,7 +303,7 @@ export function homeScreen(k) {
           else
           els.push(nb(r.x, r.y, r.w, r.h, sc ? sc.name : 'All off', TA(`zzh.sc.${i}`)), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
         });
-        els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? `Back and Menu: ${TV_NAME}` : `Back = ${TV_NAME} back`) : withNative() ? 'Menu: TV' : ''));
+        els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? `Back and Menu: ${TV_NAME}` : `Back = ${TV_NAME} back`) : withNative() && HAS.tv ? 'Menu: TV' : ''));
         return els;
       }
   };

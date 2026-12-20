@@ -13,6 +13,12 @@ import { groupOf, keyOf } from './keys.js';
 import { haProvider } from './ha.js';
 import { musicAssistant } from './music_assistant.js';
 import { haMusic } from './ha_music.js';
+
+/** A house without music (Phase 3: no `music` in the config): every music call says so instead of reaching a player. */
+function noMusic() {
+  const no = () => Promise.reject(new Error('no music in the config'));
+  return new Proxy({ player: null, recoverSpotify: () => Promise.resolve(false) }, { get: (o, k) => (k in o ? o[k] : k === 'then' ? undefined : no) });
+}
 import { appleTvProvider } from './appletv.js';
 import { tvKeysProvider } from './tvkeys.js';
 import { irProvider } from './ir.js';
@@ -26,7 +32,7 @@ const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
  */
 export function createRoles({ cfg, sink, state }) {
   const haP = haProvider(sink);
-  const music = (cfg.music.provider === 'ha' ? haMusic : musicAssistant)(sink, { player: cfg.music.player });
+  const music = cfg.music.provider === null ? noMusic() : (cfg.music.provider === 'ha' ? haMusic : musicAssistant)(sink, { player: cfg.music.player });
   const appleTv = appleTvProvider({ cfg: cfg.appleTv, haP, sink, state, useBridge: cfg.appleTv.provider !== 'ha' });
   const tv = cfg.tvKeys ? tvKeysProvider({ cfg: cfg.tvKeys, haP }) : null;
   const ir = irProvider({ devices: cfg.ir?.devices, defaultProvider: cfg.ir?.provider, brain: cfg.ir?.brain, haP, sink });

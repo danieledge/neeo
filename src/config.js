@@ -44,7 +44,7 @@ export const MUSIC = {
   name: ROOM.name,
   volumeStep: S.music?.volume_step ?? 3,
   rooms: S.music?.rooms ?? [], // the Rooms screen, in this order; unknown/unavailable ones are skipped
-  roomsFromMa: S.music?.rooms_from_ma ?? false, // also list every other available MA speaker after these
+  roomsFromMa: S.providers.music === 'music_assistant' && (S.music?.rooms_from_ma ?? false), // also list every other available MA speaker after these
   downstairs: S.music?.downstairs ?? [], // the Speakers screen and "pause everything", the room's own first
   haEntity: S.music?.ha_entity ?? null // the same speaker in HA (AirPlay with the TV on = TV sound), or null
 };
@@ -60,7 +60,7 @@ export const APPLE_TV = {
   // The Apple TV screen's own app buttons: launched as from the Apps screen (controller `atv.app:<bundle id>`).
   // key = the action id's last part (zza.app.<key>).
   quickApps: A?.quick_apps ?? [],
-  volumePlayer: A?.volume_player ?? MUSIC.player, // the Apple TV screen's volume keys drive this MA player
+  volumePlayer: A?.volume_player ?? null, // the Apple TV screen's volume keys drive this MA player (null: the room's speaker, MUSIC.player)
   // Phase 2: provider `appletv` (the bridge, HA while it is down) or `ha` (Home Assistant only: the bridge is never
   // contacted, even with ATV_BRIDGE_URL set). Default: appletv when there is a bridge address, else ha. Phase 3: none
   // without an apple_tv section (the bridge is then never contacted either).
@@ -118,6 +118,9 @@ export const LIGHTS_MAX = Math.max(...SR.map((r) => r.lights.length));
 export const SCENES_MAX = Math.max(...SR.map((r) => r.scenes.length));
 /** Every room's lights (Home Assistant state changes of any of them redraw the screens). */
 export const ALL_LIGHTS = [...new Set(SR.flatMap((r) => r.lights.map((l) => l.id)))];
+/** A light of any room by id ({ id, name, onOff }), and every room's lighting scene ids (actions may name either). */
+export const lightById = (id) => SR.flatMap(lightsOf).find((l) => l.id === id) ?? null;
+export const ALL_SCENES = [...new Set(SR.flatMap((r) => r.scenes.map((s) => s.id)))];
 /** Every room's speaker (provider ha: their media_players). */
 export const ALL_SPEAKERS = S.music ? [...new Set(SR.map(speaker))] : [];
 export const CAMERAS = S.cameras;

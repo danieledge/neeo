@@ -8,7 +8,7 @@ import * as atvb from './atv.js';
 import { isNight } from './theme.js';
 import { createRoles } from './providers/index.js';
 import { sink } from './providers/sink.js';
-import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ROOMS, ROOM_INDEX, useRoom } from './config.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
@@ -34,13 +34,13 @@ export const music = {
 /** A speaker by id: a Music Assistant player, or with providers.music ha a media_player read from Home Assistant. */
 export const playerOf = (id) => (MUSIC.provider === 'ha' ? haPlayer(id, id === MUSIC.player ? MUSIC.name : undefined) : music.players.get(id));
 /** The room's speaker (the room the remote is on now). */
-export const lrPlayer = () => playerOf(MUSIC.player);
+export const lrPlayer = () => (MUSIC.player ? playerOf(MUSIC.player) : null);
 
 // ── roles (src/providers/) ───────────────────────────────────────────
 export const roles = createRoles({
   cfg: {
     music: { provider: MUSIC.provider, player: MUSIC.player, volumeStep: MUSIC.volumeStep },
-    appleTv: { remote: APPLE_TV.remote, media: APPLE_TV.media, quickApps: APPLE_TV.quickApps, volumePlayer: APPLE_TV.volumePlayer, provider: APPLE_TV.provider },
+    appleTv: { remote: APPLE_TV.remote, media: APPLE_TV.media, quickApps: APPLE_TV.quickApps, get volumePlayer() { return APPLE_TV.volumePlayer ?? MUSIC.player; }, provider: APPLE_TV.provider }, // (the room's speaker at call time: Phase 3 rooms)
     tvKeys: TV_KEYS, routes: TV_ROUTES, ir: IR
   },
   sink,
@@ -367,20 +367,20 @@ export async function run(a) {
     // lights: light:<entity>:<pct>  (0 = off)
     case 'light': {
       const [id, pct] = [rest[0], Number(rest[1])];
-      if (!LIGHTS.some((l) => l.id === id)) throw new Error('unknown light');
+      if (!ALL_LIGHTS.includes(id)) throw new Error('unknown light'); // any room's (Phase 3)
       if (!(pct >= 0 && pct <= 100)) throw new Error('bad level'); // NaN used to fall through to turn_off
       lastStep.delete(id); // a tap overrides what a held arrow last sent
       return haP.light.set(id, pct);
     }
     case 'light.toggle':
-      if (!LIGHTS.some((l) => l.id === arg)) throw new Error('unknown light');
+      if (!ALL_LIGHTS.includes(arg)) throw new Error('unknown light');
       lastStep.delete(arg); // otherwise an arrow within 3 s would step from the level sent before the toggle
       return haP.light.toggle(arg);
     // light.step:<entity>:<-1|1>  arrow keys on a focused light row: one level down or up (Off / 25 / 50 / 100, or Off / On).
     // A held arrow repeats faster than HA reports back, so the next step starts from the level just sent (for 3 s).
     case 'light.step': {
       const [id, dir] = [rest[0], Math.sign(Number(rest[1]))];
-      const l = LIGHTS.find((x) => x.id === id);
+      const l = lightById(id);
       if (!l || !dir) throw new Error('unknown light');
       const levels = l.onOff ? [0, 100] : LIGHT_LEVELS;
       const sent = lastStep.get(id);
@@ -393,7 +393,7 @@ export async function run(a) {
       return haP.light.set(id, pct);
     }
     case 'scene': {
-      if (!SCENES.some((s) => s.id === arg)) throw new Error('unknown scene');
+      if (!ALL_SCENES.includes(arg)) throw new Error('unknown scene');
       lastStep.clear();
       return haP.scene(arg);
     }
@@ -451,7 +451,8 @@ function tvStep(on) {
 }
 /** Every downstairs speaker that plays, paused; the Apple TV paused while the TV is on and it plays. */
 export function pausePlan() {
-  const ids = [...new Set([MUSIC.player, ...(MUSIC.downstairs ?? [])])];
+  // (Phase 3: with providers.music ha every room's media_player, as the house has no Speakers list)
+  const ids = [...new Set([MUSIC.player, ...(MUSIC.downstairs ?? []), ...(MUSIC.provider === 'ha' ? ALL_SPEAKERS : [])])];
   const out = ids.filter((id) => id && playingNow(playerOf(id))).map((id) => ({ what: `pause ${playerOf(id)?.display_name ?? id}`, call: () => pcmd('pause', {}, id) }));
   if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => roles.appleTv.pause() });
   return out;
