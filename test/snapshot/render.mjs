@@ -58,6 +58,7 @@ const MA_READ = {
   'music/playlists/playlist_tracks': () => TRACKS,
   'music/artists/artist_albums': () => LIB.albums,
   'music/artists/artist_tracks': () => TRACKS.slice(2, 5),
+  'music/search': () => ({ artists: [], albums: [], tracks: [], playlists: [], radio: [] }),
   info: () => ({})
 };
 class FakeWebSocket {
@@ -188,6 +189,14 @@ await pass();
 await new Promise((r) => setTimeout(r, 300));
 const { out, sim } = await pass();
 for (const [n, x] of Object.entries(out)) write(`screens/${n}.xml`, pretty(x) + '\n');
+// the search screen with keys typed (4 8 3, "gue…"): only its variables may differ from the empty screen's layout
+if (out.search) {
+  for (const d of '483') ui.uiAction(`zzs.k.${d}`);
+  const typed = ui.uiGuidata({ peek: 'search' });
+  const shape = (x) => x.replace(/<element [^>]*>[^<]*<\/element>/g, '').replace(/ (image|text|value|placeholderText)="[^"]*"/g, '');
+  if (shape(typed) !== shape(out.search)) violations.push('search: a key changed the layout');
+  write('screens/search-typed.xml', pretty(typed) + '\n');
+}
 for (const [id, s] of Object.entries(sim)) write(`sim/${id.replace(/\//g, '_')}.json`, JSON.stringify(s, null, 1) + '\n');
 console.log(JSON.stringify({ scenario: SCENARIO, screens: names.length, sim: Object.keys(sim).length, violations }));
 process.exit(violations.length ? 3 : 0);

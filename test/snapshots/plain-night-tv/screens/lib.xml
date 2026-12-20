@@ -15,5 +15,6 @@
 <button image="neeo/c/83384049657c78c1" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlib.ok.5');ChangeScreen('zlist',1)" x="246" y="332" width="218" height="150" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <button image="neeo/c/84831b6eeb258c6a" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="ChangeScreen('zqueue',1)" x="16" y="500" width="218" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <button image="neeo/c/5426c2cfe5eac38f" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="ChangeScreen('zrooms',1)" x="246" y="500" width="218" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/b82a2bc09af3fe3d" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="ChangeScreen('zsearch',1)" x="16" y="584" width="448" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text=""/>
 </screenContent>

@@ -167,6 +167,13 @@ export async function children(item) {
   if (item.type === 'artist') return (await maCall('music/artists/artist_albums', args)).map(toItem);
   return [];
 }
+/** Music Assistant's own search (read-only), for the search screen: artists, albums, tracks, playlists and stations
+ *  found beyond the library, each as toItem gives it plus `from` (the provider's name, "Spotify" for a Spotify item). */
+export async function search(query, limit = 8) {
+  const r = await maCall('music/search', { search_query: query, media_types: ['artist', 'album', 'track', 'playlist', 'radio'], limit }, 8000);
+  const from = (i) => { const p = String(i.provider ?? i.provider_mappings?.[0]?.provider_domain ?? ''); return /spotify/i.test(p) ? 'Spotify' : p === 'library' ? 'Library' : p ? p.replace(/--.*$/, '').replace(/^./, (c) => c.toUpperCase()) : ''; };
+  return ['artists', 'albums', 'tracks', 'playlists', 'radio'].flatMap((k) => (r?.[k] ?? []).map((i) => ({ ...toItem(i), from: from(i) })));
+}
 export async function getItem(uri) {
   return toItem(await maCall('music/item_by_uri', { uri }));
 }

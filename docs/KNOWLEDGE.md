@@ -1863,3 +1863,22 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   when supervised, entities (live states and the REST fallback, ids and names only), the pairing URL (sent to a fake
   only; bad addresses never sent), log cleaning, the preview's row order, and the room memory (unit and a controller
   start in a scratch tree).
+
+### 2026-12-20: music search (built; not yet tried on the remote)
+
+- **Screen `search`**, from a full-width "Search" button on Library (stop 8). T9 on a 3 x 4 keypad of native keys
+  over every playable name the server already caches (`src/search.js`: build / match / rank, and the screen's state),
+  then Music Assistant's `music/search` (read-only) 600 ms after the last key, with the letters the best library match
+  spells. Plan and what differs from it: `docs/MUSIC-SEARCH-PLAN.md` ("As built").
+- **No rebuild per key.** The typed line and the filter are header variables (`ksq`, `ksf`); each of the four result
+  rows is always the same three elements (cover picture, title, line; an empty place is a see-through picture and
+  empty texts), so a key only sends variables. `test/snapshot/render.mjs` types 4 8 3 and fails when a key changed
+  the layout (`screens/search-typed.xml`).
+- **Actions:** `zzs.k.<0-9>`, `zzs.del`, `zzs.clr`, `zzs.ok.<row>`, `zzs.add.<row>`, `zzs.filter` (the chip and MENU),
+  `zzs.spell` (held OK on 0), `zzs.pgn` / `zzs.pgp` (CH), `zzs.back` (BACK: one key off, then back as `zzback`). OK on
+  an artist, album or playlist opens the item screen by a server jump (the row's kind is known only on the server); a
+  track or station plays and Now playing follows the same way. An empty result place sends the focus to the last
+  filled row, else to the 2 key (`emptyStop`).
+- **The item screen's BACK asks the server** now (`backVia: 'server'`), since Search opens it too.
+- **gui_xml +42 kB** (16 focus copies; the house 182 -> 224 kB). Watch screen opening times after the reload.
+- Real library (read-only check): 99 names indexed in 1 ms; `music/search` took 4.4 s ("Searching..." meanwhile).
