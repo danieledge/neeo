@@ -241,7 +241,7 @@ function searchRemote(q) {
   if (SEARCH_CACHE.size > 300) SEARCH_CACHE.delete(SEARCH_CACHE.keys().next().value);
   return p;
 }
-const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, pause: 300, min: 1, tap: 900 });
+const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, pause: 300, min: 1, tap: 1600 }); // tap: 1.6 s to press the same key again (0.9 was too quick, Daniel)
 const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', radio: 'Radio' };
 
 // ── feedback ──────────────────────────────────────────────────────────
@@ -841,7 +841,8 @@ const ITEM_PILLS = grid(4, 4, P, 152, 103, TOUCH);
 const SEARCH_ROWS = grid(4, 1, P, 8, 448, TOUCH, 0, 8);
 const SEARCH_KEYS = grid(12, 3, P, 332, 144, TOUCH, 8, 8);
 // [action, label]: a digit's action is zzs.k.<digit>
-const KEYPAD = [['1', '1 space'], ['2', '2 abc'], ['3', '3 def'], ['4', '4 ghi'], ['5', '5 jkl'], ['6', '6 mno'], ['7', '7 pqrs'], ['8', '8 tuv'], ['9', '9 wxyz'], ['del', 'Delete'], ['0', '0'], ['clr', 'Clear']];
+// 20 Dec (Daniel): letters only, no numbers on the keys or in the cycle; 1 is the space, 0's place cycles the filter
+const KEYPAD = [['1', 'Space'], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['del', 'Delete'], ['filter', 'Filter'], ['clr', 'Clear']];
 const keyAct = (a) => TA(/^\d$/.test(a) ? `zzs.k.${a}` : `zzs.${a}`);
 const ITEM_PER = 5;
 const ITEM_ROWS = grid(ITEM_PER, 1, P, 236, 448, TOUCH, 0, 8);
@@ -1334,7 +1335,7 @@ const SCREENS = {
     live() {
       const c = T(), off = !npState().ok, ready = searchReady(), p = SR.page(), els = [];
       // what the first row says when there is nothing to show
-      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name', '2 twice for B, 3 times for C - 1 is a space']
+      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name', 'Press ABC twice for B - Space for a space']
         : SR.pending() ? ['Searching...', 'Your library and Spotify'] : ['Nothing matches', 'Check the spelling'];
       SEARCH_ROWS.forEach((r, i) => {
         const row = off ? null : p.rows[i], it = row?.item, click = TA(`zzs.ok.${i}`);

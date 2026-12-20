@@ -196,9 +196,9 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       if (!/^[0-9]$/.test(d)) return;
       const t = now(), last = st.tokens[st.tokens.length - 1];
       if (st.spell && LETTERS[d]) {
-        const set = LETTERS[d] + d;
+        const set = LETTERS[d]; // 20 Dec: letters only (the digit after them is gone)
         if (last && last.d === d && last.ch && st.last && st.last.d === d && t - st.last.at < tap) {
-          last.ch = set[(set.indexOf(last.ch) + 1) % set.length]; // after the letters, the digit itself
+          last.ch = set[(set.indexOf(last.ch) + 1) % set.length]; // after the last letter, the first again
         } else st.tokens.push({ d, ch: set[0] });
       } else st.tokens.push({ d, ch: st.spell && d === '1' ? ' ' : st.spell && d === '0' ? '0' : null });
       st.last = { d, at: t };

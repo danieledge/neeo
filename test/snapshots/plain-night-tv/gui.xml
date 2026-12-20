@@ -1574,7 +1574,7 @@
 <key id="UP" onPress="ChangeScreen('zsearch-11',0)" />
 <key id="LEFT" onPress="ChangeScreen('zsearch-13',0)" />
 <key id="RIGHT" onPress="ChangeScreen('zsearch-15',0)" />
-<key id="OK" onPress="TriggerAction('zzs.k.0')" />
+<key id="OK" onPress="TriggerAction('zzs.filter')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
 <button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
