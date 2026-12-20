@@ -11,8 +11,8 @@
 <screenContent id="zsearch_live">
 <button image="neeo/c/fc9d4002f33f8a3c" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="8" height="72" width="368" onClick="TriggerAction('zzs.ok.0')" frameColor="#00000000"/>
-<textView x="112" y="18" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text="Searching..."/>
-<textView x="112" y="46" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text="Your library and Spotify"/>
+<textView x="112" y="18" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text=""/>
+<textView x="112" y="46" height="22" width="340" alignment="Left" font="geist15" textColor="#FF8A8780" text=""/>
 <button image="neeo/c/fc9d4002f33f8a3c" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzs.ok.1')" x="16" y="88" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="88" height="72" width="368" onClick="TriggerAction('zzs.ok.1')" frameColor="#00000000"/>
 <textView x="112" y="98" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF5F1E8" text=""/>

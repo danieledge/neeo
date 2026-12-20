@@ -1335,11 +1335,13 @@ const SCREENS = {
     live() {
       const c = T(), off = !npState().ok, ready = searchReady(), p = SR.page(), els = [];
       // what the first row says when there is nothing to show
-      const say0 = off ? MUSIC_OFF.slice(1) : SR.empty() ? ['Type a name', 'Press ABC twice for B - Space for a space']
-        : SR.pending() ? ['Searching...', 'Your library and Spotify'] : ['Nothing matches', 'Check the spelling'];
+      // 20 Dec (Daniel: the instructions started after the cover's place): what the screen says when it shows no
+      // results goes in the centred line at its foot; the rows stay empty
+      const say = off ? MUSIC_OFF.slice(1).join(' - ') : SR.empty() ? 'Press ABC twice for B - Space for a space'
+        : SR.pending() ? 'Searching your library and Spotify...' : !p.rows.length ? 'Nothing found - check the spelling' : null;
       SEARCH_ROWS.forEach((r, i) => {
         const row = off ? null : p.rows[i], it = row?.item, click = TA(`zzs.ok.${i}`);
-        const title = it ? it.name : i === 0 ? say0[0] : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : i === 0 ? say0[1] : '';
+        const title = it ? it.name : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : '';
         const pic = it ? art(it.image, 0, 0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c) : [];
         // as a list row: the cover is the picture and the touch target, the words native text beside it
         // 20 Dec (Daniel: the blank boxes don't look great): no grey cards, and no colour of ours at all. A page-coloured
@@ -1361,7 +1363,7 @@ const SCREENS = {
         if (withNative() && (a === 'del' || a === 'clr')) els.push(gb(r.x, r.y, r.w, r.h, a === 'del' ? 'back' : 'x', keyAct(a), { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }));
         else els.push(nb(r.x, r.y, r.w, r.h, label, keyAct(a)));
       });
-      const line = SR.open() ? 'Same key again: next letter' : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');
+      const line = SR.open() ? 'Same key again: next letter' : say && !(SR.pending() && p.rows.length) ? say : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');
       return [...els, foot(line)];
     }
   },
