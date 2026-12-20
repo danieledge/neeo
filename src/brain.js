@@ -17,12 +17,12 @@ import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
 import { nativeFonts, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
-import { DOORBELL } from './config.js';
+import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
 import { fwFontStyles, fwTestScreen } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
-export const REAL_BRAIN = process.env.NEEO_BRAIN_IP ?? '172.24.20.103';
+export const REAL_BRAIN = BRAIN.ip; // config brain.ip, or NEEO_BRAIN_IP
 const LOG = new URL('../data/brain/remote.log', import.meta.url);
 mkdirSync(new URL('../data/brain/', import.meta.url), { recursive: true });
 
@@ -128,7 +128,7 @@ function fetchBrain(path, timeout = 20_000) {
 }
 
 const argb = (hex) => '#FF' + hex.replace('#', '').slice(0, 6).toUpperCase();
-const HOME_SCREEN = '6751176150464069632'; // the brain's Living Room screen (test mode's HOME and BACK)
+const HOME_SCREEN = BRAIN.homeScreen; // the brain's room screen (test mode's HOME and BACK), config brain.home_screen
 
 // ── gui_xml in mode "ours" ───────────────────────────────────────────
 /** The children of <doc>, as { name, id, xml }, without parsing anything inside them. */

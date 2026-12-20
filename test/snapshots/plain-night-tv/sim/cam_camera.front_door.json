@@ -1,0 +1,127 @@
+{
+ "id": "cam/camera.front_door",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Front door",
+ "deps": [
+  "door"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Front door",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "img",
+   "x": 0,
+   "y": 104,
+   "w": 480,
+   "h": 360,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/cam/camera.front_door?w=480&h=360&t=359560140",
+   "live": 2000
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 480,
+   "w": 448,
+   "h": 26,
+   "text": "Last ring: Yesterday 19:05",
+   "size": "s",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 508,
+   "w": 448,
+   "h": 22,
+   "text": "",
+   "size": "s",
+   "color": "#f4b860"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 544,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "prev",
+   "text": "Garden",
+   "a": "go:cam/camera.back_garden"
+  },
+  {
+   "t": "btn",
+   "x": 168,
+   "y": 544,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "refresh",
+   "text": "Refresh",
+   "a": "noop"
+  },
+  {
+   "t": "btn",
+   "x": 320,
+   "y": 544,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "next",
+   "text": "Drive",
+   "a": "go:cam/camera.drive"
+  }
+ ],
+ "direct": true,
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "LEFT": "go:cam/camera.back_garden",
+  "RIGHT": "go:cam/camera.drive",
+  "CHUP": "go:cam/camera.drive",
+  "CHDOWN": "go:cam/camera.back_garden",
+  "OK": "noop"
+ },
+ "swipe": {
+  "left": "go:cam/camera.drive",
+  "right": "go:cam/camera.back_garden"
+ },
+ "focus": null
+}

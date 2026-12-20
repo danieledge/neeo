@@ -22,7 +22,7 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW } from './config.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, REMOTE, TIMEZONE, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 
 const W = 480, H = 700, P = 16, G = 12;
@@ -43,9 +43,9 @@ const GO = (id, dir = 1) => `ChangeScreen('${id}',${dir})`;
 const ago = (t) => {
   if (!isFinite(t)) return 'never';
   const d = new Date(t), now = new Date();
-  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86_400_000);
-  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' })} ${hm}`;
+  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
 };
 
 // ── options, log, dry run ─────────────────────────────────────────────
@@ -425,7 +425,7 @@ const SEE = '#00000001';
 const HERO2 = () => withNative() && uiOptions().has('heroart');
 /** Evening, for `adaptive`: from 19:00 to 02:00, or the sun down after 15:00 (ha-dash's day / night rule). */
 function evening(t = Date.now()) {
-  const h = Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Europe/London' })) % 24;
+  const h = Number(new Date(t).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: TIMEZONE })) % 24;
   return h >= 19 || h < 2 || (h >= 15 && isNight());
 }
 /** What Home's hero is about with `adaptive` (and the doorbell, always): door, tv, music, evening or idle. The TV and
@@ -569,7 +569,7 @@ function quickPic(since, make) {
 }
 const MUSIC_OFF = ['offline', 'Music is offline', 'Reconnecting…'], HA_OFF = ['offline', 'Home Assistant is offline', 'Reconnecting…'];
 const NUM = { f: 'm' }; // numbers inside cards: Geist Mono (times, volume, %)
-const clock = (t, sec) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), timeZone: 'Europe/London' });
+const clock = (t, sec) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), timeZone: TIMEZONE });
 /** A camera picture with the camera's own burned-in date and time cut off (the top 5 %: measured on the UniFi
  *  snapshots, where it ends 3.1 to 3.5 % down), and our name band at its foot: name left, our time right. */
 const CAM_CROP = 0.05;
@@ -1070,11 +1070,11 @@ const pageKeys = (s) => ({ CHUP: { p: TA(`zz${s}.pgn`) }, CHDOWN: { p: TA(`zz${s
 // arrows only ever move the focus; past the last row of a paged list, DOWN (and UP at the top) scrolls to the next page
 const pageEdges = (s) => ({ down: TA(`zz${s}.pgn`), up: TA(`zz${s}.pgp`) });
 
-/** The lighting scene that is on (the last one switched on, while the lounge is on and within 12 hours), or the scene
+/** The lighting scene that is on (the last one switched on, while SCENE_LIGHT is on and within 12 hours), or the scene
  *  (lighting or house) pressed here in the last 6 s: { id, name } or null. */
 function activeScene() {
   if (S.scene && Date.now() < S.scene.until) return { id: S.scene.id, name: S.scene.name ?? SCENES.find((x) => x.id === S.scene.id)?.name ?? '' };
-  const lounge = ha.state('light.living_room_ceiling') === 'on';
+  const lounge = !SCENE_LIGHT || ha.state(SCENE_LIGHT) === 'on';
   const latest = SCENES.map((x) => [x.id, Date.parse(ha.state(x.id)) || 0]).sort((a, b) => b[1] - a[1])[0];
   return lounge && latest?.[1] && Date.now() - latest[1] < 12 * 3600_000 ? { id: latest[0], name: SCENES.find((x) => x.id === latest[0])?.name ?? '' } : null;
 }
@@ -1167,7 +1167,7 @@ const SCREENS = {
       const tiles = [
         // offline is said once a screen (the hero for music, the foot for Home Assistant): the tiles then only say what they are
         musicTile(np, upNext, c), ['library', 'Library', 'Playlists, albums', c.ink1, 'zlib', c.surface],
-        ['light', 'Lights', !ha.connected ? 'Living room' : lightsOn ? `${lightsOn} on` : 'All off', lightsOn ? c.amber : c.ink1, 'zlights', lightsOn ? c.lit : c.surface], ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : `${CAMERAS.length} cameras`), c.ink1, 'zcams', c.surface]
+        ['light', 'Lights', !ha.connected ? cap(ROOM.nameLower) : lightsOn ? `${lightsOn} on` : 'All off', lightsOn ? c.amber : c.ink1, 'zlights', lightsOn ? c.lit : c.surface], ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : `${CAMERAS.length} cameras`), c.ink1, 'zcams', c.surface]
       ];
       HOME_TILES.forEach((r, i) => {
         // round 15, `native`: a tile is a glyph button with its name under the glyph (Geist 18), an amber on-bar under
@@ -1538,7 +1538,7 @@ const SCREENS = {
   },
 
   rooms: {
-    // One big row a speaker, one focus stop a row: OK joins or leaves the living room's group (play/pause on the
+    // One big row a speaker, one focus stop a row: OK joins or leaves the room's group (play/pause on the
     // living room itself), LEFT/RIGHT is that speaker's volume, holding OK moves the music there (or brings it here).
     title: 'Speakers', parent: ['np', 5], backVia: 'server', start: 0, poke: true,
     stops: ROOM_ROWS.map((r, i) => ({ ...r, ok: TA(`zzr.ok.${i}`), long: TA(`zzr.move.${i}`), left: TA(`zzr.vd.${i}`), right: TA(`zzr.vu.${i}`), repeat: true })),
@@ -1554,7 +1554,7 @@ const SCREENS = {
         // a native bar beside it (liveValue), so a volume step costs no picture. No track title in the card either: it
         // would make a new picture on every track (Now playing shows it).
         const active = (isLr && playing) || inGroup, big = r.h > 120 ? 1 : 0;
-        const status = isLr ? (playing ? 'Playing' : 'Paused') : inGroup ? 'With Living Room' : playing ? 'Own music' : 'Not playing';
+        const status = isLr ? (playing ? 'Playing' : 'Paused') : inGroup ? `With ${ROOM.name}` : playing ? 'Own music' : 'Not playing';
         const vol = Math.round(p.volume_level ?? 0);
         // round 12, `icons`: the card is a native button, the firmware's speaker glyph over the name (no picture). The
         // state word is native text under the card in a tall row (a variable, so "Playing" / "Paused" is set in place);
@@ -1851,8 +1851,9 @@ function radioSet(on) {
 const FWI = { ping: null, pingAt: 0, busy: false };
 function fwPing() {
   if (FWI.busy || Date.now() - FWI.pingAt < 15_000) return;
-  let ip = '172.24.20.123';
+  let ip = REMOTE.ip; // config remote.ip, until fw-served.json names the remote
   try { ip = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')).who?.replace(/^::ffff:/, '') || ip; } catch {}
+  if (!ip) return; // not known yet: no ping
   FWI.busy = true;
   execFile('ping', ['-c', '9', '-i', '0.3', '-W', '1', ip], { timeout: 10_000 }, (err, out) => {
     FWI.busy = false; FWI.pingAt = Date.now();
@@ -1933,7 +1934,7 @@ const roomOv = (i, now) => {
     let playing = p.playback_state === 'playing' || p.state === 'playing', grp = inGroup;
     if (!now) { if (isLr) playing = !playing; else grp = !inGroup; }
     active = (isLr && playing) || grp;
-    status = isLr ? (playing ? 'Playing' : 'Paused') : grp ? 'With Living Room' : playing ? 'Own music' : 'Not playing';
+    status = isLr ? (playing ? 'Playing' : 'Paused') : grp ? `With ${ROOM.name}` : playing ? 'Own music' : 'Not playing';
   }
   if (!big) return [mark(r.x + 88, r.y + (card ? r.h - 14 : 96), active, card ? c.surface : undefined)];
   const t = nt(r.x + 8, r.y + (card ? r.h - 34 : 120), 160, 22, status, 'geist15', c.ink1, 'Center');
@@ -2148,14 +2149,14 @@ function volNow() {
   const p = SMART_KEYS ? volTarget() : null;
   if (p) { const v = Math.round(p.volume_level ?? 0); return [p.display_name ?? p.name ?? 'Speaker', p.volume_muted ? 'MUTE' : String(v), p.volume_muted ? 0 : v, 'Playing on its own']; }
   const np = npState();
-  if (!np.ok) return ['Living Room', '--', 0, 'Music is offline'];
-  return [tvNow().on ? 'TV' : np.name || 'Living Room', np.muted ? 'MUTE' : String(np.vol), np.muted ? 0 : np.vol, tvNow().on ? 'Living Room speaker' : np.playing ? 'Playing' : 'Paused'];
+  if (!np.ok) return [ROOM.name, '--', 0, 'Music is offline'];
+  return [tvNow().on ? 'TV' : np.name || ROOM.name, np.muted ? 'MUTE' : String(np.vol), np.muted ? 0 : np.vol, tvNow().on ? `${ROOM.name} speaker` : np.playing ? 'Playing' : 'Paused'];
 }
 function nightPopup(c) {
   const btn = (y, h, glyph, label, click, { fg = c.ink0, bg = c.surface2, tfg = c.ink0, font = 'geist22' } = {}) => gb(60, y, 360, h, glyph, click, { fg, afg: fg, bg, abg: mix(bg, '#000000', 0.15), r: 18, text: label, tfont: font, tfg, vp: 8 });
   return `<popupStyle id="${NIGHT_POPUP}" x="0" y="0" height="800" width="480" backgroundColor="${A(c.bg)}" locked="true">`
     + `<textView x="40" y="90" height="40" width="400" alignment="Center" font="brico28" textColor="${A(c.ink0)}" text="Good night?"/>`
-    + `<textView x="40" y="134" height="24" width="400" alignment="Center" font="geist15" textColor="${A(c.ink1)}" text="Music paused, TV off, downstairs lights off"/>`
+    + `<textView x="40" y="134" height="24" width="400" alignment="Center" font="geist15" textColor="${A(c.ink1)}" text="${esc(asc(`Music paused, TV off, ${ROOM.lightsGroup} lights off`))}"/>`
     + btn(200, 132, 'power', 'Night', `${TA('zzpw.night')};HidePopup()`, { fg: c.amberInk, bg: c.amber, tfg: c.amberInk })
     + btn(372, 104, 'x', 'Turn off the remote', 'PowerOff(0)', { font: 'geist18' })
     + btn(516, 104, 'back', 'Cancel', 'HidePopup()', { font: 'geist18' })
@@ -2636,8 +2637,8 @@ export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL:
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
   const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`); // header values are native text: ASCII
-  el('kclock', now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }));
-  el('kdate', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }));
+  el('kclock', now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
+  el('kdate', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
   el('kvol', !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`);
   el('klt', KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library');
   const it = S.item ? itemData.get(S.item)?.it : null;
@@ -2938,7 +2939,7 @@ export function uiAction(id) {
         if (to) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
       }
       else if (verb === 'sc') {
-        if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say('Downstairs lights off'); }
+        if (n === SCENES.length) { LIGHTS.forEach((l) => setLight(l, 0)); S.scene = null; exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); }
         else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
       }
       return true;
@@ -3018,14 +3019,14 @@ export function uiAction(id) {
       const isLr = p.player_id === MUSIC.player, inGroup = (lrPlayer()?.group_members ?? []).includes(p.player_id) && !isLr;
       const playing = p.playback_state === 'playing' || p.state === 'playing';
       const nm = p.display_name ?? p.name;
-      if (verb === 'ok') { exec(isLr ? `room.toggle:${p.player_id}` : inGroup ? `room.leave:${p.player_id}` : `room.join:${p.player_id}`); if (!isLr) say(inGroup ? `${nm} leaves the group` : `${nm} joins the living room`); }
+      if (verb === 'ok') { exec(isLr ? `room.toggle:${p.player_id}` : inGroup ? `room.leave:${p.player_id}` : `room.join:${p.player_id}`); if (!isLr) say(inGroup ? `${nm} leaves the group` : `${nm} joins the ${ROOM.nameLower}`); }
       else if (verb === 'move' && !isLr) { say(playing ? `Bringing the music from ${nm}` : `Moving the music to ${nm}`); exec(playing ? `room.take:${p.player_id}` : `room.send:${p.player_id}`); }
       else if ((verb === 'vu' || verb === 'vd') && throttle(`rv.${p.player_id}`, 200)) exec(`room.vol${verb === 'vu' ? '+' : '-'}:${p.player_id}`);
       return true;
     }
     case 'zzlt': {
       here('lights');
-      if (verb === 'off') { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); say('Downstairs lights off'); return true; }
+      if (verb === 'off') { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); say(`${cap(ROOM.lightsGroup)} lights off`); return true; }
       if (verb === 'sc' && n === SCENES.length && SCENES_ON) { if (throttle('lt.pause', 2000)) { const on = lightPause().on; exec(on ? 'lights.resume' : 'lights.pause'); say(on ? 'Lighting automations back on' : 'Lighting automations paused'); } return true; }
       if (verb === 'sc') { if (SCENES[n]) { exec(`scene:${SCENES[n].id}`); if (SCENES_ON) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; say(`${SCENES[n].name} scene on`); } } return true; }
       const l = LIGHTS[n];

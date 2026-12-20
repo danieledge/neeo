@@ -3,6 +3,7 @@
 // unknown font style falls back to `normal` (GetFont @0x081127d8) and the icon glyphs are simply not drawn (one
 // "Requested char not available" log line each): ugly but harmless, by the disassembly; not tried.
 import { GLYPHS, ICO_BASE, ICO40_COUNT, DISC_BASE } from '../tools/fw/glyphs.mjs';
+import { ROOM } from './config.js';
 
 // name, the TTF it was drawn from and its size: file and size are ignored by the firmware (only `name` is read)
 export const FW_FONTS = [
@@ -88,7 +89,7 @@ export function fwTestScreen(c, v2 = false) {
   let y0 = 176;
   if (v2) y0 = 8;   // v2: the text faces are proven; the room goes to the discs and the logos
   else {
-    x += tv(8, 36, 'brico28', 'Living Room 28');
+    x += tv(8, 36, 'brico28', `${ROOM.name} 28`);
     x += tv(48, 30, 'geist22', 'Heading 22: Now playing');
     x += tv(82, 26, 'geist18', 'Body 18: Kitchen lights On 70%');
     x += tv(110, 22, 'geist15', 'Small 15: Artist - Album (2011)', c.ink1);

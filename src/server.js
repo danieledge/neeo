@@ -1,4 +1,4 @@
-// Living room controller server.
+// The remote's controller server.
 //   /sim/            browser simulator of the NEEO remote (same screens the remote will get)
 //   /api/screen?id=  screen model (JSON)       /api/popup?id=  popup model
 //   POST /api/action { a }                     /api/events     server-sent events: change, popup, toast

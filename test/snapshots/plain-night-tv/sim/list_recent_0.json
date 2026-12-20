@@ -1,0 +1,313 @@
+{
+ "id": "list/recent/0",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Recently played",
+ "deps": [],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Recently played",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 104,
+   "w": 218,
+   "h": 148,
+   "a": "play:play:ZXhhbXBsZTovL3RyYWNrLzE",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzE",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-1.jpg&w=218&h=148",
+   "bg": "#1f2127",
+   "fg": "#8a8780",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 258,
+   "w": 214,
+   "h": 22,
+   "text": "Harbour Lights",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 280,
+   "w": 214,
+   "h": 18,
+   "text": "The Paper Kites Example",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 104,
+   "w": 218,
+   "h": 148,
+   "a": "play:play:ZXhhbXBsZTovL3RyYWNrLzI",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzI",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-2.jpg&w=218&h=148",
+   "bg": "#1f2127",
+   "fg": "#8a8780",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 258,
+   "w": 214,
+   "h": 22,
+   "text": "Lantern Song",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 280,
+   "w": 214,
+   "h": 18,
+   "text": "Mira Holt",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 310,
+   "w": 218,
+   "h": 148,
+   "a": "play:play:ZXhhbXBsZTovL3RyYWNrLzM",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzM",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-3.jpg&w=218&h=148",
+   "bg": "#1f2127",
+   "fg": "#8a8780",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 464,
+   "w": 214,
+   "h": 22,
+   "text": "Slow River",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 486,
+   "w": 214,
+   "h": 18,
+   "text": "Ada Vance",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 310,
+   "w": 218,
+   "h": 148,
+   "a": "play:play:ZXhhbXBsZTovL3RyYWNrLzQ",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzQ",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-4.jpg&w=218&h=148",
+   "bg": "#1f2127",
+   "fg": "#8a8780",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 464,
+   "w": 214,
+   "h": 22,
+   "text": "Copper Sky",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 248,
+   "y": 486,
+   "w": 214,
+   "h": 18,
+   "text": "Mira Holt",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 516,
+   "w": 218,
+   "h": 148,
+   "a": "play:play:ZXhhbXBsZTovL3RyYWNrLzU",
+   "pl": true,
+   "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzU",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-5.jpg&w=218&h=148",
+   "bg": "#1f2127",
+   "fg": "#8a8780",
+   "r": 12
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 670,
+   "w": 214,
+   "h": 22,
+   "text": "Long Weekend",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 692,
+   "w": 214,
+   "h": 18,
+   "text": "The Example Trio",
+   "size": "xs",
+   "color": "#8a8780"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "down": null,
+  "right": null,
+  "up": null,
+  "left": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "play:play:ZXhhbXBsZTovL3RyYWNrLzE",
+    "el": 2,
+    "ok": "play:play:ZXhhbXBsZTovL3RyYWNrLzE",
+    "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzE",
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzM"
+    },
+    "left": null,
+    "right": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzI"
+    }
+   },
+   {
+    "k": "play:play:ZXhhbXBsZTovL3RyYWNrLzI",
+    "el": 5,
+    "ok": "play:play:ZXhhbXBsZTovL3RyYWNrLzI",
+    "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzI",
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzQ"
+    },
+    "left": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzE"
+    },
+    "right": null
+   },
+   {
+    "k": "play:play:ZXhhbXBsZTovL3RyYWNrLzM",
+    "el": 8,
+    "ok": "play:play:ZXhhbXBsZTovL3RyYWNrLzM",
+    "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzM",
+    "then": null,
+    "up": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzE"
+    },
+    "down": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzU"
+    },
+    "left": null,
+    "right": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzQ"
+    }
+   },
+   {
+    "k": "play:play:ZXhhbXBsZTovL3RyYWNrLzQ",
+    "el": 11,
+    "ok": "play:play:ZXhhbXBsZTovL3RyYWNrLzQ",
+    "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzQ",
+    "then": null,
+    "up": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzI"
+    },
+    "down": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzU"
+    },
+    "left": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzM"
+    },
+    "right": null
+   },
+   {
+    "k": "play:play:ZXhhbXBsZTovL3RyYWNrLzU",
+    "el": 14,
+    "ok": "play:play:ZXhhbXBsZTovL3RyYWNrLzU",
+    "long": "play:add:ZXhhbXBsZTovL3RyYWNrLzU",
+    "then": null,
+    "up": {
+     "to": "play:play:ZXhhbXBsZTovL3RyYWNrLzM"
+    },
+    "down": null,
+    "left": null,
+    "right": null
+   }
+  ],
+  "start": "play:play:ZXhhbXBsZTovL3RyYWNrLzE",
+  "first": "play:play:ZXhhbXBsZTovL3RyYWNrLzE",
+  "last": "play:play:ZXhhbXBsZTovL3RyYWNrLzU"
+ }
+}

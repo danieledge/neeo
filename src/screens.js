@@ -13,7 +13,7 @@
 
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemChildren, door, b64, tvDisplay, tvAwake, tvExtra, unreliableApp } from './controller.js';
-import { SCREEN, MUSIC, APPLE_TV, ATV_STALE_MS, TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL } from './config.js';
+import { SCREEN, MUSIC, APPLE_TV, ATV_STALE_MS, TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL, ROOM, TIMEZONE, cap } from './config.js';
 import { img } from './images.js';
 import { theme } from './theme.js';
 import { atv as atvb, usable as atvUsable, iconFor } from './atv.js';
@@ -42,9 +42,9 @@ const fmtTime = (s) => (isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(M
 const ago = (t) => {
   if (!isFinite(t)) return 'never';
   const d = new Date(t), now = new Date();
-  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86_400_000);
-  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' })} ${hm}`;
+  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
 };
 const pages = (n, per) => Math.max(1, Math.ceil(n / per));
 // page number from the screen id, clamped to 0..total-1 (a negative one would slice from the end of the list)
@@ -76,7 +76,7 @@ const pageSwipe = (page, total, base) => ({
   right: page > 0 ? `go:${base}/${page - 1}` : 'back'
 });
 
-// what the living room is playing (MA player)
+// what the room is playing (MA player)
 function nowPlaying() {
   const p = lrPlayer();
   const cm = p?.current_media;
@@ -134,7 +134,7 @@ export function atvNow() {
   const haState = ha.state(APPLE_TV.media), haTitle = ha.attr(APPLE_TV.media, 'media_title'), haAt = haPlayAt();
   const haPlaying = haState === 'playing';
   // the TV's sound on the Sonos (AirPlay). On its own it is the weakest sign: the Sonos can keep a session
-  const sonosTv = on && ha.attr('media_player.living_room', 'source') === 'AirPlay' && ha.state('media_player.living_room') === 'playing';
+  const sonosTv = on && ha.attr(MUSIC.haEntity, 'source') === 'AirPlay' && ha.state(MUSIC.haEntity) === 'playing';
   let app, appId, title, sub, art, progress = null;
   let own = false; // the item shown is itself playing
   let paused = haState === 'paused' && fresh(haAt); // the Apple TV reported a pause, and not long ago
@@ -173,12 +173,12 @@ export function atvNow() {
   // 17 Dec (device: BBC iPlayer's icon with a YouTube video's title): the Sonos keeps the last title it was given, so
   // an app that reports nothing (iPlayer) inherited the previous app's. Its title counts only once it has changed
   // since the app now in front came up.
-  const sTitle = ha.attr('media_player.living_room', 'media_title');
+  const sTitle = ha.attr(MUSIC.haEntity, 'media_title');
   if (sTitle !== sonosSeen.title) { sonosSeen.title = sTitle; sonosSeen.at = now; }
   if (appId !== sonosSeen.app) { sonosSeen.app = appId; sonosSeen.appAt = now; }
   if (!title && sonosTv && sTitle && sonosSeen.at > sonosSeen.appAt) {
     title = sTitle;
-    sub = ha.attr('media_player.living_room', 'media_artist') ?? sub;
+    sub = ha.attr(MUSIC.haEntity, 'media_artist') ?? sub;
   }
   if (unreliableApp(appId)) {
     // stale leftovers from the previous app: never show them. Netflix: ha-dash's watch-history title, if any.
@@ -195,7 +195,7 @@ export function atvNow() {
   let offCaption = 'Screen off';
   if (disp.state === 'art') {
     const mode = ha.state(TV.frameScreen);
-    const h = new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Europe/London' }) | 0;
+    const h = new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: TIMEZONE }) | 0;
     const dash = mode === 'On' || (mode === 'Auto' && h >= 5 && h < 10);
     offCaption = dash ? 'Frame showing the dashboard' : `Frame showing art${tvExtra.painting ? ` · ${tvExtra.painting.title}` : ''}`;
   } else if (disp.state === 'unknown') offCaption = 'Off';
@@ -220,7 +220,7 @@ function lightPct(id) {
   return b == null ? 100 : Math.round((b / 255) * 100);
 }
 
-// Global keys: volume goes to the living room speaker, HOME to the home screen, BACK one screen back.
+// Global keys: volume goes to the room's speaker, HOME to the home screen, BACK one screen back.
 const KEYS = { VOLUP: 'music.vol+', VOLDOWN: 'music.vol-', MUTE: 'music.mute', HOME: 'home', BACK: 'back' };
 
 // ── focus: the remote's physical arrows and OK ───────────────────────
@@ -305,14 +305,14 @@ const builders = {
     const els = [];
     // clock line
     const now = new Date();
-    els.push({ t: 'text', x: PAD, y: TOP + 6, w: 300, h: 44, text: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }), size: 'xl', bold: true, color: C.ink });
-    els.push({ t: 'text', x: W - 220 - PAD, y: TOP + 18, w: 220, h: 24, text: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'Europe/London' }), size: 's', align: 'right', color: C.ink3 });
+    els.push({ t: 'text', x: PAD, y: TOP + 6, w: 300, h: 44, text: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }), size: 'xl', bold: true, color: C.ink });
+    els.push({ t: 'text', x: W - 220 - PAD, y: TOP + 18, w: 220, h: 24, text: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }), size: 's', align: 'right', color: C.ink3 });
 
     // now playing card
     let y = TOP + 64;
     els.push({ t: 'btn', x: PAD, y, w: W - 2 * PAD, h: 144, a: 'go:music', fs: true, bg: rgb(np.palette?.background_dark) ?? C.card, r: 18 });
     els.push(np.art ? { t: 'img', x: PAD + 12, y: y + 12, w: 120, h: 120, src: img.ma(np.art, 120), r: 10 } : { t: 'btn', x: PAD + 12, y: y + 12, w: 120, h: 120, icon: np.tv ? 'tv' : 'music', bg: C.card2, fg: C.ink3, r: 10 });
-    els.push({ t: 'text', x: PAD + 148, y: y + 18, w: 210, h: 18, text: np.playing ? 'Playing · Living room' : 'Living room', size: 'label', bold: true, color: np.playing ? C.accent : C.ink3 });
+    els.push({ t: 'text', x: PAD + 148, y: y + 18, w: 210, h: 18, text: np.playing ? `Playing · ${cap(ROOM.nameLower)}` : cap(ROOM.nameLower), size: 'label', bold: true, color: np.playing ? C.accent : C.ink3 });
     els.push({ t: 'text', x: PAD + 148, y: y + 42, w: 210, h: 60, text: np.title, size: 'm', bold: true, color: C.ink, lines: 2 });
     els.push({ t: 'text', x: PAD + 148, y: y + 102, w: 210, h: 24, text: np.sub, size: 's', color: C.ink2 });
     els.push({ t: 'btn', x: W - PAD - 84, y: y + 36, w: 72, h: 72, a: 'music.toggle', icon: np.playing ? 'pause' : 'play', bg: C.accent, fg: C.amberInk, r: 36 });
@@ -360,7 +360,7 @@ const builders = {
     const np = nowPlaying();
     const bg = rgb(np.palette?.background_dark, 0.8) ?? C.bg;
     const els = [{ t: 'rect', x: 0, y: TOP, w: W, h: H - TOP, bg }];
-    els.push(...header(np.group.length ? `Living Room + ${np.group.join(', ')}` : 'Living Room', { right: { a: 'go:rooms/0', icon: 'rooms', bg: 'transparent', fg: C.ink2 } }));
+    els.push(...header(np.group.length ? `${ROOM.name} + ${np.group.join(', ')}` : ROOM.name, { right: { a: 'go:rooms/0', icon: 'rooms', bg: 'transparent', fg: C.ink2 } }));
     const A = 288, ax = (W - A) / 2, ay = TOP + 60;
     els.push(np.art || np.tvArt ? { t: 'img', x: ax, y: ay, w: A, h: A, src: np.art ? img.ma(np.art, A) : np.tvArt, r: 14 } : { t: 'btn', x: ax, y: ay, w: A, h: A, icon: np.tv ? 'tv' : 'music', bg: C.card2, fg: C.ink3, r: 10, a: np.tv ? 'noop' : 'go:lib' });
     let y = ay + A + 14;
@@ -536,7 +536,7 @@ const builders = {
     return { title: 'Queue', deps: ['queue'], els, keys: { ...KEYS, ...pageKeys(pg, total, 'queue') }, edges: pageEdges(pg, total, 'queue'), swipe: { ...pageSwipe(pg, total, 'queue'), right: pg > 0 ? `go:queue/${pg - 1}` : 'go:music' } };
   },
 
-  // rooms/<page>: every speaker; join/leave the living room group, move music, per-room volume
+  // rooms/<page>: every speaker; join/leave the room's group, move music, per-room volume
   async rooms(page = '0') {
     const lr = lrPlayer();
     const members = new Set(lr?.group_members ?? []);
@@ -558,7 +558,7 @@ const builders = {
         fo: { k: p.player_id, ok: isLr ? `room.toggle:${p.player_id}` : inGroup ? `room.leave:${p.player_id}` : `room.join:${p.player_id}`,
           long: isLr ? null : playing ? `room.take:${p.player_id}` : `room.send:${p.player_id}`, left: `room.vol-:${p.player_id}`, right: `room.vol+:${p.player_id}` } });
       els.push({ t: 'text', x: PAD + 14, y: ry + 10, w: 260, h: 28, text: p.display_name ?? p.name, size: 'm', bold: true, color: C.ink });
-      els.push({ t: 'text', x: PAD + 14, y: ry + 40, w: 270, h: 22, text: playing ? `${cm?.title ?? 'Playing'}${cm?.artist ? ' · ' + cm.artist : ''}` : inGroup ? 'With the living room' : p.synced_to ? 'Grouped' : 'Idle', size: 'xs', color: playing ? C.accent : C.ink3 });
+      els.push({ t: 'text', x: PAD + 14, y: ry + 40, w: 270, h: 22, text: playing ? `${cm?.title ?? 'Playing'}${cm?.artist ? ' · ' + cm.artist : ''}` : inGroup ? `With the ${ROOM.nameLower}` : p.synced_to ? 'Grouped' : 'Idle', size: 'xs', color: playing ? C.accent : C.ink3 });
       els.push({ t: 'btn', x: W - PAD - 64, y: ry + 10, w: 52, h: 52, a: `room.toggle:${p.player_id}`, nf: true, icon: playing ? 'pause' : 'play', bg: C.card2, fg: C.ink, r: 26 });
       const by = ry + 70;
       if (!isLr) {

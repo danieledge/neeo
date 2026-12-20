@@ -1,0 +1,171 @@
+# NEEO remote server: example config. Copy to data/config.yaml (data/ is git-ignored) and fill in your own entities.
+# Everything here is made up: "Maple Cottage", its lounge and its entities do not exist.
+#
+# Read once when the server starts (restart it after a change). The server checks every field and stops with a message
+# naming the field if one is wrong. Fields marked (optional) can be left out; their default is given.
+# Secrets never go in this file: HA_URL / HA_TOKEN and MA_URL / MA_TOKEN come from the environment.
+# Another path: set NEEO_CONFIG. A JSON file with the same fields works too (data/config.json).
+
+# ── this server ─────────────────────────────────────────────────────────────────────────────────────────────────────
+server:
+  public_host: 192.168.1.20   # (optional) the address the remote uses to reach this server, for picture URLs.
+                              #   Env NEEO_PUBLIC_HOST wins. Default: this machine's first LAN IPv4 address.
+  port: 3210                  # (optional, 3210) the HTTP port for the simulator and pictures. Env NEEO_PORT wins.
+  timezone: Europe/Dublin     # (optional, the system's) IANA time zone for the clock, "today" and "yesterday".
+
+# ── the NEEO brain and the remote ───────────────────────────────────────────────────────────────────────────────────
+brain:
+  ip: 192.168.1.30            # (optional) the brain's address while it is still used (relay mode, pairing).
+                              #   Env NEEO_BRAIN_IP wins. Not needed in standalone mode.
+  # home_screen: '1234567890'  # (optional) test mode only: the id of the brain's room screen that HOME and BACK go to.
+remote:
+  ip: 192.168.1.31            # (optional) the remote's address, for the Firmware screen's Wi-Fi ping. Once the remote
+                              #   has fetched firmware from us, the address it came from is used instead.
+
+# ── the room the remote is in ───────────────────────────────────────────────────────────────────────────────────────
+room:
+  name: Lounge                # as a title: headers, the volume popup, "With Lounge"
+  name_lower: lounge          # (optional, name in lower case) inside a sentence: "Ana's speaker joins the lounge"
+  lights_group: ground floor  # (optional, "all the") what All off switches, in a sentence: "Ground floor lights off"
+
+# ── day and night (the theme) ───────────────────────────────────────────────────────────────────────────────────────
+theme:
+  sun: sun.sun                # (optional, sun.sun) below the horizon = the night theme
+  night_mode:                 # (optional) read only while the sun is unknown: this entity in this state = night
+    entity: input_select.house_mode
+    night: Night
+
+# ── music: Music Assistant ──────────────────────────────────────────────────────────────────────────────────────────
+music:
+  player: lounge_speaker      # the room's Music Assistant player id (also its queue id)
+  ha_entity: media_player.lounge_speaker  # (optional) the same speaker in Home Assistant. While the TV is on, AirPlay on
+                              #   it means the TV's sound, and its title stands in when the Apple TV names nothing.
+  volume_step: 3              # (optional, 3) VOL+ / VOL- step, in percent
+  rooms:                      # (optional) the Rooms screen, in this order (unknown or unavailable players are skipped)
+    - { id: lounge_speaker, name: Lounge }
+    - { id: kitchen_speaker, name: Kitchen }
+  rooms_from_ma: true         # (optional, true) then every other available Music Assistant player
+  downstairs:                 # (optional) the Speakers screen and "pause everything" (MUTE held): the room's own first
+    - lounge_speaker
+    - kitchen_speaker
+
+# ── the Apple TV ────────────────────────────────────────────────────────────────────────────────────────────────────
+apple_tv:
+  media: media_player.lounge_apple_tv     # its media_player (Home Assistant apple_tv integration)
+  remote: remote.lounge_apple_tv          # its remote entity
+  bridge_url: http://192.168.1.40:5181    # (optional) a pyatv bridge (faster, holds keys, launches apps by bundle id).
+                                          #   Env ATV_BRIDGE_URL wins. Left out: Home Assistant only.
+  favourite_apps: [Netflix, YouTube, Prime Video, Disney+]   # (optional) the Apps screen's first apps, in this order
+  last_apps: [Plex]                       # (optional) sorted behind everything else
+  hidden_apps: [Developer, Computers]     # (optional) never shown
+  quick_apps:                             # (optional, at most 2) the Apple TV screen's own app buttons
+    - { key: netflix, label: Netflix, name: Netflix, id: com.netflix.Netflix }   # key: lower-case letters and digits
+    - { key: youtube, label: YouTube, name: YouTube, id: com.google.ios.youtube } # name: as in the source list; id: bundle id
+  volume_player: lounge_speaker           # (optional, music.player) the speaker the Apple TV screen's VOL keys drive
+
+# ── the TV: on, art mode or off, from a power sensor on its socket ──────────────────────────────────────────────────
+# A TV's own entities rarely say whether anyone is watching, so the watts decide. Measure your own bands for a week.
+tv:
+  power_sensor: sensor.lounge_tv_socket_power   # watts on the TV's socket
+  on_watts: 90                # (optional, 95) at or above: the TV is on
+  art_watts: 20               # (optional, 25) at or above, and below on_watts: art mode (a Samsung Frame)
+  dip_floor: 55               # (optional, 60) while on, a dip that stays at or above this is a dark scene, not art...
+  dip_hold_ms: 60000          # (optional, 60000) ...for at most this long
+  frame_screen: input_select.frame_mode   # (optional) a Frame's Auto / On / Off select: dashboard or artwork
+  ha_dash_url: http://192.168.1.20:5179   # (optional) ha-dash, for the painting's name and Netflix's real title.
+                                          #   Env HA_DASH_URL wins.
+
+# ── lights and scenes ───────────────────────────────────────────────────────────────────────────────────────────────
+lights:                       # (optional) the Lights screen's rows, in order
+  - { id: light.lounge_ceiling, name: Ceiling }
+  - { id: light.lounge_lamps, name: Lamps }
+  - { id: light.lounge_reading, name: Reading }
+  - { id: light.lounge_shelf_strip, name: Shelf, on_off: true }   # on_off: on / off only, no dimming steps
+light_levels: [0, 25, 50, 100]   # (optional) the dimming steps of a light row's arrows (0 = off)
+scenes:                       # (optional) lighting scenes on the Lights screen; icon: a glyph of tools/fw/glyphs.mjs
+  - { id: scene.lounge_bright, name: Bright, icon: sun }
+  - { id: scene.lounge_cosy, name: Cosy, icon: sofa }
+scene_light: light.lounge_ceiling   # (optional) a scene shows as on only while this light is on
+light_pause:                  # the Lights screen's third scene place: pause / resume the lighting automations
+  timer: timer.lighting_paused        # active while they are paused (its finishes_at shows the time left)
+  pause: script.pause_lighting
+  resume: script.resume_lighting
+  name: Pause auto            # (optional, "Pause auto")
+  icon: lbpause               # (optional, lbpause)
+all_off:                      # (optional) "All off": these lights, only those that are on
+  - light.lounge_ceiling
+  - light.lounge_lamps
+  - light.lounge_reading
+  - light.lounge_shelf_strip
+  - light.kitchen_spots
+  - light.hall
+
+# ── cameras and the doorbell ────────────────────────────────────────────────────────────────────────────────────────
+cameras:                      # (optional) the Cameras screen, in order
+  - { id: camera.front_door, name: Front door }
+  - { id: camera.drive, name: Drive }
+  - { id: camera.back_garden, name: Garden }
+doorbell:
+  ring: event.front_doorbell_ring       # its state is the time of the last ring (an event entity, or a timestamp sensor)
+  person: binary_sensor.front_doorbell_person   # (optional) person detected
+  camera: camera.front_door
+  popup_seconds: 60           # (optional, 60) how long the ring alert stays up
+  fresh_ms: 30000             # (optional, 30000) a ring older than this when we hear of it gets no alert
+  lcd_text: text.front_doorbell_message         # (optional) a doorbell LCD's custom message (UniFi Protect)
+  lcd_select: select.front_doorbell_message     # (optional) its preset messages
+  reply_minutes: 5            # (optional, 5) a quick reply goes back to the message before after this long
+  replies:                    # (optional) quick replies: text (30 characters at most) or option (one of the presets)
+    - { label: Be right back, text: BE RIGHT BACK }
+    - { label: Leave parcel, option: LEAVE PACKAGE AT DOOR }
+
+# ── house scenes: one press, several things ─────────────────────────────────────────────────────────────────────────
+# Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Steps run in order:
+#   { do: lights, set: { light.x: 30, light.y: 0 } }      a level per light (0 = off)
+#   { do: lights.off, ids: downstairs }                   off, only those that are on (downstairs = all_off, or a list)
+#   { do: ha, service: scene.turn_on, entity: scene.x }   one Home Assistant action: scene.turn_on, script.turn_on,
+#                                                         light.turn_on / turn_off, switch.turn_on / turn_off, media_player.media_pause
+#   { do: tv, on: true }                                  the TV as the POWER key switches it (only if it is not already)
+#   { do: atv.app, id: com.netflix.Netflix }              start an Apple TV app (once the TV is on)
+#   { do: music.resume, player: lounge_speaker, join: [] }   group those speakers with it and play its queue
+#   { do: music.pause.all }                               pause every `downstairs` speaker that plays, and the Apple TV
+# screen: where the remote goes after the press (atv, np, home). icon: a glyph of tools/fw/glyphs.mjs.
+house_scenes:
+  - key: movie
+    name: Movie
+    icon: tv
+    screen: atv
+    steps:
+      - { do: lights, set: { light.lounge_ceiling: 0, light.lounge_reading: 0, light.lounge_lamps: 20 } }
+      - { do: tv, on: true }
+  - key: music
+    name: Music
+    icon: music
+    screen: np
+    steps:
+      - { do: music.resume, player: lounge_speaker, join: [] }
+  - key: night
+    name: Night
+    icon: power
+    screen: home
+    steps:
+      - { do: music.pause.all }
+      - { do: tv, on: false }
+      - { do: lights.off, ids: downstairs }
+  - key: evening
+    name: Evening
+    icon: lbrestore
+    screen: home
+    steps:
+      - { do: ha, service: script.turn_on, entity: script.evening_lights }
+home_scene_row: [movie, scene.lounge_bright, scene.lounge_cosy, evening]   # (optional, at most 4) keys or scene ids
+
+# ── IR (NOT WIRED YET: Phase 2, docs/GENERIC-RELEASE-PLAN.md "IR") ──────────────────────────────────────────────────
+# Accepted and ignored for now. The plan: a key or button names an action, and a provider turns it into IR.
+#   provider ha:         any Home Assistant action (remote.send_command on a Broadlink or ESPHome blaster, SmartIR)
+#   provider neeo_brain: a recipe or device macro the stock brain still has (needs the brain left on)
+ir:
+  devices:
+    tv:
+      power: { provider: ha, action: remote.send_command, target: remote.lounge_ir, data: { device: tv, command: power } }
+    amp:
+      power: { provider: neeo_brain, device: Amplifier, macro: POWER ON }

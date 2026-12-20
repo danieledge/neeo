@@ -2,6 +2,7 @@
 # Promote the committed code (HEAD) to the prod brain on the NAS and restart its container.
 #   tools/deploy-nas          code only (prod's data/brain state is never overwritten)
 #   tools/deploy-nas --first  also seed prod's data dir from this box (first install only)
+# Every deploy also copies the house config, data/config.yaml (git-ignored), to prod's data dir.
 # Layout on the NAS: /volume1/docker/neeo/{app,data,neeo.env}. Secrets go in neeo.env (chmod 600), written from the
 # environment of this shell (run with ~/.secrets sourced); never from a file in git.
 set -euo pipefail
@@ -13,6 +14,10 @@ cd "$HERE"
 
 [ -z "$(git status --porcelain src deploy tools/fw package.json package-lock.json)" ] || { echo "Commit first: deploy ships HEAD only."; exit 1; }
 for v in HA_URL HA_TOKEN MA_URL MA_TOKEN; do [ -n "${!v:-}" ] || { echo "$v is not set: run with ~/.secrets sourced."; exit 1; }; done
+# the house config must exist and pass its schema here, before anything on the NAS changes
+[ -f data/config.yaml ] || { echo "data/config.yaml is missing: copy config.example.yaml there and fill it in."; exit 1; }
+NEEO_CONFIG="$HERE/data/config.yaml" node -e "import('./src/settings.js').catch((e) => { console.error(e.message); process.exit(1); })" \
+  || { echo "data/config.yaml does not pass its schema: fix it first."; exit 1; }
 
 ssh "$NAS" "mkdir -p '$ROOT/app' '$ROOT/data/brain'"
 # code: HEAD as an archive, unpacked over a clean app dir
@@ -27,11 +32,14 @@ git archive --format=tar HEAD src sim tools/fw deploy package.json package-lock.
   true
 } | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
 
+# the house config: through ssh's stdin, private, swapped in whole (the container reads it at start)
+ssh "$NAS" "umask 077; cat > '$ROOT/data/config.yaml.new' && mv '$ROOT/data/config.yaml.new' '$ROOT/data/config.yaml'" < data/config.yaml
+
 if [ "${1:-}" = "--first" ]; then
-  # the brain's last answers, card hashes, theme, options; firmware; the house's local lists and the image key
+  # the brain's last answers, card hashes, theme, options; firmware; the Apple TV's app list and icons and the image key
   tar -c -C data brain/last-brain-gui.xml brain/last-brain-guidata.xml brain/systeminfo.json brain/card-specs.json \
       brain/ui-options brain/fw-patch brain/fw-running brain/theme-last brain/mode firmware/stock firmware/v6 \
-      atv-apps.json atv-icons.json cameras.json scenes.json img-key 2>/dev/null \
+      atv-apps.json atv-icons.json img-key 2>/dev/null \
     | ssh "$NAS" "umask 077; tar -x -C '$ROOT/data'"
 fi
 # the image is built and the container replaced; a failed build leaves the running one alone

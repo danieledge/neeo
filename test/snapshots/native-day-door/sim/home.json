@@ -1,0 +1,568 @@
+{
+ "id": "home",
+ "bg": "#33465f",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=day&w=480&h=800",
+ "theme": "day",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Home",
+ "deps": [
+  "home",
+  "music",
+  "atv",
+  "lights",
+  "door",
+  "queue"
+ ],
+ "els": [
+  {
+   "t": "text",
+   "x": 16,
+   "y": 46,
+   "w": 300,
+   "h": 44,
+   "text": "14:00",
+   "size": "xl",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 244,
+   "y": 58,
+   "w": 220,
+   "h": 24,
+   "text": "Sunday 20 Dec",
+   "size": "s",
+   "align": "right",
+   "color": "#bec4cc"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 104,
+   "w": 448,
+   "h": 144,
+   "a": "go:music",
+   "fs": true,
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 28,
+   "y": 116,
+   "w": 120,
+   "h": 120,
+   "icon": "music",
+   "bg": "#233145",
+   "fg": "#bec4cc",
+   "r": 10
+  },
+  {
+   "t": "text",
+   "x": 164,
+   "y": 122,
+   "w": 210,
+   "h": 18,
+   "text": "Lounge",
+   "size": "label",
+   "bold": true,
+   "color": "#bec4cc"
+  },
+  {
+   "t": "text",
+   "x": 164,
+   "y": 146,
+   "w": 210,
+   "h": 60,
+   "text": "Nothing playing",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa",
+   "lines": 2
+  },
+  {
+   "t": "text",
+   "x": 164,
+   "y": 206,
+   "w": 210,
+   "h": 24,
+   "text": "",
+   "size": "s",
+   "color": "#dee1e5"
+  },
+  {
+   "t": "btn",
+   "x": 380,
+   "y": 140,
+   "w": 72,
+   "h": 72,
+   "a": "music.toggle",
+   "icon": "play",
+   "bg": "#ffbf5e",
+   "fg": "#1d1509",
+   "r": 36
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 264,
+   "w": 448,
+   "h": 84,
+   "a": "go:atv",
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 28,
+   "y": 276,
+   "w": 60,
+   "h": 60,
+   "icon": "tv",
+   "bg": "#233145",
+   "fg": "#bec4cc",
+   "r": 14
+  },
+  {
+   "t": "text",
+   "x": 102,
+   "y": 278,
+   "w": 280,
+   "h": 28,
+   "text": "TV off",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 102,
+   "y": 308,
+   "w": 280,
+   "h": 24,
+   "text": "Screen off",
+   "size": "s",
+   "color": "#bec4cc"
+  },
+  {
+   "t": "btn",
+   "x": 392,
+   "y": 276,
+   "w": 60,
+   "h": 60,
+   "a": "atv.power",
+   "icon": "power",
+   "bg": "#233145",
+   "fg": "#bec4cc",
+   "r": 30
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 364,
+   "w": 218,
+   "h": 116,
+   "a": "go:lib",
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 26,
+   "y": 374,
+   "w": 52,
+   "h": 52,
+   "icon": "library",
+   "bg": "transparent",
+   "fg": "#ffbf5e"
+  },
+  {
+   "t": "text",
+   "x": 32,
+   "y": 426,
+   "w": 190,
+   "h": 26,
+   "text": "Library",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 32,
+   "y": 452,
+   "w": 190,
+   "h": 20,
+   "text": "Playlists, albums",
+   "size": "xs",
+   "color": "#dee1e5"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 364,
+   "w": 218,
+   "h": 116,
+   "a": "go:queue/0",
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 256,
+   "y": 374,
+   "w": 52,
+   "h": 52,
+   "icon": "queue",
+   "bg": "transparent",
+   "fg": "#a8ccff"
+  },
+  {
+   "t": "text",
+   "x": 262,
+   "y": 426,
+   "w": 190,
+   "h": 26,
+   "text": "Queue",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 262,
+   "y": 452,
+   "w": 190,
+   "h": 20,
+   "text": "5 up next",
+   "size": "xs",
+   "color": "#dee1e5"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 492,
+   "w": 218,
+   "h": 116,
+   "a": "go:lights/0",
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 26,
+   "y": 502,
+   "w": 52,
+   "h": 52,
+   "icon": "light",
+   "bg": "transparent",
+   "fg": "#ffbf5e"
+  },
+  {
+   "t": "text",
+   "x": 32,
+   "y": 554,
+   "w": 190,
+   "h": 26,
+   "text": "Lights",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 32,
+   "y": 580,
+   "w": 190,
+   "h": 20,
+   "text": "All off",
+   "size": "xs",
+   "color": "#dee1e5"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 492,
+   "w": 218,
+   "h": 116,
+   "a": "go:cams",
+   "bg": "#28384e",
+   "r": 18
+  },
+  {
+   "t": "btn",
+   "x": 256,
+   "y": 502,
+   "w": 52,
+   "h": 52,
+   "icon": "camera",
+   "bg": "transparent",
+   "fg": "#8fdc95"
+  },
+  {
+   "t": "text",
+   "x": 262,
+   "y": 554,
+   "w": 190,
+   "h": 26,
+   "text": "Cameras",
+   "size": "m",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "text",
+   "x": 262,
+   "y": 580,
+   "w": 190,
+   "h": 20,
+   "text": "Door 13:59",
+   "size": "xs",
+   "color": "#dee1e5"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 624,
+   "w": 144,
+   "h": 64,
+   "a": "scene:scene.lounge_bright",
+   "text": "Bright",
+   "icon": "scene",
+   "bg": "#28384e",
+   "fg": "#f8f9fa",
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 168,
+   "y": 624,
+   "w": 144,
+   "h": 64,
+   "a": "scene:scene.lounge_cosy",
+   "text": "Cosy",
+   "icon": "scene",
+   "bg": "#28384e",
+   "fg": "#f8f9fa",
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 320,
+   "y": 624,
+   "w": 144,
+   "h": 64,
+   "a": "lights.off",
+   "text": "All off",
+   "icon": "power",
+   "bg": "#28384e",
+   "fg": "#f8f9fa",
+   "r": 14,
+   "size": "s"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "music.next",
+  "CHDOWN": "music.prev",
+  "MENU": "go:lights/0"
+ },
+ "swipe": {
+  "left": "go:music"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "go:music",
+    "el": 2,
+    "ok": "go:music",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "go:atv"
+    },
+    "left": null,
+    "right": {
+     "to": "music.toggle"
+    }
+   },
+   {
+    "k": "music.toggle",
+    "el": 7,
+    "ok": "music.toggle",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "go:atv"
+    },
+    "left": {
+     "to": "go:music"
+    },
+    "right": null
+   },
+   {
+    "k": "go:atv",
+    "el": 8,
+    "ok": "go:atv",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:music"
+    },
+    "down": {
+     "to": "go:lib"
+    },
+    "left": null,
+    "right": {
+     "to": "atv.power"
+    }
+   },
+   {
+    "k": "atv.power",
+    "el": 12,
+    "ok": "atv.power",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:music"
+    },
+    "down": {
+     "to": "go:queue/0"
+    },
+    "left": {
+     "to": "go:atv"
+    },
+    "right": null
+   },
+   {
+    "k": "go:lib",
+    "el": 13,
+    "ok": "go:lib",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:atv"
+    },
+    "down": {
+     "to": "go:lights/0"
+    },
+    "left": null,
+    "right": {
+     "to": "go:queue/0"
+    }
+   },
+   {
+    "k": "go:queue/0",
+    "el": 17,
+    "ok": "go:queue/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:atv"
+    },
+    "down": {
+     "to": "go:cams"
+    },
+    "left": {
+     "to": "go:lib"
+    },
+    "right": null
+   },
+   {
+    "k": "go:lights/0",
+    "el": 21,
+    "ok": "go:lights/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:lib"
+    },
+    "down": {
+     "to": "scene:scene.lounge_bright"
+    },
+    "left": null,
+    "right": {
+     "to": "go:cams"
+    }
+   },
+   {
+    "k": "go:cams",
+    "el": 25,
+    "ok": "go:cams",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:queue/0"
+    },
+    "down": {
+     "to": "lights.off"
+    },
+    "left": {
+     "to": "go:lights/0"
+    },
+    "right": null
+   },
+   {
+    "k": "scene:scene.lounge_bright",
+    "el": 29,
+    "ok": "scene:scene.lounge_bright",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:lights/0"
+    },
+    "down": null,
+    "left": null,
+    "right": {
+     "to": "scene:scene.lounge_cosy"
+    }
+   },
+   {
+    "k": "scene:scene.lounge_cosy",
+    "el": 30,
+    "ok": "scene:scene.lounge_cosy",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:lights/0"
+    },
+    "down": null,
+    "left": {
+     "to": "scene:scene.lounge_bright"
+    },
+    "right": {
+     "to": "lights.off"
+    }
+   },
+   {
+    "k": "lights.off",
+    "el": 31,
+    "ok": "lights.off",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:cams"
+    },
+    "down": null,
+    "left": {
+     "to": "scene:scene.lounge_cosy"
+    },
+    "right": null
+   }
+  ],
+  "start": "go:music",
+  "first": "go:music",
+  "last": "lights.off"
+ }
+}

@@ -1,0 +1,18 @@
+<element key="kclock">21:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zapps_live">
+<button image="neeo/c/36d7b7baf333f3da" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.0');ChangeScreen('zatv',-1)" x="16" y="8" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/258df0564e99d019" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.1');ChangeScreen('zatv',-1)" x="246" y="8" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/2afc979d460fcb03" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.2');ChangeScreen('zatv',-1)" x="16" y="168" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/5454a2b07a9de9e9" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.3');ChangeScreen('zatv',-1)" x="246" y="168" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/d1aa47361b1fb5ac" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.4');ChangeScreen('zatv',-1)" x="16" y="328" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/baff5c06036b86e6" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.5');ChangeScreen('zatv',-1)" x="246" y="328" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/a5b2caaa69392a92" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzapps.ok.6');ChangeScreen('zatv',-1)" x="16" y="488" width="218" height="148" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text=""/>
+</screenContent>

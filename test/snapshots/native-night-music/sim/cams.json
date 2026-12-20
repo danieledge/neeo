@@ -1,0 +1,185 @@
+{
+ "id": "cams",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Cameras",
+ "deps": [
+  "door"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Cameras",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 100,
+   "w": 448,
+   "h": 336,
+   "a": "go:cam/camera.front_door",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/cam/camera.front_door?w=448&h=336&t=359559720",
+   "live": 3000,
+   "bg": "#1f2127",
+   "r": 14
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 396,
+   "w": 448,
+   "h": 40,
+   "bg": "rgba(0,0,0,0.6)",
+   "r": 14
+  },
+  {
+   "t": "text",
+   "x": 28,
+   "y": 402,
+   "w": 200,
+   "h": 26,
+   "text": "Front door",
+   "size": "s",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 212,
+   "y": 404,
+   "w": 240,
+   "h": 24,
+   "text": "Rang Today 17:30",
+   "size": "xs",
+   "color": "#c9c5bc",
+   "align": "right"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 448,
+   "w": 219,
+   "h": 123,
+   "a": "go:cam/camera.drive",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/cam/camera.drive?w=219&h=123&t=359559720",
+   "live": 10000,
+   "bg": "#1f2127",
+   "r": 10
+  },
+  {
+   "t": "text",
+   "x": 18,
+   "y": 575,
+   "w": 219,
+   "h": 22,
+   "text": "Drive",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 245,
+   "y": 448,
+   "w": 219,
+   "h": 123,
+   "a": "go:cam/camera.back_garden",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/cam/camera.back_garden?w=219&h=123&t=359559720",
+   "live": 10000,
+   "bg": "#1f2127",
+   "r": 10
+  },
+  {
+   "t": "text",
+   "x": 247,
+   "y": 575,
+   "w": 219,
+   "h": 22,
+   "text": "Garden",
+   "size": "xs",
+   "color": "#c9c5bc"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back"
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "go:cam/camera.front_door",
+    "el": 2,
+    "ok": "go:cam/camera.front_door",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "go:cam/camera.drive"
+    },
+    "left": null,
+    "right": null
+   },
+   {
+    "k": "go:cam/camera.drive",
+    "el": 6,
+    "ok": "go:cam/camera.drive",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:cam/camera.front_door"
+    },
+    "down": null,
+    "left": null,
+    "right": {
+     "to": "go:cam/camera.back_garden"
+    }
+   },
+   {
+    "k": "go:cam/camera.back_garden",
+    "el": 8,
+    "ok": "go:cam/camera.back_garden",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:cam/camera.front_door"
+    },
+    "down": null,
+    "left": {
+     "to": "go:cam/camera.drive"
+    },
+    "right": null
+   }
+  ],
+  "start": "go:cam/camera.front_door",
+  "first": "go:cam/camera.front_door",
+  "last": "go:cam/camera.back_garden"
+ }
+}

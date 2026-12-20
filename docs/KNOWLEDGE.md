@@ -1516,8 +1516,8 @@ byte-identical to before (checked: `identity` for off, on and the v2 word set).
   phone, and a push that opens the Protect app on the right camera is not verified; the phone already gets the Protect
   ring notification.
 - **`scenes`**: Home's scene row is Movie / Music / Relax / Night; the Lights screen gets Bright / Focus / Relax under
-  the five rows. House scenes live in `data/scenes.json` (git-ignored; the committed example is
-  `HOUSE_SCENES_EXAMPLE` in `src/config.js`). Steps: lights levels, lights off, one allow-listed HA service, TV
+  the five rows. House scenes live in `data/config.yaml` `house_scenes` (git-ignored; was `data/scenes.json` until 20 Dec,
+  §12; the committed example is `config.example.yaml`). Steps: lights levels, lights off, one allow-listed HA service, TV
   on/off (the POWER key's path, only if needed), an Apple TV app, resume Music Assistant, pause everything. Movie:
   ceiling and dining table off, lamps 20 %, TV on, remote goes to the Apple TV screen. Music: resume the living room,
   remote goes to Now playing. Night: pause all, TV off, downstairs lights off (not HA's `downstairs_night_mode`,
@@ -1534,8 +1534,8 @@ byte-identical to before (checked: `identity` for off, on and the v2 word set).
 ### 2026-12-17: Home's fourth scene button is Restore, not Night
 Daniel: Night turned everything off from a one-press shortcut. The button is now **Restore** (icon `refresh`): it runs
 HA `script.apply_downstairs_scene` ("Downstairs: Apply Current Mode Scene"), which puts the downstairs lights back to
-the scene the house mode (day / evening / night) calls for. Defined in git-ignored data/scenes.json (example in
-src/config.js); `HOME_SCENE_ROW` ends in `restore`. The Night scene stays only behind the POWER-held question.
+the scene the house mode (day / evening / night) calls for. Defined in git-ignored data/config.yaml `house_scenes` (example in
+config.example.yaml); `HOME_SCENE_ROW` ends in `restore`. The Night scene stays only behind the POWER-held question.
 
 ### 2026-12-17: crash guard, false trips and auto-recovery (src/brain.js)
 - 20:48 false trip: a reconnect 46 s after a server restart (the reconnect window was 45 s) plus a query-less gui_xml
@@ -1662,3 +1662,34 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   writes `neeo.env` chmod 600 from the environment, `--first` seeds the data dir).
 - **The brain's hardware (read 19 Dec):** 2 × Cortex-A7 (A20), 1 GB RAM (~660 MB free with the stock stack), 1.3 GB
   free on /, glibc 2.27, Node 8.11. Our server (Node 22 + sharp) would need its own Debian armhf root there.
+
+## 12. Config (Phase 1 of the generic release, 20 Dec)
+
+- **One file per house:** `data/config.yaml` (git-ignored, mode 600; never in the public repo). Every value about this
+  house that was a constant in `src/` lives there now: Music Assistant player ids, the Apple TV's entities, app lists
+  and bridge URL, the TV's power-sensor bands, lights, scenes, the light-pause scripts, the All off list, cameras
+  (was `data/cameras.json`), the doorbell, house scenes (was `data/scenes.json`), the Home scene row, the dev box,
+  brain and remote addresses, the time zone and the room's name in labels. `config.example.yaml` in the repo root is a
+  made-up house that documents every field.
+- **Loader:** `src/settings.js` reads it once at start (`NEEO_CONFIG`, else `data/config.yaml`, else
+  `data/config.json`), checks it against its schema and fills defaults. A wrong or missing field stops the server
+  with every problem listed by path (`lights[1].id: "switch.lamp" is not an entity id of light.`). `src/config.js`
+  maps it onto the old exports (`MUSIC`, `APPLE_TV`, `TV`, `LIGHTS`, `DOORBELL` …, same shapes) plus `ROOM`, `THEME`,
+  `BRAIN`, `REMOTE`, `TIMEZONE`, `SCENE_LIGHT`. Env still wins where it did: `NEEO_PUBLIC_HOST`, `NEEO_PORT`,
+  `NEEO_BRAIN_IP`, `ATV_BRIDGE_URL`, `HA_DASH_URL`. Secrets stay in the environment only.
+- **Optional parts switch off cleanly:** no `apple_tv.bridge_url` = HA only (atv.js never connects); no
+  `tv.ha_dash_url` = no painting or Netflix title; no `remote.ip` = no Wi-Fi ping until `fw-served.json` names the
+  remote; no `server.public_host` = this machine's first LAN IPv4.
+- **Still in code on purpose:** firmware facts (screen size, slot classes, 0.53.8 rules), the app-logo glyph map
+  (bundle ids of the logos baked into our font), `UNRELIABLE_NOW_PLAYING` and `ATV_STALE_MS` (general behaviour),
+  `en-GB` formatting, and the Frame / art-mode wording (Phase 2 "extras").
+- **Prod:** `tools/deploy-nas` checks `data/config.yaml` against the schema first, then copies it to
+  `/volume1/docker/neeo/data/config.yaml` on every deploy (ssh stdin, umask 077). The container reads it at start.
+- **Snapshot tests** (`npm test`, `test/snapshot.test.mjs`): gui_xml, every screen's guidata content (peeked) and the
+  simulator's screens, rendered from a fake state in three variants (plain night with the TV on; all of this house's
+  option words, night, music playing; the same by day with the doorbell ringing). Offline by construction: the code
+  runs from a scratch copy of `src/` with its own `data/`, fetch rejects, child processes throw, Music Assistant is a
+  read-only fake, HA is never started, the clock is frozen. Two suites: `example` (config.example.yaml, baseline in
+  `test/snapshots/`, public) and `house` (data/config.yaml, baseline in `data/snapshots/`, private). The house
+  baseline was recorded from the code before Phase 1 and is identical after it. `SNAP_UPDATE=1 npm test` records a
+  new baseline after an intended change.

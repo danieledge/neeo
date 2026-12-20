@@ -1,0 +1,21 @@
+<element key="kclock">20:30</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zdoor_live">
+<button x="16" y="8" height="84" width="448" onClick="TriggerAction('zzdoorbell')" backgroundColor="#FFF4B860" activeBackgroundColor="#FFCF9C52" edgeRadius="18" icoFont="ico28" icoChar="#e124" icoColor="#FF1D1509" activeIcoColor="#FF1D1509" alignment="Center" verticalPadding="4" font="geist22" text="Someone's at the door" textColor="#FF1D1509" activeTextColor="#FF1D1509"/>
+<button image="neeo/c/b4d1bca61fa40fa3" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzdoor.refresh')" x="16" y="104" width="448" height="336" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="16" y="448" height="26" width="448" alignment="Center" font="geist15" textColor="#FF8A8780" text="Couldn't get a picture"/>
+<button x="16" y="488" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzdoor.say.0')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist18" text="Be right back" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="109" y="562" height="4" width="32" value="0"/>
+<button x="246" y="488" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzdoor.say.1')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" font="geist18" text="Leave parcel" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF090909" frameColor="#FF090909" x="339" y="562" height="4" width="32" value="0"/>
+<button x="16" y="576" height="72" width="144" onClick="TriggerAction('zzleave.door');ChangeScreen('zhome',-1)" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e109" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="4" font="geist15" text="Dismiss" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="168" y="576" height="72" width="144" onClick="TriggerAction('zzdoor.refresh')" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e11c" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="4" font="geist15" text="Refresh" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="320" y="576" height="72" width="144" onClick="TriggerAction('zzdoor.live');ChangeScreen('zcam',1)" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e10d" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="4" font="geist15" text="Camera" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Rang today 17:30 - Back goes home"/>
+</screenContent>

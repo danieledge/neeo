@@ -75,7 +75,7 @@ function queueItemInfo(qi) {
   };
 }
 
-/** What the living room player is doing, with optimistic values applied. */
+/** What the room's player is doing, with optimistic values applied. */
 export function npState() {
   const p = lrPlayer();
   const cm = p?.current_media;
@@ -234,7 +234,7 @@ export async function npArt(hash, size, to4zl) {
 }
 
 // ── XML ───────────────────────────────────────────────────────────────
-/** Button for the brain's Living Room screen (in its 480x350 inner screen, next to TEST). */
+/** Button for the brain's room screen (in its 480x350 inner screen, next to TEST). */
 export const NP_BUTTON = `<button y="235" x="210" width="220" height="100" onClick="ChangeScreen('neeonp',1)"  frameColor="#00000000" font="normal" text="NOW PLAYING" textColor="#FFFFFFFF" activeTextColor="#FF404040" icoFont="symbol" icoChar="#e036" icoColor="#FFFFFFFF" activeIcoColor="#FF404040"/>`;
 
 /** The static screen: keys, header, and one empty Custom area that guidata fills. */

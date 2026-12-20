@@ -1,0 +1,203 @@
+{
+ "id": "atv",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Apple TV",
+ "deps": [
+  "atv"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 292,
+   "h": 40,
+   "text": "Apple TV",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "a": "atv.power",
+   "icon": "power",
+   "bg": "transparent",
+   "fg": "#92c884",
+   "t": "btn",
+   "x": 408,
+   "y": 44,
+   "w": 64,
+   "h": 48
+  },
+  {
+   "t": "btn",
+   "x": 116,
+   "y": 104,
+   "w": 248,
+   "h": 248,
+   "icon": "tv",
+   "bg": "#1f2127",
+   "fg": "#7fb3ff",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 366,
+   "w": 448,
+   "h": 64,
+   "text": "Netflix",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8",
+   "align": "center",
+   "lines": 2
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 434,
+   "w": 448,
+   "h": 24,
+   "text": "",
+   "size": "s",
+   "color": "#c9c5bc",
+   "align": "center"
+  },
+  {
+   "t": "btn",
+   "x": 84,
+   "y": 520,
+   "w": 72,
+   "h": 72,
+   "a": "atv:rew",
+   "icon": "rew",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 36
+  },
+  {
+   "t": "btn",
+   "x": 196,
+   "y": 512,
+   "w": 88,
+   "h": 88,
+   "a": "atv:play_pause",
+   "icon": "pause",
+   "bg": "#f4b860",
+   "fg": "#1d1509",
+   "r": 44
+  },
+  {
+   "t": "btn",
+   "x": 324,
+   "y": 520,
+   "w": 72,
+   "h": 72,
+   "a": "atv:fwd",
+   "icon": "fwd",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 36
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 616,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "home",
+   "text": "Home",
+   "a": "atv:home"
+  },
+  {
+   "t": "btn",
+   "x": 168,
+   "y": 616,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "apps",
+   "text": "Apps",
+   "a": "go:apps/0"
+  },
+  {
+   "t": "btn",
+   "x": 320,
+   "y": 616,
+   "w": 144,
+   "h": 64,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "xs",
+   "icon": "scene",
+   "text": "Control Centre",
+   "a": "atv:cc"
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 760,
+   "w": 448,
+   "h": 20,
+   "text": "Arrows · OK · hold for long press · Back = Menu",
+   "size": "label",
+   "align": "center",
+   "color": "#8a8780"
+  }
+ ],
+ "direct": true,
+ "keys": {
+  "VOLUP": "atv.vol+",
+  "VOLDOWN": "atv.vol-",
+  "MUTE": "atv.mute",
+  "HOME": "home",
+  "BACK": "atv:menu",
+  "UP": "atv:up",
+  "DOWN": "atv:down",
+  "LEFT": "atv:left",
+  "RIGHT": "atv:right",
+  "OK": "atv:ok",
+  "MENU": "atv:home",
+  "CHUP": "atv:fwd",
+  "CHDOWN": "atv:rew",
+  "POWER": "atv.power"
+ },
+ "keysLong": {
+  "UP": "atvh:up",
+  "DOWN": "atvh:down",
+  "LEFT": "atvh:left",
+  "RIGHT": "atvh:right",
+  "OK": "atvh:ok",
+  "BACK": "atvh:menu",
+  "MENU": "atv:cc"
+ },
+ "swipe": {
+  "left": "go:apps/0"
+ },
+ "focus": null
+}

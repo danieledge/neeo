@@ -84,13 +84,16 @@ Credentials come from the environment, never from the repo:
 | `MA_URL`, `MA_TOKEN` | Music Assistant |
 | `ATV_BRIDGE_URL` | optional, the pyatv bridge |
 
+The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`: copy
+`config.example.yaml`, which documents every field. The server checks it at start and names any field that is wrong.
+
 ```bash
 npm install
 npm start          # brain on :3000 + UDP 3201, simulator on :3210/sim/
 npm test
 ```
 
-Then point the remote at this server through the brain (`curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<this server>`, then re-pair; see KNOWLEDGE §8e) and set `data/brain/mode` to `ours`. `data/` is git-ignored: runtime state, the brain's captured files (which can contain your Wi-Fi password), firmware images and your own camera list (`data/cameras.json`).
+Then point the remote at this server through the brain (`curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<this server>`, then re-pair; see KNOWLEDGE §8e) and set `data/brain/mode` to `ours`. `data/` is git-ignored: runtime state, the brain's captured files (which can contain your Wi-Fi password), firmware images and your house config (`data/config.yaml`).
 
 The simulator and action API have no login; keep them on your LAN.
 

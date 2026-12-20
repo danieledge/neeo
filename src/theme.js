@@ -7,6 +7,7 @@
 // The real remote draws flat colours (gui_xml), so every translucent token here is pre-mixed onto its background
 // into a solid hex. The page background (gradient + glow) is a PNG from /img/<key>/bg.
 import { ha } from './ha.js';
+import { THEME } from './config.js';
 
 const NIGHT = {
   name: 'night',
@@ -60,11 +61,11 @@ export function isNight() {
   const f = process.env.NEEO_THEME;
   if (f === 'night') return true;
   if (f === 'day') return false;
-  const sun = ha.state('sun.sun');
+  const sun = ha.state(THEME.sun);
   if (sun === 'below_horizon') return true;
   if (sun === 'above_horizon') return false;
-  const hub = ha.state('input_select.hub_mode');
-  return hub ? hub === 'Night' : true; // nothing known yet: night, like ha-dash
+  const hub = THEME.nightMode ? ha.state(THEME.nightMode.entity) : undefined;
+  return hub ? hub === THEME.nightMode.night : true; // nothing known yet: night, like ha-dash
 }
 export const theme = () => (isNight() ? NIGHT : DAY);
 export const themeByName = (n) => (n === 'day' ? DAY : NIGHT);

@@ -1,0 +1,17 @@
+<element key="kclock">14:00</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zcams_live">
+<button image="neeo/c/7a611c749b5c4068" placeholderText="." placeholderTextColor="#FF28384E" onClick="TriggerAction('zzcams.ok.0');ChangeScreen('zcam',1)" x="16" y="8" width="448" height="252" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<button image="neeo/c/0f564c895d69650f" placeholderText="." placeholderTextColor="#FF28384E" onClick="TriggerAction('zzcams.ok.1');ChangeScreen('zcam',1)" x="18" y="272" width="136" height="80" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="10"/>
+<textView x="16" y="354" height="22" width="141" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Drive"/>
+<button image="neeo/c/0f564c895d69650f" placeholderText="." placeholderTextColor="#FF28384E" onClick="TriggerAction('zzcams.ok.2');ChangeScreen('zcam',1)" x="172" y="272" width="136" height="80" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="10"/>
+<textView x="170" y="354" height="22" width="141" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Garden"/>
+<textView x="16" y="504" height="26" width="448" alignment="Center" font="geist15" textColor="#FFBEC4CC" text="Couldn't get a picture"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Doorbell rang today 13:59"/>
+</screenContent>

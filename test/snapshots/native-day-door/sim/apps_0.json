@@ -1,0 +1,281 @@
+{
+ "id": "apps/0",
+ "bg": "#33465f",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=day&w=480&h=800",
+ "theme": "day",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Apps",
+ "deps": [
+  "atv"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#dee1e5",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Apps",
+   "size": "l",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:com.netflix.Netflix",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Netflix&accent=%2300a2a2&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 168.66666666666666,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:com.google.ios.youtube",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=YouTube&accent=%231db954&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 321.3333333333333,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:example.app.primevideo",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Prime%20Video&accent=%23e50914&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 244,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:example.app.disney",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Disney%2B&accent=%23c9006b&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 168.66666666666666,
+   "y": 244,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:example.app.exampleplayer",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Example%20Player&accent=%23ff0000&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 321.3333333333333,
+   "y": 244,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:example.app.plex",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Plex&accent=%23ff0000&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 384,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:example.app.samplesports",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/tile?text=Sample%20Sports&accent=%231db954&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  }
+ ],
+ "keys": {
+  "VOLUP": "atv.vol+",
+  "VOLDOWN": "atv.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "down": null,
+  "right": null,
+  "up": null,
+  "left": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "atv.app:com.netflix.Netflix",
+    "el": 2,
+    "ok": "atv.app:com.netflix.Netflix",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:example.app.disney"
+    },
+    "left": null,
+    "right": {
+     "to": "atv.app:com.google.ios.youtube"
+    }
+   },
+   {
+    "k": "atv.app:com.google.ios.youtube",
+    "el": 3,
+    "ok": "atv.app:com.google.ios.youtube",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:example.app.exampleplayer"
+    },
+    "left": {
+     "to": "atv.app:com.netflix.Netflix"
+    },
+    "right": {
+     "to": "atv.app:example.app.primevideo"
+    }
+   },
+   {
+    "k": "atv.app:example.app.primevideo",
+    "el": 4,
+    "ok": "atv.app:example.app.primevideo",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:example.app.plex"
+    },
+    "left": {
+     "to": "atv.app:com.google.ios.youtube"
+    },
+    "right": null
+   },
+   {
+    "k": "atv.app:example.app.disney",
+    "el": 5,
+    "ok": "atv.app:example.app.disney",
+    "long": null,
+    "then": "go:atv",
+    "up": {
+     "to": "atv.app:com.netflix.Netflix"
+    },
+    "down": {
+     "to": "atv.app:example.app.samplesports"
+    },
+    "left": null,
+    "right": {
+     "to": "atv.app:example.app.exampleplayer"
+    }
+   },
+   {
+    "k": "atv.app:example.app.exampleplayer",
+    "el": 6,
+    "ok": "atv.app:example.app.exampleplayer",
+    "long": null,
+    "then": "go:atv",
+    "up": {
+     "to": "atv.app:com.google.ios.youtube"
+    },
+    "down": {
+     "to": "atv.app:example.app.samplesports"
+    },
+    "left": {
+     "to": "atv.app:example.app.disney"
+    },
+    "right": {
+     "to": "atv.app:example.app.plex"
+    }
+   },
+   {
+    "k": "atv.app:example.app.plex",
+    "el": 7,
+    "ok": "atv.app:example.app.plex",
+    "long": null,
+    "then": "go:atv",
+    "up": {
+     "to": "atv.app:example.app.primevideo"
+    },
+    "down": {
+     "to": "atv.app:example.app.samplesports"
+    },
+    "left": {
+     "to": "atv.app:example.app.exampleplayer"
+    },
+    "right": null
+   },
+   {
+    "k": "atv.app:example.app.samplesports",
+    "el": 8,
+    "ok": "atv.app:example.app.samplesports",
+    "long": null,
+    "then": "go:atv",
+    "up": {
+     "to": "atv.app:example.app.disney"
+    },
+    "down": null,
+    "left": null,
+    "right": null
+   }
+  ],
+  "start": "atv.app:com.netflix.Netflix",
+  "first": "atv.app:com.netflix.Netflix",
+  "last": "atv.app:example.app.samplesports"
+ }
+}

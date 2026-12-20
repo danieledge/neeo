@@ -1,0 +1,24 @@
+<element key="kclock">21:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zatv_live">
+<button image="neeo/c/1799ca8df91f4a8e" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzpower')" x="384" y="6" width="80" height="80" frameColor="#00000000"/>
+<button image="neeo/c/b37d514f557a1681" placeholderText="TV" placeholderTextColor="#FF8A8780" onClick="TriggerAction('zza.play')" x="116" y="6" width="248" height="248" frameColor="#00000000"/>
+<button image="neeo/c/f6ebf889dccf8b8d" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zza.play')" x="16" y="262" width="448" height="80" frameColor="#00000000"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF24252A" frameColor="#FF24252A" x="40" y="354" height="4" width="400" value="0"/>
+<textView x="40" y="364" height="24" width="150" alignment="Left" font="small" textColor="#FF8A8780" text=""/>
+<textView x="290" y="364" height="24" width="150" alignment="Right" font="small" textColor="#FF8A8780" text=""/>
+<button image="neeo/c/9e1c998e15fd7181" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zza.rew')" x="84" y="412" width="80" height="80" frameColor="#00000000"/>
+<button image="neeo/c/0a0e014ff59322fe" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zza.fwd')" x="316" y="412" width="80" height="80" frameColor="#00000000"/>
+<button image="neeo/c/850c819ff141facc" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zza.play')" x="188" y="400" width="104" height="104" frameColor="#00000000"/>
+<button image="neeo/c/c3df2b7f39a41ae5" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="TriggerAction('zza.app.netflix')" x="16" y="524" width="103" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/29db8acdecd22e40" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="TriggerAction('zza.app.youtube')" x="131" y="524" width="103" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/b61034f8760e9e52" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="ChangeScreen('zapps',1)" x="246" y="524" width="103" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/e960f4d63d6e117d" placeholderText="." placeholderTextColor="#FF2A2C33" onClick="TriggerAction('zza.cc')" x="361" y="524" width="103" height="72" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="16" y="624" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Arrows, OK and Back: Apple TV. Menu: its Home"/>
+</screenContent>

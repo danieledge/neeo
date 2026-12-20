@@ -1,10 +1,11 @@
 // Apple TV through ha-dash's native bridge (ha-dash/tools/appletv/atv_bridge.py: pyatv, Companion + AirPlay,
-// system unit appletv-bridge on prod CT 122, 172.24.1.34:5181, since 2026-12-15; it was on this box before). Faster and richer than HA's apple_tv integration:
+// its address is apple_tv.bridge_url in the config, or ATV_BRIDGE_URL). Faster and richer than HA's apple_tv integration:
 // live now playing with artwork, hold (long press), app launch by bundle id, seek.
 // If the bridge is down, controller.js falls back to HA's remote.send_command / select_source.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { APPLE_TV } from './config.js';
 
-const BRIDGE = (process.env.ATV_BRIDGE_URL ?? 'http://172.24.1.34:5181').replace(/\/$/, '');
+const BRIDGE = APPLE_TV.bridgeUrl; // '' = no bridge: Home Assistant only
 const APPS_FILE = new URL('../data/atv-apps.json', import.meta.url);
 const ICONS_FILE = new URL('../data/atv-icons.json', import.meta.url);
 
@@ -19,6 +20,7 @@ function load(f, d) { try { return JSON.parse(readFileSync(f, 'utf8')); } catch 
 let onChange = () => {};
 export function startAtv(changed) {
   onChange = changed;
+  if (!BRIDGE) return;
   const loop = async () => {
     // The bridge re-sends its state every 15 s as a keepalive: nothing for 45 s means a dead stream (a half-open
     // socket never ends on its own), so abort and reconnect.
@@ -61,6 +63,7 @@ export function startAtv(changed) {
 
 let appsAt = 0;
 export async function refreshApps() {
+  if (!BRIDGE) return atv.apps;
   if (Date.now() - appsAt < 60_000) return atv.apps;
   appsAt = Date.now();
   try {
@@ -77,6 +80,7 @@ export async function refreshApps() {
 }
 
 async function post(path, body) {
+  if (!BRIDGE) throw new Error('no Apple TV bridge configured');
   const r = await fetch(`${BRIDGE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Error((await r.text()) || `bridge ${r.status}`);
 }
@@ -99,7 +103,7 @@ export async function artworkFor(key) {
     if (!r.ok) throw new Error(`bridge state ${r.status}`);
     return (await r.json())?.playing?.art ?? null;
   };
-  if (!key || (await artNow()) !== key) return null;
+  if (!BRIDGE || !key || (await artNow()) !== key) return null;
   const r = await fetch(`${BRIDGE}/artwork`, { signal: AbortSignal.timeout(5000) });
   if (!r.ok) return null;
   const buf = Buffer.from(await r.arrayBuffer());

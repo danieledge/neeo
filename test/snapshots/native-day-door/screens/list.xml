@@ -1,0 +1,31 @@
+<element key="kclock">14:00</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zlist_live">
+<button image="neeo/c/bb30a8c4f85368c9" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" x="16" y="12" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="12" height="72" width="368" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="22" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Harbour Lights"/>
+<textView backgroundColor="#FF28384E" x="112" y="50" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="The Paper Kites Example"/>
+<button image="neeo/c/e625a719492f4f12" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" x="16" y="100" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="100" height="72" width="368" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="110" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Lantern Song"/>
+<textView backgroundColor="#FF28384E" x="112" y="138" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Mira Holt"/>
+<button image="neeo/c/514c98e1f1f69bc0" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" x="16" y="188" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="188" height="72" width="368" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="198" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Slow River"/>
+<textView backgroundColor="#FF28384E" x="112" y="226" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Ada Vance"/>
+<button image="neeo/c/fcac81d04a4da34d" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" x="16" y="276" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="276" height="72" width="368" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="286" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Copper Sky"/>
+<textView backgroundColor="#FF28384E" x="112" y="314" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Mira Holt"/>
+<button image="neeo/c/0f406c6c8a650106" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" x="16" y="364" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="364" height="72" width="368" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView backgroundColor="#FF28384E" x="112" y="374" height="26" width="340" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Long Weekend"/>
+<textView backgroundColor="#FF28384E" x="112" y="402" height="22" width="340" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="The Example Trio"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Hold OK: add to queue"/>
+</screenContent>

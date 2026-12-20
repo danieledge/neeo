@@ -1,0 +1,16 @@
+<element key="kclock">21:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Front door</element>
+<element key="kfps">
+</element>
+<screenContent id="zdoor_live">
+<button image="neeo/c/759b5a1e3a5bf5a6" placeholderText="." placeholderTextColor="#FFF4B860" onClick="TriggerAction('zzdoorbell')" x="16" y="8" width="448" height="84" backgroundColor="#FFF4B860" activeBackgroundColor="#FFF5C173" edgeRadius="18"/>
+<button image="neeo/c/8771add593367dc2" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzdoor.refresh')" x="16" y="104" width="448" height="336" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="16" y="448" height="26" width="448" alignment="Center" font="small" textColor="#FF8A8780" text="Couldn't get a picture"/>
+<button x="16" y="488" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzdoor.refresh')" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Refresh" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<button x="246" y="488" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzdoor.live');ChangeScreen('zcam',1)" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Camera view" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Back goes home"/>
+</screenContent>

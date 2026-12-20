@@ -1,0 +1,393 @@
+{
+ "id": "lib",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Library",
+ "deps": [],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Library",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 108,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/recent/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-1.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 250,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 256,
+   "w": 190,
+   "h": 26,
+   "text": "Recently played",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 282,
+   "w": 190,
+   "h": 20,
+   "text": "5 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 108,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/favourites/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-11.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 246,
+   "y": 250,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 256,
+   "w": 190,
+   "h": 26,
+   "text": "Favourites",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 282,
+   "w": 190,
+   "h": 20,
+   "text": "5 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 320,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/playlists/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-11.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 462,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 468,
+   "w": 190,
+   "h": 26,
+   "text": "Playlists",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 494,
+   "w": 190,
+   "h": 20,
+   "text": "2 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 320,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/albums/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-21.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 246,
+   "y": 462,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 468,
+   "w": 190,
+   "h": 26,
+   "text": "Albums",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 494,
+   "w": 190,
+   "h": 20,
+   "text": "2 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 532,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/artists/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-31.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 674,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 680,
+   "w": 190,
+   "h": 26,
+   "text": "Artists",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 706,
+   "w": 190,
+   "h": 20,
+   "text": "2 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  },
+  {
+   "t": "btn",
+   "x": 246,
+   "y": 532,
+   "w": 218,
+   "h": 200,
+   "a": "go:list/radios/0",
+   "src": "http://192.168.1.20:3210/img/snapshotkey0000000000000/ma?u=https%3A%2F%2Fimg.example%2Fcover-41.jpg&w=218&h=200",
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "rect",
+   "x": 246,
+   "y": 674,
+   "w": 218,
+   "h": 58,
+   "bg": "rgba(0,0,0,0.72)",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 680,
+   "w": 190,
+   "h": 26,
+   "text": "Radio",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 260,
+   "y": 706,
+   "w": 190,
+   "h": 20,
+   "text": "2 items",
+   "size": "xs",
+   "color": "#c9c5bc"
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back"
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "go:list/recent/0",
+    "el": 2,
+    "ok": "go:list/recent/0",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "go:list/playlists/0"
+    },
+    "left": null,
+    "right": {
+     "to": "go:list/favourites/0"
+    }
+   },
+   {
+    "k": "go:list/favourites/0",
+    "el": 6,
+    "ok": "go:list/favourites/0",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "go:list/albums/0"
+    },
+    "left": {
+     "to": "go:list/recent/0"
+    },
+    "right": null
+   },
+   {
+    "k": "go:list/playlists/0",
+    "el": 10,
+    "ok": "go:list/playlists/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:list/recent/0"
+    },
+    "down": {
+     "to": "go:list/artists/0"
+    },
+    "left": null,
+    "right": {
+     "to": "go:list/albums/0"
+    }
+   },
+   {
+    "k": "go:list/albums/0",
+    "el": 14,
+    "ok": "go:list/albums/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:list/favourites/0"
+    },
+    "down": {
+     "to": "go:list/radios/0"
+    },
+    "left": {
+     "to": "go:list/playlists/0"
+    },
+    "right": null
+   },
+   {
+    "k": "go:list/artists/0",
+    "el": 18,
+    "ok": "go:list/artists/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:list/playlists/0"
+    },
+    "down": null,
+    "left": null,
+    "right": {
+     "to": "go:list/radios/0"
+    }
+   },
+   {
+    "k": "go:list/radios/0",
+    "el": 22,
+    "ok": "go:list/radios/0",
+    "long": null,
+    "then": null,
+    "up": {
+     "to": "go:list/albums/0"
+    },
+    "down": null,
+    "left": {
+     "to": "go:list/artists/0"
+    },
+    "right": null
+   }
+  ],
+  "start": "go:list/recent/0",
+  "first": "go:list/recent/0",
+  "last": "go:list/radios/0"
+ }
+}

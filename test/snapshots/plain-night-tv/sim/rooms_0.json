@@ -1,0 +1,302 @@
+{
+ "id": "rooms/0",
+ "bg": "#0c0d11",
+ "bgImg": "http://192.168.1.20:3210/img/snapshotkey0000000000000/bg?theme=night&w=480&h=800",
+ "theme": "night",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Rooms",
+ "deps": [
+  "rooms",
+  "music"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#c9c5bc",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Rooms",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 104,
+   "w": 448,
+   "h": 122,
+   "bg": "#3a3227",
+   "r": 18,
+   "fs": true,
+   "pl": true,
+   "fo": {
+    "k": "lounge_speaker",
+    "ok": "room.toggle:lounge_speaker",
+    "long": null,
+    "left": "room.vol-:lounge_speaker",
+    "right": "room.vol+:lounge_speaker"
+   }
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 114,
+   "w": 260,
+   "h": 28,
+   "text": "Lounge",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 144,
+   "w": 270,
+   "h": 22,
+   "text": "Idle",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 400,
+   "y": 114,
+   "w": 52,
+   "h": 52,
+   "a": "room.toggle:lounge_speaker",
+   "nf": true,
+   "icon": "play",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 26
+  },
+  {
+   "t": "btn",
+   "x": 268,
+   "y": 174,
+   "w": 56,
+   "h": 46,
+   "a": "room.vol-:lounge_speaker",
+   "nf": true,
+   "icon": "vol-",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14
+  },
+  {
+   "t": "text",
+   "x": 328,
+   "y": 184,
+   "w": 60,
+   "h": 26,
+   "text": "30",
+   "size": "s",
+   "align": "center",
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 394,
+   "y": 174,
+   "w": 56,
+   "h": 46,
+   "a": "room.vol+:lounge_speaker",
+   "nf": true,
+   "icon": "vol+",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14
+  },
+  {
+   "t": "rect",
+   "x": 16,
+   "y": 236,
+   "w": 448,
+   "h": 122,
+   "bg": "#1f2127",
+   "r": 18,
+   "fs": false,
+   "pl": true,
+   "fo": {
+    "k": "kitchen_speaker",
+    "ok": "room.join:kitchen_speaker",
+    "long": "room.send:kitchen_speaker",
+    "left": "room.vol-:kitchen_speaker",
+    "right": "room.vol+:kitchen_speaker"
+   }
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 246,
+   "w": 260,
+   "h": 28,
+   "text": "Kitchen",
+   "size": "m",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 30,
+   "y": 276,
+   "w": 270,
+   "h": 22,
+   "text": "Idle",
+   "size": "xs",
+   "color": "#8a8780"
+  },
+  {
+   "t": "btn",
+   "x": 400,
+   "y": 246,
+   "w": 52,
+   "h": 52,
+   "a": "room.toggle:kitchen_speaker",
+   "nf": true,
+   "icon": "play",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 26
+  },
+  {
+   "t": "btn",
+   "x": 26,
+   "y": 306,
+   "w": 116,
+   "h": 46,
+   "a": "room.join:kitchen_speaker",
+   "text": "Join",
+   "nf": true,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 150,
+   "y": 306,
+   "w": 116,
+   "h": 46,
+   "a": "room.send:kitchen_speaker",
+   "text": "Send here",
+   "nf": true,
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "btn",
+   "x": 268,
+   "y": 306,
+   "w": 56,
+   "h": 46,
+   "a": "room.vol-:kitchen_speaker",
+   "nf": true,
+   "icon": "vol-",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14
+  },
+  {
+   "t": "text",
+   "x": 328,
+   "y": 316,
+   "w": 60,
+   "h": 26,
+   "text": "37",
+   "size": "s",
+   "align": "center",
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "btn",
+   "x": 394,
+   "y": 306,
+   "w": 56,
+   "h": 46,
+   "a": "room.vol+:kitchen_speaker",
+   "nf": true,
+   "icon": "vol+",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14
+  }
+ ],
+ "keys": {
+  "VOLUP": "music.vol+",
+  "VOLDOWN": "music.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "up": null,
+  "down": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "lounge_speaker",
+    "el": 2,
+    "ok": "room.toggle:lounge_speaker",
+    "long": null,
+    "then": null,
+    "up": null,
+    "down": {
+     "to": "kitchen_speaker"
+    },
+    "left": {
+     "a": "room.vol-:lounge_speaker"
+    },
+    "right": {
+     "a": "room.vol+:lounge_speaker"
+    }
+   },
+   {
+    "k": "kitchen_speaker",
+    "el": 9,
+    "ok": "room.join:kitchen_speaker",
+    "long": "room.send:kitchen_speaker",
+    "then": null,
+    "up": {
+     "to": "lounge_speaker"
+    },
+    "down": null,
+    "left": {
+     "a": "room.vol-:kitchen_speaker"
+    },
+    "right": {
+     "a": "room.vol+:kitchen_speaker"
+    }
+   }
+  ],
+  "start": "lounge_speaker",
+  "first": "lounge_speaker",
+  "last": "kitchen_speaker"
+ }
+}

@@ -1,10 +1,10 @@
-// Living room controller: live state (Music Assistant + Home Assistant) and every action the remote can trigger.
+// The room's controller: live state (Music Assistant + Home Assistant) and every action the remote can trigger.
 import { EventEmitter } from 'node:events';
 import { ha } from './ha.js';
 import * as ma from './ma.js';
 import * as atvb from './atv.js';
 import { isNight } from './theme.js';
-import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES } from './config.js';
+import { MUSIC, APPLE_TV, TV, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME } from './config.js';
 
 export const bus = new EventEmitter(); // 'change' (Set of tags), 'popup' ({ id, until }), 'toast' (text)
 bus.setMaxListeners(50);
@@ -182,6 +182,7 @@ export const unreliableApp = (bundle) => !!bundle && UNRELIABLE_NOW_PLAYING.incl
 export const tvExtra = { painting: null, netflix: null };
 let paintingAt = 0, netflixAt = 0;
 export async function refreshTvExtra() {
+  if (!TV.haDash) return; // no ha-dash configured: no painting, no Netflix title
   const d = tvDisplay().state;
   if (d === 'art' && Date.now() - paintingAt > 5 * 60_000) {
     paintingAt = Date.now();
@@ -204,7 +205,7 @@ const HA_TAGS = new Map([
   [APPLE_TV.media, 'atv'], [APPLE_TV.remote, 'atv'], [TV.watts, 'tv'], [TV.frameScreen, 'atv'],
   ...LIGHTS.map((l) => [l.id, 'lights']),
   [DOORBELL.ring, 'door'], [DOORBELL.person, 'door'],
-  ['sun.sun', 'theme'], ['input_select.hub_mode', 'theme']
+  [THEME.sun, 'theme'], ...(THEME.nightMode ? [[THEME.nightMode.entity, 'theme']] : [])
 ]);
 let lastBand = null, lastNight = null;
 const lastStep = new Map();
@@ -414,7 +415,7 @@ export function pausePlan() {
   if (tvAwake() && atvPlaying()) out.push({ what: 'pause the Apple TV', call: () => (atvb.usable() ? atvb.press('play_pause') : ha.call('media_player', 'media_pause', {}, { entity_id: APPLE_TV.media })) });
   return out;
 }
-/** A house scene of HOUSE_SCENES (config.js / data/scenes.json) as calls. Throws on an unknown key or step. */
+/** A house scene of HOUSE_SCENES (config.js / data/config.yaml house_scenes) as calls. Throws on an unknown key or step. */
 export function housePlan(key) {
   const sc = HOUSE_SCENES.find((s) => s.key === key);
   if (!sc) throw new Error(`unknown house scene ${key}`);
