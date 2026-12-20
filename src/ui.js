@@ -241,7 +241,21 @@ function searchRemote(q) {
   if (SEARCH_CACHE.size > 300) SEARCH_CACHE.delete(SEARCH_CACHE.keys().next().value);
   return p;
 }
-const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, pause: 300, min: 1, tap: 1600 }); // tap: 1.6 s to press the same key again (0.9 was too quick, Daniel)
+// 20 Dec: what the rows show before a key: the last things picked from a search (data/brain/search-recent.json),
+// then what was played lately
+const RECENT_FILE = new URL('../data/brain/search-recent.json', import.meta.url);
+let searchRecent = (() => { try { return JSON.parse(readFileSync(RECENT_FILE, 'utf8')); } catch { return []; } })();
+function searchPicked(it) {
+  const keep = { uri: it.uri, name: it.name, sub: it.sub, type: it.type, image: it.image, from: it.from };
+  searchRecent = [keep, ...searchRecent.filter((x) => x.uri !== it.uri)].slice(0, 12);
+  try { writeFileSync(RECENT_FILE, JSON.stringify(searchRecent)); } catch { /* read-only: kept in memory */ }
+}
+function searchIdle() {
+  const seen = new Set(), out = [];
+  for (const it of [...searchRecent, ...(listItems('recent') ?? [])]) if (it?.uri && !seen.has(it.uri)) { seen.add(it.uri); out.push(it); }
+  return out.slice(0, 12);
+}
+const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, smart: true, idle: searchIdle, per: 3, /* SEARCH_ROWS (defined further down) */ pause: 300, min: 1, tap: 1600 }); // tap: 1.6 s to press the same key again (0.9 was too quick, Daniel)
 const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', radio: 'Radio' };
 
 // ── feedback ──────────────────────────────────────────────────────────
@@ -811,7 +825,16 @@ const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per))
 function emptyStop(name, k) {
   if (k == null || !Number.isFinite(k)) return null;
   // the search screen: its four result places come first; with nothing there, the key under them (2 abc)
-  if (name === 'search') { if (k >= SEARCH_ROWS.length) return null; const n = SR.page().rows.length; return k < n ? null : n ? n - 1 : SEARCH_ROWS.length + 1; }
+  // the search screen: its result places, then its suggested words; an empty one sends the focus to the nearest
+  // filled place above it, or to the key under them all (ABC)
+  if (name === 'search') {
+    const R = SEARCH_ROWS.length, W = SEARCH_WORDS.length, abc = R + W + 1;
+    if (k >= R + W) return null;
+    const n = SR.page().rows.length;
+    if (k < R) return k < n ? null : n ? n - 1 : abc;
+    const w = SR.completions().length;
+    return k - R < w ? null : w ? R + w - 1 : abc;
+  }
   const rows = { list: [0, LIST_PER, () => listItems(S.listKind)?.length], apps: [0, APPS_PER, () => apps().length],
     item: [ITEM_PILLS.length, ITEM_PER, () => itemNow()?.tracks.length], queue: [3, 7, () => (music.queueItems ?? []).length] }[name];
   if (!rows) return null;
@@ -838,7 +861,9 @@ const LIST_CELLS = grid(LIST_PER, 1, P, 8, 448, 80, 0, 8);
 const LIST_ROW_H = 76; // the row's picture: 448 x 76 x 4 = 136 192 B, inside a 139 000 B slot (forty of them; see the list screen)
 const ITEM_PILLS = grid(4, 4, P, 152, 103, TOUCH);
 // Search (20 Dec): four result rows over a 3 x 4 keypad of 144 x 72 keys (8 apart; the keypad ends at 644, the foot at 668)
-const SEARCH_ROWS = grid(4, 1, P, 8, 448, TOUCH, 0, 8);
+// 20 Dec: three result rows, then a line of three suggested words (to finish the word being typed), then the keys
+const SEARCH_ROWS = grid(3, 1, P, 8, 448, TOUCH, 0, 8);
+const SEARCH_WORDS = grid(3, 3, P, 248, 144, TOUCH, 8, 0);
 const SEARCH_KEYS = grid(12, 3, P, 332, 144, TOUCH, 8, 8);
 // [action, label]: a digit's action is zzs.k.<digit>
 // 20 Dec (Daniel): letters only, no numbers on the keys or in the cycle; 1 is the space, 0's place cycles the filter
@@ -1323,8 +1348,9 @@ const SCREENS = {
   // four rows are a cover picture and two texts each (an empty place: a see-through picture and empty texts), the
   // keypad is native buttons. A key changes variables only.
   search: {
-    titleVar: 'ksq', parent: ['lib', 8], start: SEARCH_ROWS.length + 4, poke: true,
+    titleVar: 'ksq', parent: ['lib', 8], start: SEARCH_ROWS.length + SEARCH_WORDS.length + 4, poke: true,
     stops: [...SEARCH_ROWS.map((r, i) => ({ ...r, ok: TA(`zzs.ok.${i}`), long: TA(`zzs.add.${i}`) })),
+      ...SEARCH_WORDS.map((r, i) => ({ ...r, ok: TA(`zzs.w.${i}`) })),
       ...SEARCH_KEYS.map((r, i) => ({ ...r, ok: keyAct(KEYPAD[i][0]), ...(KEYPAD[i][0] === 'del' ? { long: TA('zzs.clr') } : {}) }))],
     // BACK deletes a key, and leaves once the line is empty (the header arrow always leaves); MENU cycles the filter,
     // as a tap on the chip does; CH+ / CH- page the results
@@ -1337,7 +1363,7 @@ const SCREENS = {
       // what the first row says when there is nothing to show
       // 20 Dec (Daniel: the instructions started after the cover's place): what the screen says when it shows no
       // results goes in the centred line at its foot; the rows stay empty
-      const say = off ? MUSIC_OFF.slice(1).join(' - ') : SR.empty() ? 'Press ABC twice for B - Space for a space'
+      const say = off ? MUSIC_OFF.slice(1).join(' - ') : SR.empty() ? (p.rows.length ? 'Recent - or type: ABC twice for B' : 'Press ABC twice for B - Space for a space')
         : SR.pending() ? 'Searching your library and Spotify...' : !p.rows.length ? 'Nothing found - check the spelling' : null;
       SEARCH_ROWS.forEach((r, i) => {
         const row = off ? null : p.rows[i], it = row?.item, click = TA(`zzs.ok.${i}`);
@@ -1358,8 +1384,11 @@ const SCREENS = {
         els.push(ib(r.x, r.y, r.w, r.h, [...(it ? art(it.image, 8, 8, 56, it.type === 'artist' ? 28 : 10, it.type === 'radio' ? 'radio' : 'music', c) : []),
           { o: 't', x: 80, y: 32, w: 352, s: title, z: TYPE.s, wt: 600, c: c.ink0 }, { o: 't', x: 80, y: 54, w: 352, s: sub, z: TYPE.xs, c: c.ink2 }], click, { bg: c.surface, r: 14, p: !!it?.image }));
       });
+      // the suggested words: amber text on the page (no box, so an empty place shows nothing)
+      const words = off ? [] : SR.completions();
+      SEARCH_WORDS.forEach((r, i) => els.push(`<button x="${r.x}" y="${r.y}" height="${r.h}" width="${r.w}" alignment="Center" onClick="${esc(TA(`zzs.w.${i}`))}" frameColor="#00000000" font="geist18" textColor="${A(c.amber)}" text="${esc(clean((words[i] ?? '').toUpperCase(), 16))}"/>`));
       SEARCH_KEYS.forEach((r, i) => {
-        const [a, label] = KEYPAD[i];
+        const [a, plain] = KEYPAD[i], label = /^[2-9]$/.test(a) ? SR.label(a) : plain; // the likely letters in capitals
         if (withNative() && (a === 'del' || a === 'clr')) els.push(gb(r.x, r.y, r.w, r.h, a === 'del' ? 'back' : 'x', keyAct(a), { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }));
         else els.push(nb(r.x, r.y, r.w, r.h, label, keyAct(a)));
       });
@@ -3028,10 +3057,12 @@ export function uiAction(id) {
       else if (verb === 'clr') SR.clear();
       else if (verb === 'spell') say(SR.spell() ? 'Spell: press a key again for its next letter' : 'Quick typing again', 2500);
       else if (verb === 'filter') SR.cycleFilter();
+      else if (verb === 'w') SR.complete(n);
       else if (verb === 'pgn' || verb === 'pgp') SR.turn(verb === 'pgn' ? 1 : -1);
       else if (verb === 'ok' || verb === 'add') {
         const it = SR.page().rows[n]?.item;
         if (!it) return true;
+        searchPicked(it);
         if (verb === 'add') { exec(`play:add:${enc(it.uri)}`); say(`Added to queue: ${it.name}`); return true; }
         // an artist, album or playlist: its screen; a track or a station plays, and Now playing follows
         if (!isSingle(it)) { S.item = it.uri; S.page.item = itemData.get(it.uri)?.startPage ?? 0; if (SCREENS.item) S.backPush = { id: 'zitem', at: Date.now(), fwd: true, from: S.cur }; return true; }

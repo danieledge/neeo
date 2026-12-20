@@ -172,3 +172,25 @@ test('a failing remote search leaves the library results alone', async () => {
   assert.deepEqual(names(s.results()), before);
   assert.equal(s.st.remote.failed, true);
 });
+
+// 20 Dec: smart multi-tap: the names found put the likely letters first, offer words to finish, and an idle list
+test('smart typing: likely letters first, word completions, idle list', async () => {
+  let t = 0;
+  const remote = async () => [it('artist', 9, 'Brina Example'), it('artist', 8, 'Bruno Example'), it('track', 9, 'Bright Lights', 'Nova Guettard')];
+  const idle = [it('album', 7, 'Picked Before')];
+  const s = createSearch({ index: () => build({}), remote, spell: true, smart: true, idle: () => idle, pause: 1, min: 1, tap: 1000, now: () => t, per: 3 });
+  assert.deepEqual(names(s.results()), ['Picked Before'], 'idle list before any key');
+  s.key(2); t += 100; s.key(2); t += 2000; s.key(7); t += 100; s.key(7); t += 100; s.key(7); t += 2000; // B, R (nothing found yet)
+  assert.equal(s.line(), 'BR');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(s.completions(), ['brina', 'bruno', 'bright']);
+  assert.equal(s.label('4'), 'ghI', 'I continues BR');
+  s.key(4); // one press: I, not G
+  assert.equal(s.line(), 'BRI');
+  t += 2000;
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(s.complete(0), 'brina');
+  assert.equal(s.line(), 'BRINA ');
+  s.clear();
+  assert.equal(s.label('4'), 'GHI', 'nothing to go by: plain capitals');
+});

@@ -1185,7 +1185,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="553" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="553" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch" onLoad="TriggerAction('zzon.search.8')">
+<screen type="Custom" id="zsearch" onLoad="TriggerAction('zzon.search.10')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1195,10 +1195,10 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-5',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-11',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-7',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-9',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-7',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-13',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-9',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-11',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.5')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1276,7 +1276,7 @@
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
 <key id="UP" onPress="ChangeScreen('zsearch-1',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-3',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-4',0)" />
 <key id="OK" onRelease="TriggerAction('zzs.ok.2')" onLongPress="TriggerAction('zzs.add.2')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1302,8 +1302,9 @@
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
 <key id="UP" onPress="ChangeScreen('zsearch-2',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-5',0)" />
-<key id="OK" onRelease="TriggerAction('zzs.ok.3')" onLongPress="TriggerAction('zzs.add.3')" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-6',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-4',0)" />
+<key id="OK" onPress="TriggerAction('zzs.w.0')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
 <button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
@@ -1312,10 +1313,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="242" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="323" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="242" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="323" height="3" width="156" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="245" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="245" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="245" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-4" onLoad="TriggerAction('zzon.search.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1327,9 +1328,64 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-3',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-2',0)" />
 <key id="DOWN" onPress="ChangeScreen('zsearch-7',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-3',0)" />
 <key id="RIGHT" onPress="ChangeScreen('zsearch-5',0)" />
+<key id="OK" onPress="TriggerAction('zzs.w.1')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="small" backgroundColor="#FF2A2C33" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="242" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="323" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="245" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="245" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-5" onLoad="TriggerAction('zzon.search.5')">
+<key id="HOME" onPress="ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onPress="TriggerAction('zzmute')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="ChangeScreen('zsearch-2',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-8',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-4',0)" />
+<key id="OK" onPress="TriggerAction('zzs.w.2')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zlib-8',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="small" backgroundColor="#FF2A2C33" textColor="#FFC9C5BC" text="[[ksf]]"/>
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsearch_live">
+</screen>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="242" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="323" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="245" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="245" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsearch-6" onLoad="TriggerAction('zzon.search.6')">
+<key id="HOME" onPress="ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onPress="TriggerAction('zzmute')" />
+<key id="CHUP" onPress="TriggerAction('zzs.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
+<key id="BACK" onPress="TriggerAction('zzs.back')" />
+<key id="MENU" onPress="TriggerAction('zzs.filter')" />
+<key id="UP" onPress="ChangeScreen('zsearch-3',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-9',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-7',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.1')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1344,7 +1400,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="329" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="329" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-5" onLoad="TriggerAction('zzon.search.5')">
+<screen type="Custom" id="zsearch-7" onLoad="TriggerAction('zzon.search.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1354,10 +1410,10 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-3',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-4',0)" />
 <key id="DOWN" onPress="ChangeScreen('zsearch',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-4',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-6',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-6',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-8',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.2')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1372,7 +1428,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="329" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="329" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-6" onLoad="TriggerAction('zzon.search.6')">
+<screen type="Custom" id="zsearch-8" onLoad="TriggerAction('zzon.search.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1382,9 +1438,9 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-3',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-9',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-5',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-5',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-11',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-7',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.3')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1399,7 +1455,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="329" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="329" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-7" onLoad="TriggerAction('zzon.search.7')">
+<screen type="Custom" id="zsearch-9" onLoad="TriggerAction('zzon.search.9')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1409,8 +1465,8 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-4',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-10',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-6',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-12',0)" />
 <key id="RIGHT" onPress="ChangeScreen('zsearch',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.4')" />
 <header height="70">
@@ -1426,7 +1482,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="409" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="409" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-9" onLoad="TriggerAction('zzon.search.9')">
+<screen type="Custom" id="zsearch-11" onLoad="TriggerAction('zzon.search.11')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1436,8 +1492,8 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-6',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-12',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-8',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-14',0)" />
 <key id="LEFT" onPress="ChangeScreen('zsearch',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.6')" />
 <header height="70">
@@ -1453,7 +1509,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="409" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="409" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-10" onLoad="TriggerAction('zzon.search.10')">
+<screen type="Custom" id="zsearch-12" onLoad="TriggerAction('zzon.search.12')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1463,9 +1519,9 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-7',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-13',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-11',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-9',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-15',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-13',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.7')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1480,7 +1536,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="489" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="489" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-11" onLoad="TriggerAction('zzon.search.11')">
+<screen type="Custom" id="zsearch-13" onLoad="TriggerAction('zzon.search.13')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1491,9 +1547,9 @@
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
 <key id="UP" onPress="ChangeScreen('zsearch',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-14',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-10',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-12',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-16',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-12',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-14',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.8')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1508,7 +1564,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="489" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="489" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-12" onLoad="TriggerAction('zzon.search.12')">
+<screen type="Custom" id="zsearch-14" onLoad="TriggerAction('zzon.search.14')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1518,9 +1574,9 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-9',0)" />
-<key id="DOWN" onPress="ChangeScreen('zsearch-15',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-11',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-11',0)" />
+<key id="DOWN" onPress="ChangeScreen('zsearch-17',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-13',0)" />
 <key id="OK" onPress="TriggerAction('zzs.k.9')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1535,7 +1591,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="489" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="489" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-13" onLoad="TriggerAction('zzon.search.13')">
+<screen type="Custom" id="zsearch-15" onLoad="TriggerAction('zzon.search.15')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1545,8 +1601,8 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-10',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-14',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-12',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-16',0)" />
 <key id="OK" onRelease="TriggerAction('zzs.del')" onLongPress="TriggerAction('zzs.clr')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1561,7 +1617,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="569" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="569" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-14" onLoad="TriggerAction('zzon.search.14')">
+<screen type="Custom" id="zsearch-16" onLoad="TriggerAction('zzon.search.16')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1571,9 +1627,9 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-11',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-13',0)" />
-<key id="RIGHT" onPress="ChangeScreen('zsearch-15',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-13',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-15',0)" />
+<key id="RIGHT" onPress="ChangeScreen('zsearch-17',0)" />
 <key id="OK" onPress="TriggerAction('zzs.filter')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>
@@ -1588,7 +1644,7 @@
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="569" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="569" height="78" width="3" value="100"/>
 </screen>
-<screen type="Custom" id="zsearch-15" onLoad="TriggerAction('zzon.search.15')">
+<screen type="Custom" id="zsearch-17" onLoad="TriggerAction('zzon.search.17')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
 <key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
@@ -1598,8 +1654,8 @@
 <key id="CHDOWN" onPress="TriggerAction('zzs.pgp')" />
 <key id="BACK" onPress="TriggerAction('zzs.back')" />
 <key id="MENU" onPress="TriggerAction('zzs.filter')" />
-<key id="UP" onPress="ChangeScreen('zsearch-12',0)" />
-<key id="LEFT" onPress="ChangeScreen('zsearch-14',0)" />
+<key id="UP" onPress="ChangeScreen('zsearch-14',0)" />
+<key id="LEFT" onPress="ChangeScreen('zsearch-16',0)" />
 <key id="OK" onPress="TriggerAction('zzs.clr')" />
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="[[ksq]]"/>

@@ -154,7 +154,10 @@ export function spelledOf(results, tokens) {
  *  - onChange(): called when remote results arrive (the screen is then sent again);
  *  - now(): the clock (tests).
  */
-export function createSearch({ index, remote = null, pause = 600, min = 3, tap = 1200, spell = false, onChange = () => {}, now = () => Date.now(), per = 4 } = {}) {
+// 20 Dec (Daniel chose them): with `smart`, the names already found guide the typing. The letters that continue the
+// word being typed (in any word of those names) come first on each key, so BR then GHI gives I at the first press, and
+// the screen offers whole words to finish it (BRITNEY, BRUNO). `idle`: what the rows show before a key is pressed.
+export function createSearch({ index, remote = null, pause = 600, min = 3, tap = 1200, spell = false, smart = false, idle = null, onChange = () => {}, now = () => Date.now(), per = 4 } = {}) {
   const st = { tokens: [], spell, filter: 0, page: 0, last: null, remote: null, busy: null, seq: 0, timer: null };
   const typed = () => st.tokens.filter((t) => t.d !== '1').length;
   // the library's matches, worked out again only when the keys, the filter or the index change (read on every poll)
@@ -196,10 +199,12 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       if (!/^[0-9]$/.test(d)) return;
       const t = now(), last = st.tokens[st.tokens.length - 1];
       if (st.spell && LETTERS[d]) {
-        const set = LETTERS[d]; // 20 Dec: letters only (the digit after them is gone)
+        // 20 Dec: letters only (the digit after them is gone). The order of a key's letters is fixed at its first press
+        // (smart: the likely ones first), so results arriving between two presses never reorder the cycle
         if (last && last.d === d && last.ch && st.last && st.last.d === d && t - st.last.at < tap) {
+          const set = last.set ?? LETTERS[d];
           last.ch = set[(set.indexOf(last.ch) + 1) % set.length]; // after the last letter, the first again
-        } else st.tokens.push({ d, ch: set[0] });
+        } else { const set = api.order(d); st.tokens.push({ d, ch: set[0], set }); }
       } else st.tokens.push({ d, ch: st.spell && d === '1' ? ' ' : st.spell && d === '0' ? '0' : null });
       st.last = { d, at: t };
       changed();
@@ -213,8 +218,50 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
     filterName: () => FILTERS[st.filter][1],
     empty: () => !st.tokens.length,
     pending: () => !!(st.timer || st.busy),
-    /** Every result, the library's first, then the remote search's (those not in the library), each { item, lib, spelled }. */
+    /** The word being typed: the letters after the last space ('' at the start of a word). */
+    word: () => { let w = ''; for (const t of st.tokens) w = t.d === '1' ? '' : w + (t.ch ?? ''); return w; },
+    /** Words of the names found that the word being typed starts (longer than it), best first. */
+    completions(n = 3) {
+      const cur = api.word();
+      if (!smart || !st.tokens.length || !cur) return [];
+      const out = [];
+      for (const r of api.results().slice(0, 24)) {
+        for (const w of nameWords(r.item.name)) if (w.length > cur.length && w.startsWith(cur) && /^[a-z]+$/.test(w) && !out.includes(w)) out.push(w);
+      }
+      return out.slice(0, n);
+    },
+    /** The letters that come next after the word being typed, in the names found (empty: nothing to go by). */
+    next() {
+      const cur = api.word(), set = new Set();
+      if (!smart || !cur) return set;
+      for (const r of api.results().slice(0, 24)) for (const w of nameWords(r.item.name)) if (w.length > cur.length && w.startsWith(cur)) set.add(w[cur.length]);
+      return set;
+    },
+    /** A key's letters in the order its presses give them: the likely ones first (smart), then the rest. */
+    order(d) {
+      const all = LETTERS[d] ?? '', nx = api.next();
+      if (!nx.size) return all;
+      return [...all].filter((c) => nx.has(c)).join('') + [...all].filter((c) => !nx.has(c)).join('');
+    },
+    /** A key's label: the likely letters in capitals, the others small ("ghI"); all capitals with nothing to go by. */
+    label(d) {
+      const all = LETTERS[d] ?? '', nx = api.next();
+      return nx.size ? [...all].map((c) => (nx.has(c) ? c.toUpperCase() : c)).join('') : all.toUpperCase();
+    },
+    /** A completion chosen: it replaces the word being typed, and a space follows it. */
+    complete(i) {
+      const w = api.completions()[i];
+      if (!w) return false;
+      while (st.tokens.length && st.tokens[st.tokens.length - 1].d !== '1') st.tokens.pop();
+      for (const ch of w) if (DIGIT[ch] && LETTERS[DIGIT[ch]]) st.tokens.push({ d: DIGIT[ch], ch });
+      st.tokens.push({ d: '1', ch: ' ' });
+      st.last = null; changed();
+      return w;
+    },
+    /** Every result, the library's first, then the remote search's (those not in the library), each { item, lib, spelled }.
+     *  Before any key: the idle list (recent searches, recently played). */
     results() {
+      if (!st.tokens.length) return (idle?.() ?? []).map((item) => ({ item, spelled: null, whole: false, start: 0, lib: true, idle: true }));
       const mine = lib();
       if (!st.remote?.items?.length) return mine;
       const f = FILTERS[st.filter][0], seen = new Set(mine.map((r) => r.item.uri)), names = new Set(mine.map((r) => `${r.item.type}|${fold(r.item.name)}`));

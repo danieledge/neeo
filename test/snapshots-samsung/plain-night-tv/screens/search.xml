@@ -9,10 +9,12 @@
 <element key="kfps">
 </element>
 <screenContent id="zsearch_live">
-<button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.1')" x="16" y="88" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.2')" x="16" y="168" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.3')" x="16" y="248" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/81b62b99594dabbc" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/05d324fe3ca8b23f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.1')" x="16" y="88" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/2e0a4648ab6e707d" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.2')" x="16" y="168" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button x="16" y="248" height="72" width="144" alignment="Center" onClick="TriggerAction('zzs.w.0')" frameColor="#00000000" font="geist18" textColor="#FFF4B860" text=""/>
+<button x="168" y="248" height="72" width="144" alignment="Center" onClick="TriggerAction('zzs.w.1')" frameColor="#00000000" font="geist18" textColor="#FFF4B860" text=""/>
+<button x="320" y="248" height="72" width="144" alignment="Center" onClick="TriggerAction('zzs.w.2')" frameColor="#00000000" font="geist18" textColor="#FFF4B860" text=""/>
 <button x="16" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.1')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Space" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="168" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.2')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="ABC" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="320" y="332" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.k.3')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="DEF" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
@@ -25,5 +27,5 @@
 <button x="16" y="572" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.del')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Delete" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="168" y="572" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Filter" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="320" y="572" height="72" width="144" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzs.clr')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Clear" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
-<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Press ABC twice for B - Space for a space"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text="Recent - or type: ABC twice for B"/>
 </screenContent>

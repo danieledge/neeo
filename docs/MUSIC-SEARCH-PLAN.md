@@ -7,6 +7,12 @@
 > few seconds stalled it for 8 s), so it is one search per pause. The T9 matcher in src/search.js stays (tests, and
 > library matching of the exact letters). Tried and dropped: an English letter-pair model to guess letters, and a
 > dictionary from popular Spotify playlists.
+>
+> **20 Dec, later (Daniel chose them):** the names found guide the typing (`smart` in createSearch). Each key's
+> letters that continue the word being typed come first in its cycle and show in capitals on the key ("ghI" after BR;
+> the order is fixed at a key's first press), three suggested words finish the word (a tap puts it in with a space),
+> and before a key the rows show recent search picks (data/brain/search-recent.json) then recently played. Three
+> result rows now, the word line under them. Messages go in the centred foot line.
 
 # Music search on the remote: plan (20 Dec), built 20 Dec
 
