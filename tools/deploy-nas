@@ -21,7 +21,7 @@ NEEO_CONFIG="$HERE/data/config.yaml" node -e "import('./src/settings.js').catch(
 
 ssh "$NAS" "mkdir -p '$ROOT/app' '$ROOT/data/brain'"
 # code: HEAD as an archive, unpacked over a clean app dir
-git archive --format=tar HEAD src sim tools/fw deploy package.json package-lock.json .dockerignore \
+git archive --format=tar HEAD src sim admin tools/fw deploy package.json package-lock.json .dockerignore \
   | ssh "$NAS" "rm -rf '$ROOT/app.new' && mkdir '$ROOT/app.new' && tar -x -C '$ROOT/app.new' && rm -rf '$ROOT/app' && mv '$ROOT/app.new' '$ROOT/app'"
 
 # secrets: written through ssh's stdin, never on a command line
