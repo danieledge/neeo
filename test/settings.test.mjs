@@ -55,12 +55,12 @@ test('missing required parts and cross-checks', () => {
   delete raw.light_pause;
   raw.tv.art_watts = 200;
   raw.home_scene_row = ['movie', 'nope'];
-  raw.house_scenes[0].steps.push({ do: 'explode' });
+  const bad = raw.house_scenes[0].steps.push({ do: 'explode' }) - 1;
   const p = problems(raw);
   assert.ok(p.some((x) => x.startsWith('apple_tv.media: missing')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith('light_pause: missing')), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith('tv.art_watts (200) must not be above on_watts')), p.join('\n'));
-  assert.ok(p.some((x) => x.startsWith('house_scenes[0].steps[2].do: "explode" is not one of')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[0].steps[${bad}].do: "explode" is not one of`)), p.join('\n'));
   // the scene-row check runs only once the rest is valid
   const ok = example(); ok.home_scene_row = ['movie', 'nope'];
   assert.ok(problems(ok).some((x) => x.startsWith('home_scene_row[1]: "nope" is neither')));
@@ -68,4 +68,52 @@ test('missing required parts and cross-checks', () => {
 
 test('a missing file says what to do', () => {
   assert.throws(() => loadSettings('/nonexistent/config.yaml'), /copy config\.example\.yaml to data\/config\.yaml/);
+});
+
+test('Phase 2: providers and routes default to what the server always did', () => {
+  const raw = example();
+  delete raw.providers; delete raw.tv.keys; delete raw.tv.routes; delete raw.ir;
+  raw.house_scenes = raw.house_scenes.map((s) => ({ ...s, steps: s.steps.filter((x) => x.do !== 'ir') }));
+  const s = validate(raw);
+  assert.deepEqual(s.tv.routes, { nav: 'apple_tv', transport: 'apple_tv', volume: 'music', power: 'apple_tv' });
+  assert.equal(s.tv.keys, null);
+  assert.equal(s.providers.music, 'music_assistant');
+  assert.equal(s.providers.apple_tv, null); // config.js: appletv with a bridge_url, else ha
+  assert.deepEqual(s.ir.devices, {});
+  // the Phase 2 house: no power sensor, a Samsung for power and volume, IR
+  const sam = loadSettings(new URL('./configs/samsung-ha-only.yaml', import.meta.url).pathname);
+  assert.equal(sam.tv.power_sensor, null);
+  assert.equal(sam.tv.keys.style, 'samsung');
+  assert.equal(sam.ir.devices.projector.provider, 'neeo_brain');
+});
+
+test('Phase 2: bad keys, routes and IR devices are named by their path', () => {
+  const raw = example();
+  raw.tv.keys = { style: 'sony', remote: 'media_player.tv', map: { jump: 'X' } };
+  raw.tv.routes = { nav: 'kitchen', volume: 'ir:nothing', power: 'light.tv' };
+  raw.ir.devices.amp.target = null;
+  raw.ir.devices.projector.room = null;
+  raw.ir.devices.Bad = {};
+  raw.ir.devices.amp.commands.both = { action: 'remote.send_command', macro: 'POWER ON' };
+  const p = problems(raw);
+  for (const want of ['tv.keys.style: "sony" is not one of', 'tv.keys.remote: "media_player.tv" is not an entity id of remote.', 'tv.keys.map.jump: not a key',
+    'tv.routes.nav: "kitchen" is not apple_tv, tv, music', 'tv.routes.power: "light.tv" is not', 'ir.devices.Bad: not a device name',
+    'ir.devices.amp.commands.both: give either action (ha) or macro / recipe']) assert.ok(p.some((x) => x.startsWith(want)), `${want}\n${p.join('\n')}`);
+  // cross-checks run once the rest is valid
+  const r1 = example();
+  r1.tv.routes = { nav: 'tv', transport: 'music' };
+  delete r1.tv.keys;
+  const p1 = problems(r1);
+  for (const want of ['tv.routes.nav: "tv" needs tv.keys', 'tv.routes.transport: "music" is only for volume']) assert.ok(p1.some((x) => x.startsWith(want)), `${want}\n${p1.join('\n')}`);
+  const r2 = example();
+  r2.tv.routes = { volume: 'ir:nothing' };
+  r2.ir.devices.amp.target = null;
+  r2.ir.devices.projector.room = null;
+  const bad = r2.house_scenes[0].steps.push({ do: 'ir', device: 'toaster', command: 'on' }) - 1;
+  const p2 = problems(r2);
+  for (const want of ['ir.devices.amp.target: missing', 'ir.devices.projector: provider neeo_brain needs room and device', 'tv.routes.volume: no IR device "nothing"',
+    `house_scenes[0].steps[${bad}].device: "toaster" is not in ir.devices`])
+    assert.ok(p2.some((x) => x.startsWith(want)), `${want}\n${p2.join('\n')}`);
+  const r3 = example(); r3.tv.keys = { style: 'custom', remote: 'remote.x' };
+  assert.ok(problems(r3).some((x) => x.startsWith('tv.keys.map: style custom needs a map')));
 });

@@ -22,6 +22,19 @@ remote:
   ip: 192.168.1.31            # (optional) the remote's address, for the Firmware screen's Wi-Fi ping. Once the remote
                               #   has fetched firmware from us, the address it came from is used instead.
 
+# ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
+# All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.
+providers:
+  music: music_assistant      # the only music provider so far (library, queue, speakers)
+  apple_tv: appletv           # appletv = the pyatv bridge (apple_tv.bridge_url), Home Assistant while it is down;
+                              #   ha = Home Assistant's apple_tv integration only (the bridge is never contacted).
+                              #   Default: appletv when there is a bridge_url, else ha.
+  lights: ha                  # lights, scenes, cameras and the doorbell: Home Assistant
+  scenes: ha
+  cameras: ha
+  doorbell: ha
+  ir: ha                      # the default provider of an IR device (ha or neeo_brain); see "IR" below
+
 # ── the room the remote is in ───────────────────────────────────────────────────────────────────────────────────────
 room:
   name: Lounge                # as a title: headers, the volume popup, "With Lounge"
@@ -66,7 +79,10 @@ apple_tv:
 # ── the TV: on, art mode or off, from a power sensor on its socket ──────────────────────────────────────────────────
 # A TV's own entities rarely say whether anyone is watching, so the watts decide. Measure your own bands for a week.
 tv:
-  power_sensor: sensor.lounge_tv_socket_power   # watts on the TV's socket
+  power_sensor: sensor.lounge_tv_socket_power   # (optional) watts on the TV's socket. Without it: `entity` below says
+                                                #   on / off, else the Apple TV's own state.
+  # entity: media_player.lounge_tv            # (optional) the TV's own entity (media_player / remote / switch), for
+                                              #   on / off when there is no power sensor
   on_watts: 90                # (optional, 95) at or above: the TV is on
   art_watts: 20               # (optional, 25) at or above, and below on_watts: art mode (a Samsung Frame)
   dip_floor: 55               # (optional, 60) while on, a dip that stays at or above this is a dark scene, not art...
@@ -74,6 +90,29 @@ tv:
   frame_screen: input_select.frame_mode   # (optional) a Frame's Auto / On / Off select: dashboard or artwork
   ha_dash_url: http://192.168.1.20:5179   # (optional) ha-dash, for the painting's name and Netflix's real title.
                                           #   Env HA_DASH_URL wins.
+  # The TV's own remote in Home Assistant (optional). style names the remote's keys as that integration's commands:
+  #   appletv    up, select, menu, home, play_pause, skip_forward ... (HA apple_tv)
+  #   samsung    KEY_UP, KEY_ENTER, KEY_RETURN, KEY_VOLUP, KEY_POWER ... (HA samsungtv)
+  #   androidtv  DPAD_UP, DPAD_CENTER, BACK, VOLUME_UP, POWER ... (HA androidtv_remote)
+  #   custom     only what `map` gives
+  # map (optional, any style): per key, a command name, or a full action. Keys: up down left right ok back home menu
+  # cc apps info guide ch_up ch_down play_pause play pause fwd rew next previous vol_up vol_down mute power power_on
+  # power_off. power_on / power_off in the map are used for POWER; without them, the remote entity's turn_on / turn_off.
+  keys:
+    style: samsung
+    remote: remote.lounge_tv
+    map:
+      apps: KEY_HOME                                                   # a command name of its own
+      guide: { action: script.turn_on, target: script.lounge_tv_guide }   # or any Home Assistant action
+  # Where each group of the remote's TV keys goes (optional; the defaults are what this server always did):
+  #   apple_tv  the Apple TV (bridge, or Home Assistant)       tv     the TV's remote above (tv.keys)
+  #   music     the Music Assistant speaker (volume only)        none   nowhere
+  #   ir:<device>  an IR device of ir.devices                    or an entity: media_player.x, remote.x, switch.x
+  routes:
+    nav: apple_tv             # (apple_tv) arrows, OK, BACK, MENU
+    transport: apple_tv       # (apple_tv) play / pause, forward, rewind
+    volume: music             # (music) VOL+ / VOL- / MUTE while the TV is on (music = apple_tv.volume_player)
+    power: apple_tv           # (apple_tv) POWER: waking the Apple TV wakes the TV over HDMI-CEC
 
 # ── lights and scenes ───────────────────────────────────────────────────────────────────────────────────────────────
 lights:                       # (optional) the Lights screen's rows, in order
@@ -128,6 +167,7 @@ doorbell:
 #   { do: atv.app, id: com.netflix.Netflix }              start an Apple TV app (once the TV is on)
 #   { do: music.resume, player: lounge_speaker, join: [] }   group those speakers with it and play its queue
 #   { do: music.pause.all }                               pause every `downstairs` speaker that plays, and the Apple TV
+#   { do: ir, device: amp, command: power_on }            one command of an IR device (ir.devices below)
 # screen: where the remote goes after the press (atv, np, home). icon: a glyph of tools/fw/glyphs.mjs.
 house_scenes:
   - key: movie
@@ -137,6 +177,7 @@ house_scenes:
     steps:
       - { do: lights, set: { light.lounge_ceiling: 0, light.lounge_reading: 0, light.lounge_lamps: 20 } }
       - { do: tv, on: true }
+      - { do: ir, device: amp, command: power_on }
   - key: music
     name: Music
     icon: music
@@ -159,13 +200,39 @@ house_scenes:
       - { do: ha, service: script.turn_on, entity: script.evening_lights }
 home_scene_row: [movie, scene.lounge_bright, scene.lounge_cosy, evening]   # (optional, at most 4) keys or scene ids
 
-# ── IR (NOT WIRED YET: Phase 2, docs/GENERIC-RELEASE-PLAN.md "IR") ──────────────────────────────────────────────────
-# Accepted and ignored for now. The plan: a key or button names an action, and a provider turns it into IR.
-#   provider ha:         any Home Assistant action (remote.send_command on a Broadlink or ESPHome blaster, SmartIR)
-#   provider neeo_brain: a recipe or device macro the stock brain still has (needs the brain left on)
+# ── IR ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# The remote has no IR emitter: a key, a route or a scene step names an IR device and a command, and the device's
+# provider sends it (docs/GENERIC-RELEASE-PLAN.md "IR"):
+#   ha          any Home Assistant action. A named command is remote.send_command { device, command } on the device's
+#               blaster (target), as learned there (Broadlink, ESPHome ...).
+#   neeo_brain  a macro or recipe the stock NEEO brain still has from the NEEO app (the brain must stay on). UNTESTED:
+#               written from the brain's documented REST API, not yet run against a brain with IR devices.
+# template (optional): the device's usual commands, so they need no listing. Their names:
+#   tv         power power_on power_off volume_up volume_down mute up down left right ok back menu home play_pause play
+#              pause fast_forward rewind next previous channel_up channel_down info guide input
+#   amp, soundbar   power power_on power_off volume_up volume_down mute input
+#   projector  power power_on power_off up down left right ok back menu input
+#   With ha they are sent under those names; with neeo_brain as NEEO's macro names (POWER ON, VOLUME UP, CURSOR UP ...).
+# commands (optional): add or rename commands: a name (the blaster's / brain's), or a full action.
+# Use them: tv.routes (volume: ir:amp, power: ir:projector), a house scene step { do: ir, device, command }, or the
+# action ir:<device>:<command> from any button.
 ir:
+  neeo_brain:                 # (optional) where the stock brain is, for provider neeo_brain
+    host: 192.168.1.30        # (optional, brain.ip)
+    port: 3000                # (optional, 3000)
   devices:
-    tv:
-      power: { provider: ha, action: remote.send_command, target: remote.lounge_ir, data: { device: tv, command: power } }
-    amp:
-      power: { provider: neeo_brain, device: Amplifier, macro: POWER ON }
+    amp:                                  # an amplifier on a Broadlink blaster through Home Assistant
+      provider: ha
+      template: amp
+      target: remote.lounge_broadlink     # the blaster's remote entity
+      device: amp                         # the device name its codes were learned under
+      commands:
+        input_tv: hdmi1                   # a command of its own, under the blaster's name for it
+        power: { action: remote.send_command, target: remote.lounge_broadlink, data: { device: amp, command: power, num_repeats: 2 } }
+    projector:                            # a projector the stock brain still knows (its room and device as in the NEEO app)
+      provider: neeo_brain
+      template: projector
+      room: Lounge
+      device: Projector
+      commands:
+        movie: { recipe: Watch a movie }  # a recipe of the room instead of a macro

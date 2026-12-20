@@ -1,0 +1,18 @@
+<element key="kclock">15:00</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zcam_live">
+<button image="neeo/c/a5a6f0515135ea17" placeholderText="." placeholderTextColor="#FF28384E" onClick="TriggerAction('zzcam.refresh')" x="16" y="8" width="448" height="336" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView x="16" y="352" height="26" width="448" alignment="Center" font="geist15" textColor="#FFBEC4CC" text="Couldn't get a picture"/>
+<textView x="16" y="384" height="24" width="448" alignment="Center" font="geist15" textColor="#FFBEC4CC" text="Last ring today 14:59"/>
+<textView x="16" y="410" height="24" width="448" alignment="Center" font="geist15" textColor="#FFFFBF5E" text=""/>
+<button x="16" y="448" height="72" width="448" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.refresh')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="Refresh" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="16" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.prev')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="Door" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="246" y="532" height="72" width="218" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzcam.next')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" font="geist22" text="Door" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Left and right: camera"/>
+</screenContent>

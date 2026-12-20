@@ -1,0 +1,50 @@
+<element key="kclock">15:00</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zqueue_live">
+<button x="16" y="8" height="72" width="141" onClick="TriggerAction('zzq.shuffle')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14" icoFont="ico28" icoChar="#e117" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA" alignment="Center" verticalPadding="4" font="geist15" text="Shuffle" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="170" y="8" height="72" width="141" onClick="TriggerAction('zzq.repeat')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14" icoFont="ico28" icoChar="#e118" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA" alignment="Center" verticalPadding="4" font="geist15" text="Repeat" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button x="323" y="8" height="72" width="141" onClick="TriggerAction('zzq.clear')" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14" icoFont="ico28" icoChar="#e122" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA" alignment="Center" verticalPadding="4" font="geist15" text="Clear" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<button image="neeo/c/199bd64abc12ec51" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.0')" x="16" y="92" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="92" height="72" width="368" onClick="TriggerAction('zzq.ok.0')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="108" height="40" width="4" value="100"/>
+<textView backgroundColor="#FF28384E" x="118" y="102" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Harbour Lights"/>
+<textView backgroundColor="#FF28384E" x="118" y="130" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Now playing"/>
+<textView backgroundColor="#FF28384E" x="396" y="117" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:01"/>
+<button image="neeo/c/924ba1bd7bfa9075" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.1')" x="16" y="172" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="172" height="72" width="368" onClick="TriggerAction('zzq.ok.1')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="188" height="40" width="4" value="0"/>
+<textView backgroundColor="#FF28384E" x="118" y="182" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Lantern Song"/>
+<textView backgroundColor="#FF28384E" x="118" y="210" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Mira Holt"/>
+<textView backgroundColor="#FF28384E" x="396" y="197" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:02"/>
+<button image="neeo/c/8a5fc311b8b7b50b" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.2')" x="16" y="252" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="252" height="72" width="368" onClick="TriggerAction('zzq.ok.2')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="268" height="40" width="4" value="0"/>
+<textView backgroundColor="#FF28384E" x="118" y="262" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Slow River"/>
+<textView backgroundColor="#FF28384E" x="118" y="290" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Ada Vance"/>
+<textView backgroundColor="#FF28384E" x="396" y="277" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:03"/>
+<button image="neeo/c/7967935c62f9b550" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.3')" x="16" y="332" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="332" height="72" width="368" onClick="TriggerAction('zzq.ok.3')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="348" height="40" width="4" value="0"/>
+<textView backgroundColor="#FF28384E" x="118" y="342" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Copper Sky"/>
+<textView backgroundColor="#FF28384E" x="118" y="370" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Mira Holt"/>
+<textView backgroundColor="#FF28384E" x="396" y="357" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:04"/>
+<button image="neeo/c/a821ab3357579262" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.4')" x="16" y="412" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="412" height="72" width="368" onClick="TriggerAction('zzq.ok.4')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="428" height="40" width="4" value="0"/>
+<textView backgroundColor="#FF28384E" x="118" y="422" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Long Weekend"/>
+<textView backgroundColor="#FF28384E" x="118" y="450" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="The Example Trio"/>
+<textView backgroundColor="#FF28384E" x="396" y="437" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:05"/>
+<button image="neeo/c/d5f34caad7ab18ae" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzq.ok.5')" x="16" y="492" width="72" height="72" frameColor="#00000000"/>
+<button x="96" y="492" height="72" width="368" onClick="TriggerAction('zzq.ok.5')" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="104" y="508" height="40" width="4" value="0"/>
+<textView backgroundColor="#FF28384E" x="118" y="502" height="26" width="270" alignment="Left" font="geist18" textColor="#FFF8F9FA" text="Paper Moon Waltz"/>
+<textView backgroundColor="#FF28384E" x="118" y="530" height="22" width="270" alignment="Left" font="geist15" textColor="#FFBEC4CC" text="Ada Vance"/>
+<textView backgroundColor="#FF28384E" x="396" y="517" height="22" width="56" alignment="Right" font="geist15" textColor="#FFBEC4CC" text="3:06"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text=""/>
+</screenContent>

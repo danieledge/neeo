@@ -1,0 +1,27 @@
+<element key="kclock">21:30</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zrooms_live">
+<button x="16" y="8" height="148" width="176" onClick="TriggerAction('zzr.ok.0')" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e114" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Den" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<textView backgroundColor="#FF212021" x="24" y="122" height="22" width="160" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Playing"/>
+<textView x="200" y="54" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="30"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0E0E0E" frameColor="#FF0E0E0E" x="208" y="98" height="6" width="72" value="30"/>
+<button x="300" y="46" height="72" width="72" onClick="TriggerAction('zzr.vd.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
+<button x="314" y="60" height="44" width="44" onClick="TriggerAction('zzr.vd.0')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<button x="388" y="46" height="72" width="72" onClick="TriggerAction('zzr.vu.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
+<button x="402" y="60" height="44" width="44" onClick="TriggerAction('zzr.vu.0')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<button x="16" y="172" height="148" width="176" onClick="TriggerAction('zzr.ok.1')" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e114" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Study" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
+<textView backgroundColor="#FF212021" x="24" y="286" height="22" width="160" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="With Den"/>
+<textView x="200" y="218" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="37"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF0C0C0C" frameColor="#FF0C0C0C" x="208" y="262" height="6" width="72" value="37"/>
+<button x="300" y="210" height="72" width="72" onClick="TriggerAction('zzr.vd.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
+<button x="314" y="224" height="44" width="44" onClick="TriggerAction('zzr.vd.1')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<button x="388" y="210" height="72" width="72" onClick="TriggerAction('zzr.vu.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF292829" activeIcoColor="#FF212021"/>
+<button x="402" y="224" height="44" width="44" onClick="TriggerAction('zzr.vu.1')" backgroundColor="#FF292829" activeBackgroundColor="#FF212021" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF5F1E8" activeIcoColor="#FFF5F1E8"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Left and right: volume - Hold OK: music here"/>
+</screenContent>

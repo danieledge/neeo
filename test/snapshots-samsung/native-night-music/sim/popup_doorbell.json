@@ -1,0 +1,87 @@
+{
+ "id": "doorbell",
+ "deps": [
+  "door"
+ ],
+ "els": [
+  {
+   "t": "rect",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 800,
+   "bg": "#0c0d11"
+  },
+  {
+   "t": "rect",
+   "x": 8,
+   "y": 88,
+   "w": 464,
+   "h": 512,
+   "bg": "#1f2127",
+   "r": 18
+  },
+  {
+   "t": "text",
+   "x": 24,
+   "y": 100,
+   "w": 432,
+   "h": 34,
+   "text": "Someone is at the door",
+   "size": "l",
+   "bold": true,
+   "color": "#f5f1e8"
+  },
+  {
+   "t": "text",
+   "x": 24,
+   "y": 136,
+   "w": 432,
+   "h": 22,
+   "text": "Rang Today 18:30",
+   "size": "s",
+   "color": "#8a8780"
+  },
+  {
+   "t": "img",
+   "x": 16,
+   "y": 172,
+   "w": 448,
+   "h": 336,
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/cam/camera.den_door?w=448&h=336&t=359559720",
+   "live": 2000,
+   "r": 14
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 524,
+   "w": 448,
+   "h": 64,
+   "a": "door.dismiss",
+   "then": "go:cam/camera.den_door",
+   "text": "All cameras",
+   "icon": "camera",
+   "bg": "#2a2c33",
+   "fg": "#f5f1e8",
+   "r": 14,
+   "size": "s"
+  },
+  {
+   "t": "text",
+   "x": 16,
+   "y": 596,
+   "w": 448,
+   "h": 20,
+   "text": "BACK closes",
+   "size": "label",
+   "align": "center",
+   "color": "#8a8780"
+  }
+ ],
+ "keys": {
+  "BACK": "door.dismiss",
+  "OK": "door.dismiss",
+  "HOME": "door.dismiss"
+ }
+}

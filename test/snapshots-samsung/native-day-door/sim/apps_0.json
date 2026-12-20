@@ -1,0 +1,183 @@
+{
+ "id": "apps/0",
+ "bg": "#33465f",
+ "bgImg": "http://192.0.2.20:3210/img/snapshotkey0000000000000/bg?theme=day&w=480&h=800",
+ "theme": "day",
+ "w": 480,
+ "h": 800,
+ "top": 40,
+ "title": "Apps",
+ "deps": [
+  "atv"
+ ],
+ "els": [
+  {
+   "t": "btn",
+   "x": 0,
+   "y": 40,
+   "w": 64,
+   "h": 56,
+   "a": "back",
+   "icon": "back",
+   "bg": "transparent",
+   "fg": "#dee1e5",
+   "nf": true
+  },
+  {
+   "t": "text",
+   "x": 64,
+   "y": 48,
+   "w": 352,
+   "h": 40,
+   "text": "Apps",
+   "size": "l",
+   "bold": true,
+   "color": "#f8f9fa"
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:Netflix",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/tile?text=Netflix&accent=%2300a2a2&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 168.66666666666666,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:YouTube",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/tile?text=YouTube&accent=%231db954&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 321.3333333333333,
+   "y": 104,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:Example Player",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/tile?text=Example%20Player&accent=%23ff0000&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  },
+  {
+   "t": "btn",
+   "x": 16,
+   "y": 244,
+   "w": 142.66666666666666,
+   "h": 128,
+   "a": "atv.app:Sample Sports",
+   "then": "go:atv",
+   "pl": true,
+   "src": "http://192.0.2.20:3210/img/snapshotkey0000000000000/tile?text=Sample%20Sports&accent=%231db954&bg=%2328384e&ink=%23f8f9fa&w=143&h=128",
+   "bg": "#28384e",
+   "r": 18,
+   "on": false,
+   "fs": false
+  }
+ ],
+ "keys": {
+  "VOLUP": "atv.vol+",
+  "VOLDOWN": "atv.vol-",
+  "MUTE": "music.mute",
+  "HOME": "home",
+  "BACK": "back",
+  "CHUP": "noop",
+  "CHDOWN": "noop"
+ },
+ "edges": {
+  "down": null,
+  "right": null,
+  "up": null,
+  "left": null
+ },
+ "swipe": {
+  "right": "back"
+ },
+ "focus": {
+  "items": [
+   {
+    "k": "atv.app:Netflix",
+    "el": 2,
+    "ok": "atv.app:Netflix",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:Sample Sports"
+    },
+    "left": null,
+    "right": {
+     "to": "atv.app:YouTube"
+    }
+   },
+   {
+    "k": "atv.app:YouTube",
+    "el": 3,
+    "ok": "atv.app:YouTube",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:Sample Sports"
+    },
+    "left": {
+     "to": "atv.app:Netflix"
+    },
+    "right": {
+     "to": "atv.app:Example Player"
+    }
+   },
+   {
+    "k": "atv.app:Example Player",
+    "el": 4,
+    "ok": "atv.app:Example Player",
+    "long": null,
+    "then": "go:atv",
+    "up": null,
+    "down": {
+     "to": "atv.app:Sample Sports"
+    },
+    "left": {
+     "to": "atv.app:YouTube"
+    },
+    "right": null
+   },
+   {
+    "k": "atv.app:Sample Sports",
+    "el": 5,
+    "ok": "atv.app:Sample Sports",
+    "long": null,
+    "then": "go:atv",
+    "up": {
+     "to": "atv.app:Netflix"
+    },
+    "down": null,
+    "left": null,
+    "right": null
+   }
+  ],
+  "start": "atv.app:Netflix",
+  "first": "atv.app:Netflix",
+  "last": "atv.app:Sample Sports"
+ }
+}

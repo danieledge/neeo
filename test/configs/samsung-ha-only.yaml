@@ -1,0 +1,113 @@
+# A second made-up house for the tests (Phase 2 of the generic release): nothing here exists. "Birch House", its den
+# and every entity below are invented; 192.0.2.x is the documentation range (RFC 5737), never a real brain.
+#
+#  - the Apple TV through Home Assistant only (providers.apple_tv: ha): no pyatv bridge, keys on its remote entity,
+#    apps from its media_player's source list;
+#  - a Samsung TV with its own remote entity (tv.keys style samsung) for POWER and VOL; no power sensor, on / off from
+#    its media_player (tv.entity);
+#  - a soundbar on a Broadlink blaster through Home Assistant, and a projector the stock NEEO brain still knows (IR).
+# Rendered by test/snapshot.test.mjs (suite samsung) and routed key by key by test/routing.test.mjs.
+
+server:
+  public_host: 192.0.2.20     # made up: the baselines must not hold this machine's address
+  port: 3210
+  timezone: Europe/Berlin
+
+providers:
+  apple_tv: ha
+  ir: ha
+
+room:
+  name: Den
+  lights_group: ground floor
+
+music:
+  player: den_speaker
+  ha_entity: media_player.den_speaker
+  rooms:
+    - { id: den_speaker, name: Den }
+    - { id: study_speaker, name: Study }
+  downstairs: [den_speaker, study_speaker]
+
+apple_tv:
+  media: media_player.den_apple_tv
+  remote: remote.den_apple_tv
+  favourite_apps: [Netflix, YouTube]
+  quick_apps:
+    - { key: netflix, label: Netflix, name: Netflix, id: com.netflix.Netflix }
+    - { key: youtube, label: YouTube, name: YouTube, id: com.google.ios.youtube }
+
+tv:
+  entity: media_player.den_samsung
+  keys:
+    style: samsung
+    remote: remote.den_samsung
+    map:
+      guide: { action: script.turn_on, target: script.den_tv_guide }
+  routes:
+    nav: apple_tv
+    transport: apple_tv
+    volume: tv
+    power: tv
+
+lights:
+  - { id: light.den_ceiling, name: Ceiling }
+  - { id: light.den_lamp, name: Lamp, on_off: true }
+scenes:
+  - { id: scene.den_cinema, name: Cinema, icon: tv }
+light_pause:
+  timer: timer.den_lights_paused
+  pause: script.den_pause_lights
+  resume: script.den_resume_lights
+all_off: [light.den_ceiling, light.den_lamp, light.hall]
+
+cameras:
+  - { id: camera.den_door, name: Door }
+doorbell:
+  ring: event.den_doorbell
+  camera: camera.den_door
+  lcd_text: text.den_doorbell_message
+  lcd_select: select.den_doorbell_message
+  replies:
+    - { label: Coming, text: COMING }
+    - { label: Leave it, option: LEAVE PACKAGE AT DOOR }
+
+ir:
+  neeo_brain: { host: 192.0.2.10 }
+  devices:
+    soundbar:
+      provider: ha
+      template: soundbar
+      target: remote.den_broadlink
+      device: soundbar
+      commands:
+        input_tv: hdmi_arc
+    projector:
+      provider: neeo_brain
+      template: projector
+      room: Den
+      device: Projector
+      commands:
+        cinema: { recipe: Watch a film }
+        lens: { macro: LENS MEMORY 1 }
+
+house_scenes:
+  - key: movie
+    name: Movie
+    icon: tv
+    screen: atv
+    steps:
+      - { do: lights, set: { light.den_ceiling: 0, light.den_lamp: 100 } }
+      - { do: tv, on: true }
+      - { do: ir, device: soundbar, command: power_on }
+      - { do: ir, device: projector, command: cinema }
+  - key: night
+    name: Night
+    icon: power
+    screen: home
+    steps:
+      - { do: music.pause.all }
+      - { do: tv, on: false }
+      - { do: ir, device: soundbar, command: power_off }
+      - { do: lights.off, ids: downstairs }
+home_scene_row: [movie, scene.den_cinema, night]

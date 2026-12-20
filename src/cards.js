@@ -28,7 +28,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFile } from 'node:fs';
 import { ICONS } from './icons.js';
-import { ha } from './ha.js';
+import { cameraStill } from './providers/ha.js';
 import { maUrl } from './ma.js';
 import { to4zl, toJpeg, ditherOn } from './fourzl.js';
 import { CAMERAS, DOORBELL, PORT, PUBLIC_HOST } from './config.js';
@@ -154,7 +154,7 @@ const shotBufs = new Map(); // 'cam:<entity>|s<ms>' -> Promise<Buffer>
 export function camShot(entity, key) {
   if (!CAMERAS.some((c) => c.id === entity) && entity !== DOORBELL.camera) return Promise.reject(new Error('bad camera'));
   const u = `cam:${entity}|${key}`;
-  const p = ha.fetchBuffer(`/api/camera_proxy/${entity}`).then((buf) => { if (buf.length < 1000) throw new Error('empty snapshot'); return buf; });
+  const p = cameraStill(entity).then((buf) => { if (buf.length < 1000) throw new Error('empty snapshot'); return buf; });
   shotBufs.set(u, p);
   p.catch(() => shotBufs.delete(u));
   const mine = [...shotBufs.keys()].filter((k) => k.startsWith(`cam:${entity}|`));
@@ -171,7 +171,7 @@ function source(u) {
       // cam:<entity>|<time bucket>: a snapshot through HA; the bucket makes a new card (and URL) when it should refresh
       const entity = u.slice(4).split('|')[0];
       if (!CAMERAS.some((c) => c.id === entity) && entity !== DOORBELL.camera) throw new Error('bad camera');
-      return ha.fetchBuffer(`/api/camera_proxy/${entity}`);
+      return cameraStill(entity);
     }
     if (!allowed(u)) throw new Error('source not allowed');
     const r = await fetch(u, { signal: AbortSignal.timeout(8000) });

@@ -181,26 +181,5 @@ export async function activeQueue(playerId) {
 export async function queueItems(queueId, offset = 0, limit = 50) {
   return maCall('player_queues/items', { queue_id: queueId, limit, offset });
 }
-/** option: play | replace | next | add | replace_next */
-export async function playMedia(queueId, media, option = 'play', startItem) {
-  return maCall('player_queues/play_media', { queue_id: queueId, media, option, ...(startItem ? { start_item: startItem } : {}) }, 30_000);
-}
-export const playIndex = (queueId, index) => maCall('player_queues/play_index', { queue_id: queueId, index });
-export const clearQueue = (queueId) => maCall('player_queues/clear', { queue_id: queueId });
-export const setShuffle = (queueId, on) => maCall('player_queues/shuffle', { queue_id: queueId, shuffle_enabled: on });
-export const setRepeat = (queueId, mode) => maCall('player_queues/repeat', { queue_id: queueId, repeat_mode: mode });
-export const transferQueue = (sourceQueueId, targetQueueId) =>
-  maCall('player_queues/transfer', { source_queue_id: sourceQueueId, target_queue_id: targetQueueId, auto_play: true });
-
-/**
- * Spotify allows one stream at a time; a failed start can leave the slot held with nothing playing.
- * If no queue is playing, reload the Spotify provider (same fix as ha-dash /api/ma/recover).
- */
-export async function recoverSpotify() {
-  const queues = await maCall('player_queues/all');
-  if (queues.some((q) => q.state === 'playing')) return false;
-  const providers = await maCall('config/providers');
-  const spotify = providers.filter((p) => p.domain === 'spotify' && p.enabled);
-  for (const p of spotify) await maCall('config/providers/reload', { instance_id: p.instance_id }, 45_000);
-  return spotify.length > 0;
-}
+// Commands (play_media, shuffle, repeat, transfer, set_members, the Spotify recovery ...) are the music role's:
+// src/providers/music_assistant.js, through the sink.

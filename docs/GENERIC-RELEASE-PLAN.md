@@ -3,7 +3,7 @@
 Goal: someone with a NEEO remote (and its brain, used once for pairing) runs one container, opens a web page, picks
 their Home Assistant entities, and gets this remote experience. Nothing in the code names this house.
 
-## Where we are (19 Dec)
+## Where we are (19 Dec; Phases 1 and 2 done 20 Dec)
 
 Already generic: the brain protocol (`brain.js`, standalone mode, no brain needed after pairing), the picture pipeline
 (`cards.js`, `fourzl.js`, RGB565 dither), the gui_xml/guidata engine and its firmware rules, the firmware gate, the
@@ -57,7 +57,7 @@ home: [ hero, tv, music, library, lights, cameras, scenes ]   # order of the Hom
 Our house becomes one example config. Its personal parts (Frame art-mode, ha-dash, the light-pause timer) become
 optional "extras" that switch on only when configured.
 
-## IR (20 Dec: not used in this house, but most NEEO owners relied on it)
+## IR (20 Dec: not used in this house, but most NEEO owners relied on it; wired in Phase 2)
 
 The remote has no IR emitter of its own (no IR code in the 0.53.8 image); every IR command came from the brain's
 blasters, driven by the NEEO app's device setup. So IR is a provider like any other: a button sends an action, the
@@ -69,9 +69,11 @@ provider turns it into IR.
   recipes and device macros set up before the NEEO cloud closed (`/v1/projects/home/rooms/<room>/devices/<device>/
   macros/<macro>/trigger`, as documented for the old brain API; to verify on a stock brain). No rooting needed. The admin page can list them from the brain so they can be picked as
   buttons. Its IR codes are frozen (no new devices without the dead NEEO cloud, unless the owner runs NEEO-Meta-Plus).
-- In config a key or button names an action, e.g. `{ ir: { provider: ha, action: remote.send_command, target:
-  remote.lounge_ir, data: { device: tv, command: power } } }` or `{ ir: { provider: neeo_brain, device: TV, macro:
-  POWER ON } }`. Device templates (TV, amp, projector with their usual keys) make the common case one line.
+- In config (as built in Phase 2): `ir.devices.<name>` with a provider, a template (tv, amp, soundbar, projector: their
+  usual commands) and `commands` (a name on the blaster / brain, or a full action such as `{ action:
+  remote.send_command, target: remote.lounge_ir, data: { device: tv, command: power } }` or `{ macro: POWER ON }` /
+  `{ recipe: Watch TV }`). Bound by `tv.routes` (`volume: ir:amp`, `power: ir:projector`), a house scene step `{ do: ir,
+  device, command }`, or the action `ir:<device>:<command>` on any button.
 - Test plan: the brain API path is only verifiable on a stock brain with configured devices (ours has none: no IR here),
   so it needs a beta owner; the HA path can be tested with any HA `remote` entity in a dry-run mode.
 
@@ -81,7 +83,7 @@ provider turns it into IR.
 |---|---|---|
 | 0 | Standalone brain, container, dev/prod switch | **done 19 Dec** |
 | 1 | Pull every constant out of `config.js`, `controller.js`, `ui.js` into `data/config.yaml` with a schema and defaults; our house runs from its own config with no visible change | **done 20 Dec** (see Phase 1 below) |
-| 2 | Providers: `ha` for lights/scenes/media/cameras/events and IR (see IR); `music_assistant`, `appletv` and `neeo_brain` (the brain's IR recipes) optional. The controller talks to roles, not entity ids | the house config works with the Apple TV through HA only |
+| 2 | Providers: `ha` for lights/scenes/media/cameras/events and IR (see IR); `music_assistant`, `appletv` and `neeo_brain` (the brain's IR recipes) optional. The controller talks to roles, not entity ids | **done 20 Dec** (see Phase 2 below; `neeo_brain` untested) |
 | 3 | Screens from config: Home tiles, scene buttons, room list, labels; split `ui.js` by screen | a second, made-up house config renders without code changes |
 | 4 | Web admin: pairing wizard, entity picker, screen editor with the simulator, logs | a new user pairs and configures without editing files |
 | 5 | Packaging: GHCR image, HA add-on repo, README, example configs, a fresh-install test on a clean VM | someone else installs it |
@@ -111,6 +113,39 @@ screen set. Phases 2 and 4 can run in parallel once 1 is in.
 - **Left for later.** Frame / art-mode wording and drawing, the ha-dash Netflix and painting extras (now off without
   `tv.ha_dash_url`), `en-GB` formatting, the screen set itself (Phase 3), `deploy/compose.yml`'s NAS address and
   the Dockerfile's `TZ` (Phase 5 packaging), `sim/` titles.
+
+## Phase 2: what was done (20 Dec)
+
+- **Roles and providers** in `src/providers/` (KNOWLEDGE §12 "Providers"): the controller's `run()` and the house
+  scenes ask roles (music, the Apple TV, the TV's keys, lights, scenes, the doorbell, IR); each role's provider comes
+  from `providers:`; every write leaves through one sink with four doors (`ha`, `ma`, `bridge`, `http`), which tests and
+  `NEEO_DRYRUN=1` swap for a recorder. Camera stills go through the `ha` provider; the screens' state reads still use
+  `ha.state` / `atv.js` directly (Phase 3 territory).
+- **TV key styles** (idea credited to CarolinaControl/neeo-revived-ha-addon): `tv.keys { style: appletv | samsung |
+  androidtv | custom, remote, map }`, and `tv.routes { nav, transport, volume, power }` send each key group to the
+  Apple TV, the TV's remote, the music, IR, an entity or nowhere.
+- **IR** as specified above: `ha` (tested with fakes) and `neeo_brain` (written from the documented brain API, untested).
+- **Verification:** this house's snapshots are byte-identical; a routing test presses every key and action in a
+  scratch copy and records the calls at the transport: the house and the example give the same calls as the Phase 1
+  code, and a second made-up house (`test/configs/samsung-ha-only.yaml`: Apple TV through HA only, a Samsung TV for
+  POWER and VOL, no power sensor, IR through HA and the brain) renders (snapshot suite `samsung`) and routes every key
+  to the right service. The house config also routes cleanly with `providers.apple_tv: ha` (the plan's "done when").
+- **Decisions.**
+  - Defaults keep the old behaviour exactly; `tv.keys` alone changes nothing until a route names `tv` (explicit over
+    magic). `data/config.yaml` needed no change.
+  - `apple_tv` stays required: the screens assume an Apple TV. `tv.power_sensor` became optional, with `tv.entity`.
+  - `providers.apple_tv: ha` ignores the bridge even when `ATV_BRIDGE_URL` is set; without a bridge the cached app list
+    (`data/atv-apps.json`) is not loaded.
+  - The music role has one provider (`music_assistant`): the Library, Queue and Speakers screens are MA's. An `ha`
+    music provider (a plain media_player) is Phase 3 with the screens.
+  - `NEEO_DRYRUN=1` now covers the simulator's `/api/action` too (the sink logs instead of sending).
+  - One behaviour fix: a quick app pressed while the bridge's app list is empty sent its bundle id to HA's
+    `select_source`; it now sends the app's name.
+- **Left for Phase 3 / later.** Labels still say "Apple TV" whatever the routes; a house without an Apple TV; an `ha`
+  music provider; binding a hard key per screen to IR (gui_xml keys are per screen); the screens' state reads through
+  roles; a `media_player` TV's own app list. Phase 4: the admin page can list the brain's macros and recipes
+  (`neeo_brain.js` `catalogue()` is there) and the entities for the routes. The brain path needs a beta owner with IR
+  devices to confirm the URLs and the project's shape.
 
 ## Rules for the public code
 

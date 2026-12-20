@@ -1,0 +1,25 @@
+// The TV's own remote in Home Assistant (config tv.keys): each key becomes remote.send_command with the command its
+// style names (providers/keys.js STYLES: appletv, samsung, androidtv, or custom from tv.keys.map), or the full action
+// the map gives for it. Power: power_on / power_off from the map if it has them, else the remote entity's own
+// turn_on / turn_off (samsungtv and androidtv_remote both support it).
+import { keyCommand } from './keys.js';
+
+export function tvKeysProvider({ cfg, haP }) {
+  const { style, remote, map = {} } = cfg;
+  function send(key, hold = false) {
+    const k = keyCommand(style, key, map, hold);
+    if (!k) throw new Error(`the TV's remote (${style}) has no key ${key}`);
+    if (k.action) return haP.action(k.action.action, k.action.target ?? remote, k.action.data);
+    return haP.remote.send(remote, k.command, k.data);
+  }
+  return {
+    style,
+    press: send,
+    has: (key) => !!keyCommand(style, key, map),
+    power(on) {
+      const own = on ? 'power_on' : 'power_off';
+      if (map[own] != null) return send(own);
+      return haP.remote.power(remote, on);
+    }
+  };
+}

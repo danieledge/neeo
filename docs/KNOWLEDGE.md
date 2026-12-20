@@ -1693,3 +1693,58 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   `test/snapshots/`, public) and `house` (data/config.yaml, baseline in `data/snapshots/`, private). The house
   baseline was recorded from the code before Phase 1 and is identical after it. `SNAP_UPDATE=1 npm test` records a
   new baseline after an intended change.
+
+### Providers (Phase 2 of the generic release, 20 Dec)
+
+- **Roles, not services.** The controller asks a role to act; the config picks the provider; every write leaves
+  through one sink (`src/providers/sink.js`: `ha`, `ma`, `bridge`, `http` doors). `src/providers/`:
+  `index.js` (`createRoles`: the roles and the key routes), `ha.js` (lights, scenes, scripts, media players, remotes,
+  doorbell LCD, any action, camera stills), `music_assistant.js` (every MA command; the reads stay in `ma.js`),
+  `appletv.js` (bridge first, HA while it is down; or HA only), `keys.js` (key names, groups, the key styles),
+  `tvkeys.js` (`tv.keys`), `ir.js` (IR devices and templates), `neeo_brain.js` (the stock brain's REST API, untested),
+  `record.js` (a recording sink for tests).
+- **Config** (all optional, defaults = what the server always did): `providers:` (music `music_assistant`; apple_tv
+  `appletv` | `ha`, default appletv with a `bridge_url`, else ha; lights / scenes / cameras / doorbell `ha`; ir `ha` |
+  `neeo_brain`), `tv.power_sensor` now optional with `tv.entity` (the TV's own media_player / remote / switch) for on /
+  off, `tv.keys { style: appletv | samsung | androidtv | custom, remote, map }`, `tv.routes { nav, transport, volume,
+  power }` (each `apple_tv`, `tv`, `music` (volume only), `none`, `ir:<device>` or an entity), and `ir { neeo_brain:
+  { host, port }, devices: { <name>: { provider, template, target, device, room, commands } } }`. House scene step
+  `{ do: ir, device, command }` and the action `ir:<device>:<command>` reach IR from any button. This house's
+  `data/config.yaml` needed no change.
+- **Key styles** (credited to CarolinaControl/neeo-revived-ha-addon): appletv (HA apple_tv: `select`, `menu`,
+  `home_hold`, `skip_forward` ...), samsung (`KEY_UP`, `KEY_ENTER`, `KEY_RETURN`, `KEY_VOLUP`, `KEY_POWER` ...),
+  androidtv (`DPAD_UP`, `DPAD_CENTER`, `BACK`, `VOLUME_UP` ...), custom (the map only). A map entry overrides any key
+  with a command name or a full HA action. POWER uses `power_on` / `power_off` from the map, else the remote entity's
+  turn_on / turn_off. The controller's `atv:menu` is BACK (the Apple TV's name); the remote's MENU sends `atv:home`.
+- **VOL / MUTE:** with `tv.routes.volume` other than `music`, the remote's VOL and MUTE go there while the TV is on
+  (`tv.vol+`, `tv.vol-`, `tv.mute`); otherwise the music's volume as always (ui.js changes nothing with the default).
+- **IR:** `ha` = any HA action; a named command is `remote.send_command { device, command }` on the device's blaster.
+  `neeo_brain` = `GET /v1/projects/home/rooms/<room>/devices/<device>/macros/<macro>/trigger` or
+  `.../rooms/<room>/recipes/<recipe>/execute` on the brain (port 3000); names are looked up in `GET /v1/projects/home`
+  (read once, again on a miss), keys (digits) are used as they are. **Untested on a real brain:** ours has no IR devices
+  and is never contacted by the tests. Templates (tv, amp, soundbar, projector) give the usual commands; with
+  neeo_brain they become NEEO's macro names (POWER ON, VOLUME UP, CURSOR ENTER, MUTE TOGGLE ...).
+- **What is lost without the bridge** (`providers.apple_tv: ha`, or no `bridge_url`): everything still works through
+  HA's apple_tv integration (keys with holds through `hold_secs`, Control Centre as `home_hold`, the app switcher,
+  power, apps by name from `source_list`), but:
+  - state is HA's, which lags and goes stale (§8a: on 13 Dec HA's state and the bridge's were both wrong at once); with
+    no power sensor the TV's on / off then rests on it (or on `tv.entity`);
+  - no programme artwork from the bridge (HA's `entity_picture` stands in when the app gives one) and no progress bar
+    (the bridge's position and duration);
+  - the Apps screen lists HA's `source_list` names: no bundle ids, so no App Store icons or app-logo glyphs except for
+    the app in front (`app_id`) and quick_apps; generated tiles for the rest;
+  - launch by bundle id becomes launch by name (`select_source`; quick_apps give the name for a bundle id);
+  - keys are slower through HA, and while this server fell back to HA (until 16 Dec, §8a) TV power-on failed: the Frame
+    said "wait a moment" and went back to art;
+  - seek and text input (the bridge's `/seek`, `/text`; not used yet).
+- **Dry run:** `NEEO_DRYRUN=1` now also stops the sink: every call is logged as `[dry-run] ha remote.send_command ...`
+  and nothing is sent (it used to stop only ui.js's actions; the simulator's `/api/action` acted).
+- **Tests** (`npm test`, all offline): `test/providers.test.mjs` (each provider with a recording sink: every key of
+  each style, the Apple TV through the bridge and HA, routes, IR through HA and through the brain with a made-up
+  project, the dry-run sink); `test/routing.test.mjs` (every remote key and controller action pressed in a scratch
+  copy with the house faked, the calls recorded at the transport: the example house and this house give exactly the
+  same calls as the Phase 1 code (git `a655762`), TV on with the bridge up and TV off with it down; and the made-up
+  `test/configs/samsung-ha-only.yaml` house routes each key to the right service); a third snapshot suite `samsung`
+  (baseline `test/snapshots-samsung/`). This house's snapshots are byte-identical. One intended change found by the
+  routing test: a quick app pressed while the bridge's app list is empty used to send its bundle id to HA's
+  `select_source`; it now sends the app's name.

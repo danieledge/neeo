@@ -54,6 +54,19 @@ const obj = (doc, fields, { open = false, check } = {}) => field(doc, (v, p, e) 
   return out;
 });
 const any = (doc) => field(doc, (v) => v);
+const oneOf = (doc, values) => field(doc, (v, p, e) => { if (!values.includes(v)) e.push(`${where(p)}: ${show(v)} is not one of ${values.join(', ')}`); return v; });
+/** A mapping whose keys are names the user picks (IR devices, key overrides), each value checked by `of`. */
+const dict = (doc, of, { keys, keyHint } = {}) => field(doc, (v, p, e) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) { e.push(`${where(p)}: expected a mapping (key: value), got ${show(v)}`); return v; }
+  const out = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (keys && !keys.test(k)) e.push(`${p ? `${p}.` : ''}${k}: not ${keyHint ?? `a key in the form ${keys}`}`);
+    out[k] = run(of, x, p ? `${p}.${k}` : k, e);
+  }
+  return out;
+});
+/** A value that is either of two kinds, told apart by `pick(v)` (true = the first). */
+const either = (doc, pick, a, b) => field(doc, (v, p, e) => run(pick(v) ? a : b, v, p, e));
 function run(node, v, p, e) {
   if (v === undefined || v === null) {
     if (node.optional) {
@@ -68,7 +81,45 @@ function run(node, v, p, e) {
 }
 
 // ── the schema ───────────────────────────────────────────────────────
-const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all'];
+const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'ir'];
+// Phase 2: roles and providers (src/providers/). The remote's keys, by name (providers/keys.js has the same list).
+const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'cc', 'apps', 'info', 'guide', 'ch_up', 'ch_down',
+  'play_pause', 'play', 'pause', 'fwd', 'rew', 'next', 'previous', 'vol_up', 'vol_down', 'mute', 'power', 'power_on', 'power_off'];
+const KEY_STYLES = ['appletv', 'samsung', 'androidtv', 'custom'];
+const IR_TEMPLATES = ['tv', 'amp', 'soundbar', 'projector'];
+const SERVICE = /^[a-z_]+\.[a-z0-9_]+$/;
+/** An HA target: an entity id, a list of them, or { entity_id / device_id / area_id }. */
+const target = (doc) => field(doc, (v, p, e) => {
+  const ok = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
+  if (typeof v === 'string' ? ok(v) : Array.isArray(v) ? v.length && v.every(ok) : v && typeof v === 'object' && Object.keys(v).length && Object.keys(v).every((k) => ['entity_id', 'device_id', 'area_id', 'label_id'].includes(k))) return v;
+  e.push(`${where(p)}: expected an entity id, a list of them, or { entity_id / device_id / area_id }, got ${show(v)}`);
+  return v;
+});
+/** One action a key or an IR command sends: a Home Assistant action, or a macro / recipe on the stock NEEO brain. */
+const action = obj('an action', {
+  provider: optional(oneOf('ha or neeo_brain (default: the device\'s)', ['ha', 'neeo_brain']), null),
+  action: optional(str('ha: the action (service), e.g. remote.send_command', { pattern: SERVICE, hint: 'an action in the form domain.service' }), null),
+  target: optional(target('ha: what it acts on'), null),
+  data: optional(any('ha: the action\'s data'), null),
+  room: optional(str('neeo_brain: the brain\'s room (name or key)'), null),
+  device: optional(str('neeo_brain: the brain\'s device (name or key)'), null),
+  macro: optional(str('neeo_brain: the device\'s macro (name, e.g. POWER ON, or key)'), null),
+  recipe: optional(str('neeo_brain: a recipe of the room (name or key) instead of a macro'), null)
+}, {
+  check: (a, p, e) => {
+    if (a.action && (a.macro || a.recipe)) e.push(`${p}: give either action (ha) or macro / recipe (neeo_brain), not both`);
+    if (a.provider === 'ha' && (a.macro || a.recipe)) e.push(`${p}: macro and recipe are for provider neeo_brain`);
+    if (a.provider === 'neeo_brain' && a.action) e.push(`${p}: action is for provider ha`);
+    if (a.macro && a.recipe) e.push(`${p}: give either macro or recipe`);
+  }
+});
+/** A command name (the blaster's learned name, or the brain's macro name), or a full action. */
+const command = (doc) => either(doc, (v) => typeof v === 'string' || typeof v === 'number', str(doc), action);
+/** Where a group of the remote's keys goes: apple_tv, tv (tv.keys), music, none, ir:<device>, or an entity. */
+const route = (doc, entityDomains) => str(doc, {
+  pattern: new RegExp(`^(apple_tv|tv|music|none|ir:[a-z0-9_]+|(${entityDomains.join('|')})\\.[a-z0-9_]+)$`),
+  hint: `apple_tv, tv, music, none, ir:<device> or an entity of ${entityDomains.join(' / ')}`
+});
 const app = obj('an Apple TV app for a quick button', {
   key: str('the action id\'s last part (zza.app.<key>)', { pattern: /^[a-z0-9]+$/, hint: 'lower-case letters and digits' }),
   label: str('the button\'s label'),
@@ -87,6 +138,15 @@ export const SCHEMA = obj('the config', {
   }), {}),
   remote: optional(obj('the remote itself', {
     ip: optional(str('the remote\'s IP, for the Firmware screen\'s Wi-Fi ping before it has fetched firmware'), null)
+  }), {}),
+  providers: optional(obj('which service serves each role (src/providers/)', {
+    music: optional(oneOf('the music role', ['music_assistant']), 'music_assistant'),
+    apple_tv: optional(oneOf('the Apple TV: appletv = the pyatv bridge (HA while it is down), ha = Home Assistant only', ['appletv', 'ha']), null),
+    lights: optional(oneOf('lights', ['ha']), 'ha'),
+    scenes: optional(oneOf('scenes and scripts', ['ha']), 'ha'),
+    cameras: optional(oneOf('camera stills', ['ha']), 'ha'),
+    doorbell: optional(oneOf('the doorbell (ring event, LCD replies)', ['ha']), 'ha'),
+    ir: optional(oneOf('the default provider of an IR device', ['ha', 'neeo_brain']), 'ha')
   }), {}),
   room: obj('the room the remote is in', {
     name: str('its name as a title ("Living Room")'),
@@ -115,8 +175,20 @@ export const SCHEMA = obj('the config', {
     quick_apps: optional(list('the Apple TV screen\'s two app buttons', app, { max: 2 }), []),
     volume_player: optional(str('the Music Assistant player the Apple TV screen\'s volume keys drive; default music.player'), null)
   }),
-  tv: obj('the TV (on / art / off from a power sensor)', {
-    power_sensor: entity('a power sensor (W) on the TV\'s socket', 'sensor'),
+  tv: obj('the TV (on / art / off from a power sensor, or its own entity)', {
+    power_sensor: optional(entity('a power sensor (W) on the TV\'s socket', 'sensor'), null),
+    entity: optional(entity('the TV\'s own entity: on / off when there is no power sensor', 'media_player', 'remote', 'switch', 'binary_sensor'), null),
+    keys: optional(obj('the TV\'s own remote in Home Assistant: how the remote\'s keys become its commands', {
+      style: oneOf('the command names: appletv, samsung (KEY_UP ...), androidtv (DPAD_UP ...) or custom', KEY_STYLES),
+      remote: entity('the TV\'s remote entity (remote.send_command)', 'remote'),
+      map: optional(dict('per key: a command name or a full action (custom: every key it uses)', command('the key\'s command'), { keys: new RegExp(`^(${KEY_NAMES.join('|')})$`), keyHint: `a key (${KEY_NAMES.join(', ')})` }), {})
+    }, { check: (k, p, e) => { if (k.style === 'custom' && !Object.keys(k.map ?? {}).length) e.push(`${p}.map: style custom needs a map of keys`); } }), null),
+    routes: optional(obj('where each group of the remote\'s TV keys goes', {
+      nav: optional(route('arrows, OK, BACK, MENU / Home', ['remote']), 'apple_tv'),
+      transport: optional(route('play / pause, forward, rewind (CH+ / CH-)', ['remote', 'media_player']), 'apple_tv'),
+      volume: optional(route('VOL+ / VOL- / MUTE while the TV is on', ['media_player', 'remote']), 'music'),
+      power: optional(route('POWER', ['media_player', 'remote', 'switch']), 'apple_tv')
+    }), {}),
     on_watts: optional(num('at or above: the TV is on', { min: 0 }), 95),
     art_watts: optional(num('at or above (below on_watts): art mode', { min: 0 }), 25),
     dip_floor: optional(num('while on, a dip that stays at or above this is a dark scene', { min: 0 }), 60),
@@ -124,7 +196,14 @@ export const SCHEMA = obj('the config', {
     frame_screen: optional(entity('Samsung Frame: Auto / On / Off select for dashboard vs artwork', 'input_select', 'select'), null),
     ha_dash_url: optional(url('ha-dash (Frame painting, Netflix title) (env HA_DASH_URL wins)'), null)
   }, {
-    check: (t, p, e) => { if (t.art_watts > t.on_watts) e.push(`${p}.art_watts (${t.art_watts}) must not be above on_watts (${t.on_watts})`); }
+    check: (t, p, e) => {
+      if (t.art_watts > t.on_watts) e.push(`${p}.art_watts (${t.art_watts}) must not be above on_watts (${t.on_watts})`);
+      for (const [g, r] of Object.entries(t.routes ?? {})) {
+        if (r === 'tv' && !t.keys) e.push(`${p}.routes.${g}: "tv" needs tv.keys (the TV's remote entity and its key style)`);
+        if (r === 'music' && g !== 'volume') e.push(`${p}.routes.${g}: "music" is only for volume`);
+        if (/^remote\./.test(r) && g === 'volume') e.push(`${p}.routes.${g}: a remote entity cannot take volume keys; use tv with tv.keys`);
+      }
+    }
   }),
   lights: optional(list('the Lights screen\'s rows, in order', obj('a light', {
     id: entity('the light', 'light'), name: str('its label'), on_off: optional(bool('on / off only (no dimming)'), false)
@@ -160,7 +239,20 @@ export const SCHEMA = obj('the config', {
     }))
   })), []),
   home_scene_row: optional(list('Home\'s scene row: house scene keys or lighting scene ids', str('a key or scene id'), { max: 4 }), []),
-  ir: optional(any('IR actions (not wired yet: Phase 2)'), null)
+  ir: optional(obj('IR: devices whose commands go out through an HA blaster or the stock brain', {
+    neeo_brain: optional(obj('the stock NEEO brain\'s REST API (provider neeo_brain; untested)', {
+      host: optional(str('its address; default brain.ip'), null),
+      port: optional(num('its API port', { min: 1, max: 65535, int: true }), 3000)
+    }), {}),
+    devices: optional(dict('IR devices by name (lower case): tv, amp ...', obj('an IR device', {
+      provider: optional(oneOf('ha or neeo_brain (default providers.ir)', ['ha', 'neeo_brain']), null),
+      template: optional(oneOf(`its usual keys: ${IR_TEMPLATES.join(', ')}`, IR_TEMPLATES), null),
+      target: optional(entity('ha: the blaster\'s remote entity', 'remote'), null),
+      device: optional(str('ha: the device name its codes were learned under; neeo_brain: the brain\'s device (name or key)'), null),
+      room: optional(str('neeo_brain: the brain\'s room (name or key)'), null),
+      commands: optional(dict('per command: its name on the blaster / brain, or a full action', command('the command'), { keys: /^[a-z0-9_]+$/, keyHint: 'a command name in lower case' }), {})
+    }), { keys: /^[a-z0-9_]+$/, keyHint: 'a device name in lower case (letters, digits, _)' }), {})
+  }), {})
 });
 
 /** Check a parsed config; returns it with defaults filled, or throws a ConfigError listing every problem. */
@@ -168,6 +260,20 @@ export function validate(raw, file) {
   const errs = [];
   const out = run(SCHEMA, raw, '', errs);
   if (out && !errs.length) {
+    // IR devices: what each provider needs, and routes / scene steps that name one
+    const devs = out.ir?.devices ?? {};
+    for (const [name, d] of Object.entries(devs)) {
+      const prov = d.provider ?? out.providers.ir;
+      const strings = d.template || Object.values(d.commands).some((c) => typeof c === 'string');
+      if (prov === 'ha' && strings && !d.target) errs.push(`ir.devices.${name}.target: missing (the blaster's remote entity, for its named commands)`);
+      if (prov === 'neeo_brain' && strings && !(d.room && d.device)) errs.push(`ir.devices.${name}: provider neeo_brain needs room and device for its named commands`);
+      if (prov === 'neeo_brain' && !out.ir.neeo_brain.host && !out.brain.ip) errs.push(`ir.neeo_brain.host: missing (or brain.ip): where the brain is`);
+    }
+    for (const [g, r] of Object.entries(out.tv.routes)) if (r.startsWith('ir:') && !devs[r.slice(3)]) errs.push(`tv.routes.${g}: no IR device ${show(r.slice(3))} in ir.devices`);
+    (out.house_scenes ?? []).forEach((sc, i) => sc.steps.forEach((st, j) => {
+      if (st.do === 'ir' && !devs[st.device]) errs.push(`house_scenes[${i}].steps[${j}].device: ${show(st.device)} is not in ir.devices`);
+      if (st.do === 'ir' && !st.command) errs.push(`house_scenes[${i}].steps[${j}].command: missing (the IR device's command, e.g. power_on)`);
+    }));
     const known = new Set([...(out.house_scenes ?? []).map((s) => s.key), ...(out.scenes ?? []).map((s) => s.id)]);
     out.home_scene_row?.forEach((k, i) => { if (!known.has(k)) errs.push(`home_scene_row[${i}]: ${show(k)} is neither a house_scenes key nor a scenes id`); });
   }

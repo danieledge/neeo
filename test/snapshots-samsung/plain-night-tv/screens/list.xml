@@ -1,0 +1,16 @@
+<element key="kclock">22:05</element>
+<element key="kdate">Sunday 20 Dec</element>
+<element key="kvol">VOL 30</element>
+<element key="klt">Recently played</element>
+<element key="kit">Music</element>
+<element key="kct">Door</element>
+<element key="kfps">
+</element>
+<screenContent id="zlist_live">
+<button image="neeo/c/a057f12fc4bce9c9" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" x="16" y="10" width="448" height="76" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/b694ecf8e31024bd" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzl.ok.1');ChangeScreen('zitem',1)" x="16" y="98" width="448" height="76" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/41d280d5a9f3b05a" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzl.ok.2');ChangeScreen('zitem',1)" x="16" y="186" width="448" height="76" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/d2704292ebd059b6" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzl.ok.3');ChangeScreen('zitem',1)" x="16" y="274" width="448" height="76" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<button image="neeo/c/2756089583f99358" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzl.ok.4');ChangeScreen('zitem',1)" x="16" y="362" width="448" height="76" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="small" textColor="#FFC9C5BC" text=""/>
+</screenContent>

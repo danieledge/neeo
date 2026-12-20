@@ -101,7 +101,8 @@ const sc = {
 if (!sc) { console.error(`unknown scenario ${SCENARIO}`); process.exit(2); }
 
 ha.connected = true;
-st(TV.watts, sc.watts, { unit_of_measurement: 'W' });
+if (TV.watts) st(TV.watts, sc.watts, { unit_of_measurement: 'W' });
+if (TV.entity) st(TV.entity, sc.watts > 95 ? 'on' : 'off'); // a TV with no power sensor: its own entity
 if (TV.frameScreen) st(TV.frameScreen, 'Auto', { options: ['Auto', 'On', 'Off'] });
 st(APPLE_TV.remote, sc.watts > 95 ? 'on' : 'off');
 st(APPLE_TV.media, sc.watts > 95 ? 'playing' : 'standby', sc.watts > 95
@@ -141,10 +142,13 @@ ctl.music.queueStart = 0; ctl.music.queueAt = T0;
 // Apple TV: the app list from the config's own app names (made-up bundle ids where the config has none)
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 const quick = new Map((APPLE_TV.quickApps ?? []).map((q) => [q.name, q.id]));
-atvb.atv.apps = [...new Set([...(APPLE_TV.favouriteApps ?? []), 'Example Player', 'Sample Sports', ...(APPLE_TV.lastApps ?? []), ...(APPLE_TV.hiddenApps ?? [])])]
+const appList = [...new Set([...(APPLE_TV.favouriteApps ?? []), 'Example Player', 'Sample Sports', ...(APPLE_TV.lastApps ?? []), ...(APPLE_TV.hiddenApps ?? [])])]
   .map((name) => ({ name, id: quick.get(name) ?? `example.app.${slug(name)}` }));
+// with a bridge its app list; Home Assistant only: the media_player's source list (names, no bundle ids)
+if (APPLE_TV.bridgeUrl) atvb.atv.apps = appList;
+else ha.states.get(APPLE_TV.media).attributes.source_list = appList.map((a) => a.name);
 atvb.atv.icons = {};
-if (sc.bridge) {
+if (sc.bridge && APPLE_TV.bridgeUrl) {
   atvb.atv.ok = true;
   const app = atvb.atv.apps[0];
   atvb.atv.state = { paired: true, connected: true, power: 'on', app, keyboard: false, volume: null,

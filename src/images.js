@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { ha } from './ha.js';
+import { cameraStill } from './providers/ha.js';
 import { maUrl } from './ma.js';
 import { artworkFor } from './atv.js';
 import { themeByName } from './theme.js';
@@ -89,7 +90,7 @@ export async function handleImage(req, res, url) {
       // only the configured cameras, not every camera in HA
       if (!CAMERAS.some((c) => c.id === entity) && entity !== DOORBELL.camera) throw new Error('bad camera');
       const w = size(p.get('w'), 448), h = size(p.get('h'), 336, 800);
-      buf = await cached(`cam|${entity}|${w}|${h}`, TTL.cam, async () => toPng(await ha.fetchBuffer(`/api/camera_proxy/${entity}`), w, h));
+      buf = await cached(`cam|${entity}|${w}|${h}`, TTL.cam, async () => toPng(await cameraStill(entity), w, h));
     } else if (kind === 'bg') {
       const w = size(p.get('w'), 480), h = size(p.get('h'), 800, 800), t = themeByName(p.get('theme'));
       buf = await cached(`bg|${t.name}|${w}|${h}`, 24 * 3600_000, () =>

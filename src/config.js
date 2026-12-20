@@ -34,20 +34,37 @@ export const APPLE_TV = {
   // key = the action id's last part (zza.app.<key>).
   quickApps: S.apple_tv.quick_apps,
   volumePlayer: S.apple_tv.volume_player ?? S.music.player, // the Apple TV screen's volume keys drive this MA player
-  bridgeUrl: (process.env.ATV_BRIDGE_URL ?? S.apple_tv.bridge_url ?? '').replace(/\/$/, '') // '' = HA only
+  // Phase 2: provider `appletv` (the bridge, HA while it is down) or `ha` (Home Assistant only: the bridge is never
+  // contacted, even with ATV_BRIDGE_URL set). Default: appletv when there is a bridge address, else ha.
+  provider: S.providers.apple_tv ?? (process.env.ATV_BRIDGE_URL ?? S.apple_tv.bridge_url ? 'appletv' : 'ha'),
+  bridgeUrl: S.providers.apple_tv === 'ha' ? '' : (process.env.ATV_BRIDGE_URL ?? S.apple_tv.bridge_url ?? '').replace(/\/$/, '') // '' = HA only
 };
 
 // A TV's own entities can't say whether anyone is watching (a Frame reads "on" while showing art, and HA's Apple TV
 // state and the native bridge both go stale), so a power sensor on the TV's socket decides: three bands, off / art / on.
 // Turning the TV on or off = waking or sleeping the Apple TV: HDMI-CEC switches the TV with it.
 export const TV = {
-  watts: S.tv.power_sensor,
+  watts: S.tv.power_sensor ?? undefined, // none: on / off from `entity`, else from the Apple TV
+  entity: S.tv.entity ?? undefined, // the TV's own entity (media_player / remote / switch): on / off without a power sensor
   onWatts: S.tv.on_watts, // at or above: the TV is on
   artWatts: S.tv.art_watts, // at or above (and below onWatts): art mode
   dipFloor: S.tv.dip_floor, // while on: a dip that stays at or above this is a dark scene, not art
   dipHoldMs: S.tv.dip_hold_ms, // ...for at most this long
   frameScreen: S.tv.frame_screen ?? undefined, // Auto / On / Off: dashboard vs artwork (optional)
   haDash: (process.env.HA_DASH_URL ?? S.tv.ha_dash_url ?? '').replace(/\/$/, '') // /api/frame, /api/netflix/now-playing; '' = none
+};
+
+// Phase 2 (src/providers/): which service serves each role, the TV's own remote and its key style, and where each
+// group of the remote's TV keys goes (apple_tv, tv, music, none, ir:<device> or an entity). Defaults = before Phase 2:
+// arrows, transport and power to the Apple TV, volume to the Music Assistant speaker (apple_tv.volume_player).
+export const PROVIDERS = { ...S.providers, apple_tv: APPLE_TV.provider };
+export const TV_KEYS = S.tv.keys ? { style: S.tv.keys.style, remote: S.tv.keys.remote, map: S.tv.keys.map ?? {} } : null;
+export const TV_ROUTES = S.tv.routes;
+// IR devices (ir.devices) and the stock brain for provider neeo_brain (its address: ir.neeo_brain.host, else brain.ip).
+export const IR = {
+  devices: S.ir.devices,
+  provider: S.providers.ir,
+  brain: { host: S.ir.neeo_brain.host ?? process.env.NEEO_BRAIN_IP ?? S.brain.ip ?? '', port: S.ir.neeo_brain.port }
 };
 
 // Apps that never push fresh Now Playing data: their title/artwork are stale leftovers (ha-dash $lib/tvApps.ts).
