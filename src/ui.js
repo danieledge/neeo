@@ -1864,7 +1864,9 @@ if (uiOptions().has('fwinfo')) {
     keys: { ...VOLKEYS },
     live() {
       const c = T();
-      fwPing();
+      // 21 Dec: only while the remote shows this screen. uiWarm builds every screen every 20 s, so this pinged the
+      // remote (9 echoes) every 20 s whatever screen it was on
+      if (S.cur === 'fw') fwPing();
       let served = null, offered = null;
       try { served = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')); } catch {}
       try { const w = readFileSync(new URL('../data/brain/fw-patch', import.meta.url), 'utf8').trim(); offered = w; } catch {}
