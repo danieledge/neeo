@@ -11,6 +11,7 @@
 //    row arrows TriggerAction. Stops are fixed places (slots); the server maps a slot to what it shows now.
 //  - Nothing here acts on the house except through exec(): with the word `dryrun` in data/brain/ui-options (or
 //    NEEO_DRYRUN=1) actions are only logged.
+import { lf } from './timefmt.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -48,9 +49,9 @@ const GO = (id, dir = 1) => `ChangeScreen('${id}',${dir})`;
 const ago = (t) => {
   if (!isFinite(t)) return 'never';
   const d = new Date(t), now = new Date();
-  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
+  const hm = lf(d, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86_400_000);
-  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
+  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${lf(d, { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
 };
 
 // ── options, log, dry run ─────────────────────────────────────────────
@@ -630,7 +631,7 @@ function quickPic(since, make) {
 }
 const MUSIC_OFF = ['offline', 'Music is offline', 'Reconnecting…'], HA_OFF = ['offline', 'Home Assistant is offline', 'Reconnecting…'];
 const NUM = { f: 'm' }; // numbers inside cards: Geist Mono (times, volume, %)
-const clock = (t, sec) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(sec ? { second: '2-digit' } : {}), timeZone: TIMEZONE });
+const clock = (t, sec) => lf(t, sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: TIMEZONE } : { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
 /** A camera picture with the camera's own burned-in date and time cut off (the top 5 %: measured on the UniFi
  *  snapshots, where it ends 3.1 to 3.5 % down), and our name band at its foot: name left, our time right. */
 const CAM_CROP = 0.05;
@@ -1833,7 +1834,7 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   const keys = (orig.match(/<key\b[^>]*\/>/g) ?? []).join('');
   const region = /text="WIFI REGION: "[^>]*\/>\s*<textView[^>]*text="([^"]*)"/.exec(orig)?.[1] ?? '';
   let fw = 'Stock'; try { const b = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')).build; if (b && b !== 'stock') fw = `Patched ${b}`; } catch { /* none served */ }
-  const when = STARTED_AT.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
+  const when = lf(STARTED_AT, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const page = A(c.gradTop);
   const lab = (y, t) => tx(P, y, 448, 22, t.toUpperCase(), fs, c.ink2).replace('<textView ', `<textView backgroundColor="${page}" `);
   const RH = 34; // row height: the logo and both sections fit one screen
@@ -2688,9 +2689,9 @@ export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL:
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
   const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`); // header values are native text: ASCII
-  el('kclock', now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
+  el('kclock', lf(now, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
   // (Phase 3: with several rooms Home's header names the room the remote is on instead of the date)
-  el('kdate', HAS.rooms ? ROOM.name : now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
+  el('kdate', HAS.rooms ? ROOM.name : lf(now, { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
   el('kvol', !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`);
   el('klt', KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library');
   const it = S.item ? itemData.get(S.item)?.it : null;

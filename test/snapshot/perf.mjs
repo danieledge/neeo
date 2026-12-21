@@ -144,6 +144,21 @@ const checks = {
     while (cards.bgPending()) await new Promise((r) => setTimeout(r, 5));
     return { queued, askMs: Math.round(askMs) };
   },
+  // C: clean() with its ASCII shortcut gives what the per-character fold gave
+  async clean() {
+    const { clean } = await H.mod('nowplaying.js');
+    const old = (s, max) => {
+      const FOLD = { 'ø': 'o', '’': "'", '–': '-', '…': '...' };
+      let out = '';
+      for (const ch of String(s ?? '')) { const f = FOLD[ch] ?? ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''); out += /^[\x20-\x7e]*$/.test(f) ? f : ch === '\n' || ch === '\t' || ch === ' ' ? ' ' : ''; }
+      out = out.replace(/\[\[/g, '[ [').replace(/\s+/g, ' ').trim();
+      return out.length > max ? out.slice(0, max - 3).trimEnd() + '...' : out;
+    };
+    const bad = [];
+    for (const s of ['Plain Title', '  two  spaces ', 'a [[b]] c', 'x'.repeat(80), 'Café – Déjà vu…', 'tab\there', '', null, 'Ünïcødé ’quote’'])
+      for (const max of [10, 40, 200]) if (clean(s, max) !== old(s, max)) bad.push([s, max, clean(s, max), old(s, max)]);
+    return { bad };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

@@ -11,6 +11,7 @@
 // Actions: 'go:<screen>', 'back', 'home', any controller action (see controller.run).
 // Sizes: xl 40, l 28, m 22, s 18, xs 15 (mapped to the remote's fonts later).
 
+import { lf } from './timefmt.js';
 import { ha } from './ha.js';
 import { music, lrPlayer, libList, itemInfo, itemChildren, door, b64, tvDisplay, tvAwake, tvExtra, unreliableApp } from './controller.js';
 import { SCREEN, MUSIC, APPLE_TV, ATV_STALE_MS, TV, LIGHTS, LIGHT_LEVELS, SCENES, CAMERAS, DOORBELL, ROOM, TIMEZONE, TV_NAME, HAS, cap } from './config.js';
@@ -42,9 +43,9 @@ const fmtTime = (s) => (isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(M
 const ago = (t) => {
   if (!isFinite(t)) return 'never';
   const d = new Date(t), now = new Date();
-  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
+  const hm = lf(d, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86_400_000);
-  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
+  return days <= 0 ? `Today ${hm}` : days === 1 ? `Yesterday ${hm}` : `${lf(d, { weekday: 'long', timeZone: TIMEZONE })} ${hm}`;
 };
 const pages = (n, per) => Math.max(1, Math.ceil(n / per));
 // page number from the screen id, clamped to 0..total-1 (a negative one would slice from the end of the list)
@@ -195,7 +196,7 @@ export function atvNow() {
   let offCaption = 'Screen off';
   if (disp.state === 'art') {
     const mode = ha.state(TV.frameScreen);
-    const h = new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: TIMEZONE }) | 0;
+    const h = lf(new Date(), { hour: 'numeric', hour12: false, timeZone: TIMEZONE }) | 0;
     const dash = mode === 'On' || (mode === 'Auto' && h >= 5 && h < 10);
     offCaption = dash ? 'Frame showing the dashboard' : `Frame showing art${tvExtra.painting ? ` · ${tvExtra.painting.title}` : ''}`;
   } else if (disp.state === 'unknown') offCaption = 'Off';
@@ -305,8 +306,8 @@ const builders = {
     const els = [];
     // clock line
     const now = new Date();
-    els.push({ t: 'text', x: PAD, y: TOP + 6, w: 300, h: 44, text: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }), size: 'xl', bold: true, color: C.ink });
-    els.push({ t: 'text', x: W - 220 - PAD, y: TOP + 18, w: 220, h: 24, text: now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }), size: 's', align: 'right', color: C.ink3 });
+    els.push({ t: 'text', x: PAD, y: TOP + 6, w: 300, h: 44, text: lf(now, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }), size: 'xl', bold: true, color: C.ink });
+    els.push({ t: 'text', x: W - 220 - PAD, y: TOP + 18, w: 220, h: 24, text: lf(now, { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }), size: 's', align: 'right', color: C.ink3 });
 
     // now playing card
     let y = TOP + 64;

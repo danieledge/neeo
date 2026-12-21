@@ -97,6 +97,10 @@ test('A: warm-up renders wait in a queue, a card the remote asks for does not', 
   console.log('# priority', JSON.stringify(results.priority));
 });
 
+test('C: clean() with its ASCII shortcut gives the same text', () => {
+  assert.deepEqual(perf(['clean']).results.clean, { bad: [] });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

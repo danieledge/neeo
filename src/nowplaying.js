@@ -35,7 +35,11 @@ const options = () => { try { return new Set(readFileSync(OPTIONS, 'utf8').split
 const FOLD = { ß: 'ss', ø: 'o', Ø: 'O', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', đ: 'd', Đ: 'D', ł: 'l', Ł: 'L', '‘': "'", '’': "'", '‚': "'", '′': "'", '“': '"', '”': '"', '„': '"', '–': '-', '—': '-', '‐': '-', '‑': '-', '…': '...', '·': '-', '•': '-', '×': 'x' };
 export function clean(s, max) {
   let out = '';
-  for (const ch of String(s ?? '')) {
+  s = String(s ?? '');
+  // 21 Dec: most titles are plain printable ASCII already: skip the per-character fold (a normalize() and two regular
+  // expressions a character), same result
+  if (/^[\x20-\x7e]*$/.test(s)) out = s;
+  else for (const ch of s) {
     const f = FOLD[ch] ?? ch.normalize('NFKD').replace(/[̀-ͯ]/g, '');
     out += /^[\x20-\x7e]*$/.test(f) ? f : ch === '\n' || ch === '\t' || ch === ' ' ? ' ' : '';
   }
