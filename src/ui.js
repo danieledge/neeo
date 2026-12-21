@@ -1839,8 +1839,7 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   out += row(y, 'Version', [PKG_VERSION, BUILD].filter(Boolean).join(' - ') || 'unknown'); y += RH;
   const ip = lanAddress(); if (ip) { out += row(y, 'Address', ip); y += RH; }
   if (mode) { out += row(y, 'Mode', mode); y += RH; }
-  out += row(y, 'Running since', when); y += RH + 16;
-  out += nb(P + 88, y, 272, 72, 'Regulatory', "ChangeScreen('regulatory',1)");
+  out += row(y, 'Running since', when);
   const head = `<header height="70"><textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(c.ink0)}" text="About"/>`
     + `<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('settings',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" /></header>`;
   return `${open}${keys}${head}${out}</screen>`;
