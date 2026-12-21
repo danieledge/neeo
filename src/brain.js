@@ -25,6 +25,7 @@ import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { setSinkLog } from './providers/sink.js';
+import { createCloseLag } from './closelag.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
@@ -514,6 +515,8 @@ export function gzipOnce(xml) {
 }
 // Q8: the first guidata answer after each key (a UDP action) is always written, with how long after the key it went
 const afterKey = { id: null, at: 0 };
+// item 7: answer out -> the remote closes the socket, for pictures and guidata, summarised once a minute (closelag.js)
+const closeLag = createCloseLag({ log: (l) => log(l) });
 /** The gzipped answer, or null when it goes plain (small, not asked for, or no smaller). */
 export function guidataGzip(body, acceptEncoding) {
   if (body.length <= GZIP_MIN || !/\bgzip\b/i.test(acceptEncoding ?? '')) return null;
@@ -603,6 +606,7 @@ async function serveOurs(req, res, url) {
     // sends Accept-Encoding: gzip on every request, and takes our gzipped gui_xml), with the header names in the case
     // gui_xml has always had. The ~12 kB budget (ui.js) still counts the bytes before compression.
     const gz = !local(req) && fwAuto.hold(offered().want) ? null : guidataGzip(body, req.headers['accept-encoding']); // 21 Dec: none while an install is due or under way (a 102 419 B buffer on the remote each)
+    if (!local(req)) closeLag.track('guidata', res, (gz ?? body).length);
     if (gz) send(res, 'text/xml; charset=utf-8', gz, ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     else send(res, 'text/xml; charset=utf-8', body);
     // 21 Dec: an idle poll (nothing but values and the poke, quick, small) is no longer a line of its own: one line
@@ -642,7 +646,7 @@ async function serveOurs(req, res, url) {
     // Round 12: with `jpeg` in ui-options a card may be a baseline JPEG. The remote tells JPEG, PNG and 4ZL apart by
     // their first bytes (IdentifyAndCreateImageContent), so the Content-Type stays the one it has always had from the
     // brain and from us.
-    else send(res, 'application/x-lzip', out.z);
+    else { if (!local(req)) closeLag.track('picture', res, out.z.length); send(res, 'application/x-lzip', out.z); }
     // c<port>#<n>: which connection, and its how-manyeth request (shows whether the remote reuses connections)
     const sk = req.socket; sk.zzn = (sk.zzn ?? 0) + 1;
     log(`ours ${who} ${req.method} ${req.url} -> ${out ? `${picKind(out.z) === 'jpeg' ? 'jpeg' : out.z[13] === 1 ? '4zl3' : '4zl'} ${out.z.length}B` : '404'} ${Date.now() - t0}ms c${sk.remotePort}#${sk.zzn}`);
