@@ -35,6 +35,14 @@ const checks = {
     const x = brain.buildOursGui(BRAIN_GUI);
     return { regulatory: x.includes('id="regulatory"'), grid0: x.includes('id="grid0"'), settings: x.includes('id="settings"'), systeminfo: x.includes('id="systeminfo"') };
   },
+  // 13: a log over its size limit becomes <name>.1, and the new one starts empty
+  async logrotate() {
+    const brain = await H.mod('brain.js');
+    const f = new URL(`file://${H.ROOT}/data/rot.log`), line = 'x'.repeat(99) + '\n';
+    for (let i = 0; i < 25; i++) brain.appendRotating(f, line, 1000);
+    const size = (u) => { try { return fs.statSync(u).size; } catch { return -1; } };
+    return { now: size(f), old: size(new URL(f.href + '.1')), older: size(new URL(f.href + '.2')) };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

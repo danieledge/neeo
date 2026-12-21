@@ -46,6 +46,12 @@ test('10: gui_xml no longer carries the unreachable Regulatory screen', () => {
   assert.deepEqual(results.regulatory, { regulatory: false, grid0: false, settings: true, systeminfo: true });
 });
 
+test('13: the logs rotate by size (one old copy)', () => {
+  const { results } = perf(['logrotate']);
+  // 25 lines of 100 B with a 1000 B limit: rotated at lines 11 and 21, so 5 lines now and 10 in the old copy
+  assert.deepEqual(results.logrotate, { now: 500, old: 1000, older: -1 });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

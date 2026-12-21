@@ -10,7 +10,7 @@
 // answered here; firmware comes from data/firmware/stock (+ the patched build), through the same pinned checks.
 import http from 'node:http';
 import dgram from 'node:dgram';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
@@ -29,10 +29,24 @@ mkdirSync(new URL('../data/brain/', import.meta.url), { recursive: true });
 
 // the airkey proves the remote belongs to this brain: keep it out of the log
 const redact = (s) => s.replace(/(airkey=)[0-9a-fA-F]+/g, '$1…');
+// 21 Dec: size-based rotation. With firmware v8 a docked remote polls about once a second, all day: ~86 000 lines
+// (~9 MB) a day with nothing to stop it. A file over LOG_MAX_BYTES becomes <name>.1 (the one before that is dropped).
+const LOG_MAX_BYTES = 20 * 1024 * 1024;
+const logSizes = new Map(); // href -> bytes, as far as we know
+export function appendRotating(file, text, max = LOG_MAX_BYTES) {
+  let size = logSizes.get(file.href);
+  if (size == null) { try { size = statSync(file).size; } catch { size = 0; } }
+  if (size + text.length > max && size > 0) {
+    try { renameSync(file, new URL(file.href + '.1')); } catch { /* not there */ }
+    size = 0;
+  }
+  appendFileSync(file, text);
+  logSizes.set(file.href, size + Buffer.byteLength(text));
+}
 export function log(line) {
   const l = `${new Date().toISOString()} ${redact(line)}`;
   console.log('[brain]', l.slice(25));
-  try { appendFileSync(LOG, l + '\n'); } catch { /* logging must never break the relay */ }
+  try { appendRotating(LOG, l + '\n'); } catch { /* logging must never break the relay */ }
 }
 
 // 21 Dec: the switch files (standalone, mode, upstream) are read at most once a second (they were read several times
@@ -54,12 +68,13 @@ export const standalone = () => {
   return switchText(STANDALONE)?.trim() === 'on';
 };
 
+const GUILOG = new URL('../data/brain/guilogger.log', import.meta.url);
 // keep a copy of the remote's own log uploads (POST /guilogger/...): they explain crashes and reboots
 function keepGuilog(req) {
   if (req.method !== 'POST' || !req.url.startsWith('/guilogger/')) return;
   const parts = [];
   req.on('data', (c) => parts.push(c));
-  req.on('end', () => { try { appendFileSync(new URL('../data/brain/guilogger.log', import.meta.url), `--- ${new Date().toISOString()} ${req.url}\n${Buffer.concat(parts).toString('utf8')}\n`); } catch {} });
+  req.on('end', () => { try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${Buffer.concat(parts).toString('utf8')}\n`, 5 * 1024 * 1024); } catch {} });
 }
 
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
@@ -429,6 +444,7 @@ export function dropStalePush(x, now = Date.now()) {
 }
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
+const IDLE_LOG_EVERY = 60, idleLog = { skipped: 0, cur: null };
 async function serveOurs(req, res, url) {
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
@@ -472,7 +488,17 @@ async function serveOurs(req, res, url) {
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
     send(res, 'text/xml; charset=utf-8', body);
-    log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${uiCurrent()}]${/<screenContent id="z/.test(ours) ? ' +content' : ''} ${Date.now() - t0}ms`);
+    // 21 Dec: an idle poll (nothing but values and the poke, quick, small) is no longer a line of its own: one line
+    // every IDLE_LOG_EVERY of them says how many there were. Layouts, pushes other than the poke, slow or big answers,
+    // a screen change and anything from this machine are always written.
+    const ms = Date.now() - t0, content = /<screenContent id="z/.test(ours), cur = uiCurrent();
+    const push = /<pushAction\b(?![^>]*zzpoke)/.test(ours) || !!reload;
+    const quiet = !local(req) && !content && !push && ms < 50 && body.length <= 2000 && cur === idleLog.cur;
+    if (!quiet || ++idleLog.skipped >= IDLE_LOG_EVERY) {
+      const was = quiet ? idleLog.skipped - 1 : idleLog.skipped;
+      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${was ? ` (after ${was} quiet polls not written)` : ''}`);
+      if (!local(req)) { idleLog.skipped = 0; idleLog.cur = cur; }
+    }
     return true;
   }
   const c = url.pathname.match(/^\/neeo\/c\/([0-9a-f]{16})$/);
