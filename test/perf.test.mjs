@@ -300,3 +300,7 @@ test('P5: a held volume key on a speaker steps from the level sent last (3 s), s
   const r = perf(['roomvol']).results.roomvol;
   assert.deepEqual(r, { was: r.was, held: [r.was + 4, r.was + 8, r.was + 12], down: r.was + 8, later: r.was + 4 });
 });
+
+test('P4: answers to the remote\'s own requests carry no Access-Control-* headers (a 404 keeps the brain\'s set)', () => {
+  assert.deepEqual(perf(['cors']).results.cors, { status: 200, length: '2', server: 'nginx', acao: 0, notFound: 404, notFoundAcao: 3 });
+});

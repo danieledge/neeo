@@ -188,6 +188,19 @@ const checks = {
     setSink(null);
     return out;
   },
+  // P4: the remote's own requests are answered without the Access-Control-* headers; a 404 keeps the brain's set
+  async cors() {
+    const http = await import('node:http');
+    fs.writeFileSync(new URL('../data/brain/mode', new URL(`file://${H.ROOT}/src/`)), 'ours\n');
+    const brain = await H.mod('brain.js');
+    const srv = http.createServer(brain.handle);
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const get = (p) => new Promise((ok, fail) => http.get({ host: '127.0.0.1', port: srv.address().port, path: p }, (r) => { r.resume(); r.on('end', () => ok(r)); }).on('error', fail));
+    const a = await get('/shorturl/zzpoke'), b = await get('/neeo/c/0000000000000000');
+    srv.close();
+    const acao = (r) => Object.keys(r.headers).filter((k) => k.startsWith('access-control-')).length;
+    return { status: a.statusCode, length: a.headers['content-length'], server: a.headers.server, acao: acao(a), notFound: b.statusCode, notFoundAcao: acao(b) };
+  },
   // P5: room.vol+ held: each press steps from the level sent last (3 s), not from the speaker's last report
   async roomvol() {
     const { setSink, recorder } = await H.mod('providers/sink.js'), ctl = H.ctl;

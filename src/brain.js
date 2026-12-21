@@ -148,11 +148,18 @@ setUiLog((l) => log(`ui ${l}`));
 setCardLog((l) => log(`card ${l}`)); // round 12: the bytes `jpeg` and `rgb3` save, per picture
 
 // Headers spelled exactly like the brain's nginx (the remote matches names case-sensitively)
-const BASE_HEADERS = ['Server', 'nginx', 'Connection', 'keep-alive', 'Access-Control-Allow-Methods', 'POST, GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers', 'Content-Type,Accept,X-Requested-With,Origin', 'Access-Control-Allow-Credentials', 'true'];
-function send(res, type, body, extra = []) {
-  res.writeHead(200, 'OK', ['Date', new Date().toUTCString(), 'Content-Type', type, 'Content-Length', String(body.length), ...extra, ...BASE_HEADERS]);
+const REMOTE_HEADERS = ['Server', 'nginx', 'Connection', 'keep-alive'];
+const BASE_HEADERS = [...REMOTE_HEADERS, 'Access-Control-Allow-Methods', 'POST, GET, PUT, DELETE, OPTIONS', 'Access-Control-Allow-Headers', 'Content-Type,Accept,X-Requested-With,Origin', 'Access-Control-Allow-Credentials', 'true'];
+function send(res, type, body, extra = [], base = BASE_HEADERS) {
+  res.writeHead(200, 'OK', ['Date', new Date().toUTCString(), 'Content-Type', type, 'Content-Length', String(body.length), ...extra, ...base]);
   res.end(body);
 }
+// 21 Dec: our answers to the remote's own requests (gui_xml, guidata, pictures, shorturl in serveOurs / serveTest) go
+// without the three Access-Control-* headers, ~170 B an answer: the firmware reads only Content-Length and
+// Content-Encoding, and no browser reads this port (the simulator and the setup page are served by server.js on their
+// own port, same-origin; and with no Allow-Origin these headers never allowed a cross-origin read anyway). The
+// firmware files, the boot steps answered locally and 404s keep the brain's full set.
+const sendRemote = (res, type, body, extra = []) => send(res, type, body, extra, REMOTE_HEADERS);
 const notFound = (res) => res.writeHead(404, 'Not Found', ['Date', new Date().toUTCString(), 'Content-Type', 'text/html; charset=utf-8', 'Content-Length', '0', ...BASE_HEADERS]).end();
 
 function fetchBrain(path, timeout = 20_000) {
@@ -581,7 +588,7 @@ async function serveOurs(req, res, url) {
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
     const xml = buildGuiOrLast(brainXml, { keepTheme: reconnect });
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); } } // the remote's fresh GUI starts on Home with empty live areas
-    send(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
@@ -611,8 +618,8 @@ async function serveOurs(req, res, url) {
     // gui_xml has always had. The ~12 kB budget (ui.js) still counts the bytes before compression.
     const gz = !local(req) && fwAuto.hold(offered().want) ? null : guidataGzip(body, req.headers['accept-encoding']); // 21 Dec: none while an install is due or under way (a 102 419 B buffer on the remote each)
     if (!local(req)) closeLag.track('guidata', res, (gz ?? body).length);
-    if (gz) send(res, 'text/xml; charset=utf-8', gz, ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
-    else send(res, 'text/xml; charset=utf-8', body);
+    if (gz) sendRemote(res, 'text/xml; charset=utf-8', gz, ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    else sendRemote(res, 'text/xml; charset=utf-8', body);
     // 21 Dec: an idle poll (nothing but values and the poke, quick, small) is no longer a line of its own: one line
     // every IDLE_LOG_EVERY of them says how many there were. Layouts, pushes other than the poke, slow or big answers,
     // a screen change and anything from this machine are always written.
@@ -650,7 +657,7 @@ async function serveOurs(req, res, url) {
     // Round 12: with `jpeg` in ui-options a card may be a baseline JPEG. The remote tells JPEG, PNG and 4ZL apart by
     // their first bytes (IdentifyAndCreateImageContent), so the Content-Type stays the one it has always had from the
     // brain and from us.
-    else { if (!local(req)) closeLag.track('picture', res, out.z.length); send(res, 'application/x-lzip', out.z); }
+    else { if (!local(req)) closeLag.track('picture', res, out.z.length); sendRemote(res, 'application/x-lzip', out.z); }
     // c<port>#<n>: which connection, and its how-manyeth request (shows whether the remote reuses connections)
     const sk = req.socket; sk.zzn = (sk.zzn ?? 0) + 1;
     log(`ours ${who} ${req.method} ${req.url} -> ${out ? `${picKind(out.z) === 'jpeg' ? 'jpeg' : out.z[13] === 1 ? '4zl3' : out.z[13] === 2 ? '4zl2' : '4zl'} ${out.z.length}B` : '404'} ${Date.now() - t0}ms c${sk.remotePort}#${sk.zzn}`);
@@ -659,7 +666,7 @@ async function serveOurs(req, res, url) {
   const su = url.pathname.match(/^\/shorturl\/(zz.*)$/);
   if (su) {
     oursAction(su[1]);
-    send(res, 'text/html; charset=utf-8', Buffer.from('OK'));
+    sendRemote(res, 'text/html; charset=utf-8', Buffer.from('OK'));
     log(`ours ${who} action ${su[1]} via http`);
     return true;
   }
@@ -675,7 +682,7 @@ async function serveTest(req, res, url) {
     if (!appleTv.test(xml) || !/<\/doc>\s*$/.test(xml)) throw new Error('brain gui_xml not as expected');
     xml = xml.replace(appleTv, `$1\n${NP_BUTTON}`).replace(/<\/doc>\s*$/, npScreen(HOME_SCREEN) + '</doc>');
     if (!local(req)) { npReset(); setLoaded(false, 'gui_xml in mode test'); } // the remote's fresh GUI starts on the brain's screens with an empty live area
-    send(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> test gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
@@ -685,7 +692,7 @@ async function serveTest(req, res, url) {
     const first = brainXml.indexOf('<screenContent');
     if (!/^<update>[\s\S]*<\/update>\s*$/.test(brainXml) || first < 0 || !brainXml.startsWith('<screenContent id="active"', first)) throw new Error('brain guidata_xml not as expected');
     const body = Buffer.from(brainXml.replace(/<\/update>\s*$/, npContent() + '</update>'));
-    send(res, 'text/xml; charset=utf-8', body);
+    sendRemote(res, 'text/xml; charset=utf-8', body);
     log(`ours ${who} ${req.method} ${req.url} -> test guidata ${body.length}B${npVisible() ? ' np' : ''} ${Date.now() - t0}ms`);
     return true;
   }
@@ -693,14 +700,14 @@ async function serveTest(req, res, url) {
   if (art) {
     // album art for the Now Playing screen; the hash names a picture we offered in guidata
     const body = await npArt(art[1], +art[2], to4zl).catch((e) => { log(`ours art ${art[1]} failed ${e.message}`); return null; });
-    if (body) send(res, 'application/x-lzip', body); else notFound(res);
+    if (body) sendRemote(res, 'application/x-lzip', body); else notFound(res);
     log(`ours ${who} ${req.method} ${req.url} -> ${body ? `4zl ${body.length}B` : '404'} ${Date.now() - t0}ms`);
     return true;
   }
   const su = url.pathname.match(/^\/shorturl\/(zz.*)$/);
   if (su) {
     npAction(su[1]);
-    send(res, 'text/html; charset=utf-8', Buffer.from('OK'));
+    sendRemote(res, 'text/html; charset=utf-8', Buffer.from('OK'));
     log(`ours ${who} action ${su[1]} via http`);
     return true;
   }
