@@ -133,6 +133,10 @@ test('I: the record of the remote\'s pictures is kept over a gui_xml fetch and c
     said: ['no refetch, its picture cache survived', 'its picture cache did NOT survive'] });
 });
 
+test('H: Cameras opens at once with the last snapshot, the new one set in place; a ring asks for a snapshot', () => {
+  assert.deepEqual(perf(['cams']).results.cams, { firstPic: true, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

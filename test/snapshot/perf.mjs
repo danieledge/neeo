@@ -211,6 +211,32 @@ const checks = {
     poll(20, false);
     return { before, afterReset, afterCheck, afterOne, probe: !!probe, said };
   },
+  // H: cameras open at once with a recent snapshot, the new one swapped in place; snapshots asked for ahead
+  async cams() {
+    const shots = [];
+    let release = [];
+    ui.setShotFn((ent, key) => { shots.push(ent); return new Promise((r) => release.push(r)); });
+    const tick = async (ms = 700) => { advance(ms); await new Promise((r) => setTimeout(r, 5)); return ui.uiGuidata(); };
+    // a first visit takes snapshots; the remote goes back Home
+    ui.uiAction('zzon.cams.0'); await tick(); release.splice(0).forEach((r) => r()); for (let i = 0; i < 4; i++) await tick();
+    ui.uiAction('zzon.home.0'); for (let i = 0; i < 3; i++) await tick();
+    advance(60_000); shots.length = 0;
+    // back a minute later: the layout in the first answer, with the minute-old snapshots, and new ones asked for
+    ui.uiAction('zzon.cams.0');
+    const first = await tick();
+    const asked = shots.length;
+    const firstPic = /neeo\/c\/[0-9a-f]{16}/.test(first), placeholder = /Getting a picture/i.test(first);
+    release.splice(0).forEach((r) => r());
+    let swapped = false, relayout = false;
+    for (let i = 0; i < 4; i++) { const x = await tick(); if (/<element key="k\.zcams_live[^"]*">neeo\/c\//.test(x)) swapped = true; if (x.includes('<screenContent id="zcams')) relayout = true; }
+    // a ring: the doorbell camera's snapshot is asked for at once
+    shots.length = 0;
+    H.ctl.bus.emit('popup', { id: 'doorbell', until: Date.now() + 60_000 });
+    const ring = shots.slice();
+    release.splice(0).forEach((r) => r());
+    ui.setShotFn(null);
+    return { firstPic, placeholder, asked: asked > 0, swapped, relayout, ring: ring.length === 1 };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

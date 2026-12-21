@@ -162,7 +162,9 @@ const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${nam
 // (syncVars `direct`). Before, every visit resent the layout: 3 to 5 kB, a blank flash and every picture drawn again.
 // The camera screens are still rebuilt (their first layout waits for the snapshots, planStills). `reenter` in
 // ui-options: the old way everywhere.
-const REBUILT = new Set(['cams', 'cam', 'door']);
+// 21 Dec: 'cams' is no longer rebuilt on every visit (only when its layout really changed, as other screens): its
+// pictures are variables, set in place
+const REBUILT = new Set(['cam', 'door']);
 function enter(name) {
   // 20 Dec (Daniel): a new search starts on All, whatever the filter was last time (kept when coming back to one)
   if (name === 'search' && SR.empty()) SR.all();
@@ -291,6 +293,9 @@ const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist
 // queue"). It is one text variable, so it changes without the screen being rebuilt.
 function say(text, ms = 3500) { S.toast = { text, until: Date.now() + ms }; }
 const toastNow = () => (S.toast && Date.now() < S.toast.until ? S.toast.text : null);
+// 21 Dec: a ring or someone at the door: the doorbell camera's snapshot is asked for now, before the alert's first poll
+bus.on('popup', (p) => { if (p?.id === 'doorbell' && DOORBELL.camera) shoot(DOORBELL.camera); });
+bus.on('doorPerson', () => { if (DOORBELL.camera && throttle('door.person', 10_000)) shoot(DOORBELL.camera); });
 bus.on('toast', (t) => say(String(t))); // the controller's own messages ("Music moved", "Playing next")
 export const uiStale = (v) => { S.stale = !!v; };
 
@@ -664,7 +669,7 @@ const STILL = {
   grid: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 1 }, // its thumbnails (141 x 104, 12–30 kB)
   hero: { every: 15_000, quiet: 5000, reuse: 15_000, autoSc: 2 } // Home's doorbell hero for a minute after a ring
 };
-const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500;
+const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500, STILL_STALE = 180_000;
 // Round 12, `jpeg`: a camera picture is a JPEG of 15 to 35 kB at full detail, less than the half-detail 4ZL (50 to
 // 65 kB), so there is no half-detail step: every still is sent sharp, once.
 const camHalf = () => !uiOptions().has('jpeg');
@@ -727,7 +732,19 @@ function planStills(t) {
     if (!p.key) {
       // the first picture of this visit: a recent one, or a new one; if that fails, the last we have
       if (s?.key && (t - shotAt(s.key) < K.reuse || s.failAt >= p.since)) { p.key = s.key; p.sc = uiOptions().has('noquick') || !camHalf() ? 1 : 2; p.sharp = p.sc === 1; }
-      else if (!(s?.failAt >= p.since)) shoot(ent);
+      else {
+        // 21 Dec: a snapshot under STILL_STALE old is shown at once (the place says how old it is), and a new one is
+        // asked for, which takes its place as soon as it is here (below). Was: the layout held back up to 1.5 s for a
+        // snapshot that was only asked for at that first poll, so the screen opened empty for 1.2-2.3 s.
+        if (s?.key && t - shotAt(s.key) < STILL_STALE) { p.key = s.key; p.sc = 1; p.sharp = true; p.stale = true; }
+        if (!(s?.failAt >= p.since)) shoot(ent);
+      }
+      continue;
+    }
+    // the old snapshot shown at once: the new one in its place as soon as it is here
+    if (p.stale) {
+      if (s?.key && shotAt(s.key) > shotAt(p.key)) { p.key = s.key; p.sc = 1; p.sharp = true; p.stale = false; }
+      else if (!s?.busy) p.stale = false;
       continue;
     }
     const m = S.manual?.slot === slot ? S.manual : null;
@@ -758,9 +775,8 @@ function planStills(t) {
     if (s?.key && shotAt(s.key) > shotAt(p.key)) { p.key = s.key; p.sc = camHalf() ? K.autoSc : 1; p.sharp = true; }
     else if (!(t - (s?.failAt ?? 0) < K.every)) shoot(ent);
   } else if (near && !(near.s?.key && shotAt(near.s.key) > shotAt(near.p.key)) && !(t - (near.s?.failAt ?? 0) < near.K.every)) shoot(near.ent); // ahead, so the picture is ready when due
-  // true: hold the screen's new layout back a moment (at most 1.5 s), because its first snapshots are still coming from
-  // HA; sent now it would make the remote fetch "Getting a picture" cards only to replace them a second later
-  return slots.some(([slot]) => { const p = S.pics.get(slot); return p && !p.key && shots.get(p.ent)?.busy && t - p.since < 1500; });
+  // 21 Dec: no longer held back: the layout goes at once (a recent snapshot, or the placeholder), see above
+  return false;
 }
 /** What a picture place shows now: { op: picture op fields, at } or null while its first picture is being fetched. */
 function stillSrc(slot, ent) {
@@ -2974,6 +2990,8 @@ export function uiAction(id) {
       backSeen(verb, k);
       if (INSTANT) viaFix(verb, k);
       if (PREDICT()) predictFocus(verb, k);
+      // 21 Dec: the focus on Home's Cameras row: their snapshots are asked for now, so the screen opens with them
+      if (verb === 'home' && SCREENS.cams && k === HL.stopOf('cameras') && throttle('cams.ahead', 20_000)) for (const c of CAMERAS.slice(0, 4)) shoot(c.id);
     }
     return true;
   }
