@@ -109,4 +109,11 @@ if (CASE === 'upstream-down') {
   srv.close();
   out({ ok: true, first, second, down });
 }
+if (CASE === 'action-fails') {
+  // not dry: the action reaches the fake Music Assistant, which refuses every command; the remote's footer says so
+  ui.uiAction('zzon.np.0');
+  ui.uiAction('zznext');
+  await wait(300);
+  out({ ok: true, np: ui.uiGuidata({ peek: 'np' }) });
+}
 out({ ok: false, error: `unknown case ${CASE}` });

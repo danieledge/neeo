@@ -95,7 +95,15 @@ function exec(a) {
   }
   if (isDry()) { logger(`dry-run ${a}`); dryHook?.(a); return Promise.resolve(); }
   logger(`run ${a}`);
-  return run(a).catch((e) => { logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); });
+  return run(a).catch((e) => { logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
+}
+/** 21 Dec (reliability review): a failed action used to show nothing on the remote; now a short line says so. */
+function failedText(a) {
+  if (/^(music|play|playfrom|queue|room\.|spotify|all\.pause)/.test(a)) return 'Music did not respond';
+  if (/^(atv|tv\.)/.test(a)) return 'The TV did not respond';
+  if (/^(light|lights|scene|hscene)/.test(a)) return 'The lights did not respond';
+  if (/^door/.test(a)) return 'The doorbell did not respond';
+  return 'That did not work';
 }
 setRunner(exec); // Now Playing's transport and volume go the same way
 /** Round 17, `instant`: an action failed, so no optimistic state may stand (the twin's overlay and the live area then

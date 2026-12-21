@@ -159,3 +159,9 @@ test('dev/prod switch: with the upstream away the remote is answered here (not 5
   assert.equal(r.down, true);
   assert.equal(r.second, '200 OK');
 });
+
+test('a failed action says so on the remote (footer), not only in the log', () => {
+  const r = relCase('action-fails', { extra: { NEEO_DRYRUN: '' } });
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.match(r.np, /Music did not respond/);
+});
