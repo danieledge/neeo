@@ -273,14 +273,10 @@ function searchRemote(q) {
   const types = SR.filterName() === 'Playlists' ? ['playlist'] : ['artist', 'album', 'track'], key = `${types}|${q.toLowerCase()}`;
   const hit = SEARCH_CACHE.get(key);
   if (hit && Date.now() - hit.at < 600_000) return hit.p;
-  let p = maSearch(q, 8, types);
-  // All (20 Dec, Daniel: search everything): playlists too. Their search takes about 4 s, so the fast answer shows
-  // first and the playlists are added to it when they come (the screen polls; results() reads st.remote each time)
-  if (SR.filterName() === 'All') {
-    const pl = maSearch(q, 4, ['playlist']).catch(() => []);
-    // added to the same list in place, so the cached answer has them too
-    p = p.then((items) => { pl.then((more) => { for (const m of more) if (!items.some((x) => x.uri === m.uri)) items.push(m); }); return items; });
-  }
+  // 21 Dec (Daniel): All no longer asks for playlists too. Music Assistant sends a playlist search through its shared
+  // Spotify client (even with his own Client ID), which Spotify rate-limits; with one per letter it stalled plays for
+  // up to 40 s. Playlists are searched only with the Playlists filter.
+  const p = maSearch(q, 8, types);
   SEARCH_CACHE.set(key, { at: Date.now(), p }); p.catch(() => SEARCH_CACHE.delete(key));
   if (SEARCH_CACHE.size > 300) SEARCH_CACHE.delete(SEARCH_CACHE.keys().next().value);
   return p;
