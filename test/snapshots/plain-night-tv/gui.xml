@@ -15,10 +15,10 @@
 </screen>
 <screen id="zhome_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="245" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="75" height="170" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="75" height="170" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="245" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="75" height="170" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="75" height="170" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-1" onLoad="TriggerAction('zzon.home.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -37,10 +37,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="248" height="3" width="356" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="333" height="3" width="356" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="251" height="82" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="363" y="251" height="82" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="248" height="3" width="356" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="333" height="3" width="356" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="251" height="82" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="363" y="251" height="82" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-2" onLoad="TriggerAction('zzon.home.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -60,10 +60,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="336" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="457" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="339" height="118" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="339" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="336" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="457" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="339" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="339" height="118" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-3" onLoad="TriggerAction('zzon.home.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -83,10 +83,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="336" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="457" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="339" height="118" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="339" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="336" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="457" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="339" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="339" height="118" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-4" onLoad="TriggerAction('zzon.home.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -106,10 +106,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="460" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="581" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="463" height="118" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="463" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="460" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="581" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="463" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="463" height="118" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-5" onLoad="TriggerAction('zzon.home.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -129,10 +129,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="460" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="581" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="463" height="118" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="463" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="460" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="581" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="463" height="118" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="463" height="118" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-6" onLoad="TriggerAction('zzon.home.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -151,10 +151,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="584" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="673" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="587" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="122" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="584" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="673" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="122" y="587" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-7" onLoad="TriggerAction('zzon.home.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -174,10 +174,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="584" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="673" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="587" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="584" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="673" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="587" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-8" onLoad="TriggerAction('zzon.home.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -197,10 +197,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="584" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="673" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="587" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="352" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="584" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="673" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="352" y="587" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zhome-9" onLoad="TriggerAction('zzon.home.9')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
@@ -219,10 +219,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zhome_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="584" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="673" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="587" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="584" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="673" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="587" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="587" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp" onLoad="TriggerAction('zzon.np.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -244,10 +244,10 @@
 </screen>
 <screen id="znp_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="182" y="512" height="3" width="116" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="182" y="625" height="3" width="116" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="182" y="515" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="295" y="515" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="182" y="512" height="3" width="116" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="182" y="625" height="3" width="116" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="182" y="515" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="295" y="515" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp-0" onLoad="TriggerAction('zzon.np.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -268,10 +268,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="znp_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="78" y="524" height="3" width="92" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="78" y="613" height="3" width="92" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="78" y="527" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="167" y="527" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="78" y="524" height="3" width="92" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="78" y="613" height="3" width="92" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="78" y="527" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="167" y="527" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp-2" onLoad="TriggerAction('zzon.np.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -292,10 +292,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="znp_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="310" y="524" height="3" width="92" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="310" y="613" height="3" width="92" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="310" y="527" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="399" y="527" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="310" y="524" height="3" width="92" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="310" y="613" height="3" width="92" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="310" y="527" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="399" y="527" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp-3" onLoad="TriggerAction('zzon.np.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -316,10 +316,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="znp_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="636" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="717" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="160" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="636" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="717" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="160" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp-4" onLoad="TriggerAction('zzon.np.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -341,10 +341,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="znp_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="636" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="717" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="636" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="717" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="znp-5" onLoad="TriggerAction('zzon.np.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -365,10 +365,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="znp_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="636" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="717" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="636" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="717" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zatv" onLoad="TriggerAction('zzon.atv.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -412,10 +412,10 @@
 </header>
 <screen id="zapps_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="159" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="159" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="5" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-1" onLoad="TriggerAction('zzon.apps.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -436,10 +436,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="2" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="159" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="5" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="2" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="159" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-2" onLoad="TriggerAction('zzon.apps.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -460,10 +460,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="162" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="319" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="165" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="165" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="162" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="319" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="165" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="165" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-3" onLoad="TriggerAction('zzon.apps.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -484,10 +484,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="162" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="319" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="165" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="165" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="162" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="319" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="165" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="165" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-4" onLoad="TriggerAction('zzon.apps.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -508,10 +508,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="322" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="479" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="325" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="325" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="322" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="479" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="325" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="325" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-5" onLoad="TriggerAction('zzon.apps.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -532,10 +532,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="322" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="479" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="325" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="325" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="322" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="479" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="325" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="325" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-6" onLoad="TriggerAction('zzon.apps.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -556,10 +556,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="482" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="639" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="485" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="485" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="482" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="639" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="485" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="485" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zapps-7" onLoad="TriggerAction('zzon.apps.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -580,10 +580,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zapps_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="482" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="639" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="485" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="485" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="482" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="639" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="485" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="485" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib" onLoad="TriggerAction('zzon.lib.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -601,10 +601,10 @@
 </header>
 <screen id="zlib_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="161" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="5" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="161" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="5" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-1" onLoad="TriggerAction('zzon.lib.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -622,10 +622,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="2" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="161" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="5" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="2" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="161" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="5" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-2" onLoad="TriggerAction('zzon.lib.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -644,10 +644,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="164" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="323" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="167" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="167" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="164" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="323" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="167" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="167" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-3" onLoad="TriggerAction('zzon.lib.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -666,10 +666,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="164" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="323" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="167" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="167" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="164" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="323" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="167" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="167" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-4" onLoad="TriggerAction('zzon.lib.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -688,10 +688,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="326" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="485" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="329" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="329" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="326" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="485" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="329" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="329" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-5" onLoad="TriggerAction('zzon.lib.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -710,10 +710,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="326" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="485" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="329" height="156" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="329" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="326" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="485" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="329" height="156" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="329" height="156" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-6" onLoad="TriggerAction('zzon.lib.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -732,10 +732,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="494" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="575" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="497" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="497" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="494" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="575" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="497" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="497" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-7" onLoad="TriggerAction('zzon.lib.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -754,10 +754,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="494" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="575" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="497" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="497" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="494" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="575" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="497" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="497" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlib-8" onLoad="TriggerAction('zzon.lib.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -774,10 +774,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlib_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="578" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="659" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="581" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="581" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="578" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="659" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="581" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="581" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist" onLoad="TriggerAction('zzon.list.0')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -796,10 +796,10 @@
 </screen>
 <screen id="zlist_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="161" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="75" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="75" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="161" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="75" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="75" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-1" onLoad="TriggerAction('zzon.list.1')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -818,10 +818,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="160" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="249" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="163" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="163" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="160" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="249" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="163" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="163" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-2" onLoad="TriggerAction('zzon.list.2')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -840,10 +840,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="248" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="337" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="251" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="251" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="248" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="337" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="251" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="251" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-3" onLoad="TriggerAction('zzon.list.3')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -862,10 +862,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="336" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="425" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="339" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="339" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="336" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="425" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="339" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="339" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-4" onLoad="TriggerAction('zzon.list.4')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -884,10 +884,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="424" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="513" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="427" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="427" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="424" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="513" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="427" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="427" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-5" onLoad="TriggerAction('zzon.list.5')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -906,10 +906,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="512" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="601" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="515" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="515" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="512" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="601" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="515" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="515" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlist-6" onLoad="TriggerAction('zzon.list.6')" onSlideToLeft="TriggerAction('zzl.pgn')" onSlideToRight="TriggerAction('zzl.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -928,10 +928,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zlist_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="600" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="689" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="603" height="86" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="603" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="600" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="689" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="603" height="86" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="603" height="86" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem" onLoad="TriggerAction('zzon.item.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -950,10 +950,10 @@
 </screen>
 <screen id="zitem_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="216" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="297" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="219" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="122" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="216" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="297" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="122" y="219" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-1" onLoad="TriggerAction('zzon.item.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -973,10 +973,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="216" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="297" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="125" y="219" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="216" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="297" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="125" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="219" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-2" onLoad="TriggerAction('zzon.item.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -996,10 +996,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="216" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="297" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="219" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="352" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="216" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="297" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="352" y="219" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-3" onLoad="TriggerAction('zzon.item.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1018,10 +1018,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="216" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="297" height="3" width="115" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="355" y="219" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="216" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="297" height="3" width="115" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="355" y="219" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="219" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-4" onLoad="TriggerAction('zzon.item.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1040,10 +1040,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="300" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="381" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="303" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="303" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="300" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="381" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="303" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="303" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-5" onLoad="TriggerAction('zzon.item.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1062,10 +1062,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="380" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="461" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="383" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="383" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="380" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="461" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="383" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="383" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-6" onLoad="TriggerAction('zzon.item.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1084,10 +1084,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="460" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="541" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="463" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="463" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="460" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="541" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="463" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="463" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-7" onLoad="TriggerAction('zzon.item.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1106,10 +1106,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="540" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="621" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="543" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="543" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="540" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="621" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="543" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="543" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zitem-8" onLoad="TriggerAction('zzon.item.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1128,10 +1128,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zitem_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="620" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="701" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="623" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="623" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="620" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="701" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="623" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="623" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch" onLoad="TriggerAction('zzon.search.10')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1153,10 +1153,10 @@
 </screen>
 <screen id="zsearch_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="476" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="557" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="479" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="476" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="557" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="315" y="479" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-0" onLoad="TriggerAction('zzon.search.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1176,10 +1176,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="153" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="75" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="75" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="72" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="153" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="75" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="75" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-1" onLoad="TriggerAction('zzon.search.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1199,10 +1199,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="152" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="233" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="155" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="155" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="152" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="233" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="155" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="155" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-2" onLoad="TriggerAction('zzon.search.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1222,10 +1222,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="232" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="313" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="235" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="235" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="232" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="313" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="235" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="235" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-3" onLoad="TriggerAction('zzon.search.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1246,10 +1246,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="312" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="393" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="315" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="312" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="393" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="163" y="315" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-4" onLoad="TriggerAction('zzon.search.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1271,10 +1271,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="312" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="393" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="315" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="312" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="393" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="315" y="315" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-5" onLoad="TriggerAction('zzon.search.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1295,10 +1295,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="312" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="393" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="315" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="312" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="393" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="315" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="315" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-6" onLoad="TriggerAction('zzon.search.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1319,10 +1319,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="396" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="477" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="399" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="396" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="477" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="163" y="399" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-7" onLoad="TriggerAction('zzon.search.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1344,10 +1344,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="396" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="477" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="399" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="396" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="477" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="315" y="399" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-8" onLoad="TriggerAction('zzon.search.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1368,10 +1368,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="396" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="477" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="399" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="396" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="477" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="399" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="399" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-9" onLoad="TriggerAction('zzon.search.9')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1392,10 +1392,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="476" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="557" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="479" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="476" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="557" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="163" y="479" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-11" onLoad="TriggerAction('zzon.search.11')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1416,10 +1416,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="476" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="557" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="479" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="476" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="557" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="479" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="479" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-12" onLoad="TriggerAction('zzon.search.12')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1440,10 +1440,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="556" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="637" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="559" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="556" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="637" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="163" y="559" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-13" onLoad="TriggerAction('zzon.search.13')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1465,10 +1465,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="556" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="637" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="559" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="556" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="637" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="315" y="559" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-14" onLoad="TriggerAction('zzon.search.14')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1489,10 +1489,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="556" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="637" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="559" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="556" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="637" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="559" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="559" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-15" onLoad="TriggerAction('zzon.search.15')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1512,10 +1512,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="636" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="717" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="163" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="636" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="717" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="163" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-16" onLoad="TriggerAction('zzon.search.16')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1536,10 +1536,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="636" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="717" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="162" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="315" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="636" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="717" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="162" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="315" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zsearch-17" onLoad="TriggerAction('zzon.search.17')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1559,10 +1559,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zsearch_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="636" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="717" height="3" width="156" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="639" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="636" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="717" height="3" width="156" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="639" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="639" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue" onLoad="TriggerAction('zzon.queue.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1582,10 +1582,10 @@
 </header>
 <screen id="zqueue_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="86" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="167" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="89" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="89" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="86" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="167" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="89" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="89" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-0" onLoad="TriggerAction('zzon.queue.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1605,10 +1605,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="83" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="160" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="83" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="160" y="5" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-1" onLoad="TriggerAction('zzon.queue.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1629,10 +1629,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="2" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="83" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="5" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="2" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="83" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="5" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-2" onLoad="TriggerAction('zzon.queue.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1652,10 +1652,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="2" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="83" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="5" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="2" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="83" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-4" onLoad="TriggerAction('zzon.queue.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1675,10 +1675,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="166" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="247" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="169" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="169" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="166" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="247" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="169" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="169" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-5" onLoad="TriggerAction('zzon.queue.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1698,10 +1698,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="246" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="327" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="249" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="249" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="246" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="327" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="249" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="249" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-6" onLoad="TriggerAction('zzon.queue.6')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1721,10 +1721,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="326" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="407" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="329" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="329" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="326" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="407" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="329" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="329" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-7" onLoad="TriggerAction('zzon.queue.7')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1744,10 +1744,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="406" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="487" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="409" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="409" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="406" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="487" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="409" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="409" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-8" onLoad="TriggerAction('zzon.queue.8')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1767,10 +1767,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="486" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="567" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="489" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="489" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="486" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="567" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="489" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="489" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zqueue-9" onLoad="TriggerAction('zzon.queue.9')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1790,10 +1790,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zqueue_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="566" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="647" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="569" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="569" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="566" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="647" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="569" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="569" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zrooms" onLoad="TriggerAction('zzon.rooms.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1812,10 +1812,10 @@
 </header>
 <screen id="zrooms_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="159" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="159" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zrooms-1" onLoad="TriggerAction('zzon.rooms.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1834,10 +1834,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zrooms_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="166" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="323" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="169" height="154" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="169" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="166" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="323" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="169" height="154" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="169" height="154" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlights" onLoad="TriggerAction('zzon.lights.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1857,10 +1857,10 @@
 </header>
 <screen id="zlights_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="115" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="115" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlights-1" onLoad="TriggerAction('zzon.lights.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1881,10 +1881,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlights_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="118" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="231" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="121" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="121" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="118" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="231" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="121" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="121" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlights-2" onLoad="TriggerAction('zzon.lights.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1905,10 +1905,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlights_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="234" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="347" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="237" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="237" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="234" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="347" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="237" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="237" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zlights-3" onLoad="TriggerAction('zzon.lights.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1928,10 +1928,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zlights_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="350" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="463" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="353" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="353" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="350" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="463" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="353" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="353" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams" onLoad="TriggerAction('zzon.cams.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1948,10 +1948,10 @@
 </header>
 <screen id="zcams_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="263" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="5" height="258" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="5" height="258" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="263" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="258" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="258" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams-1" onLoad="TriggerAction('zzon.cams.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1970,10 +1970,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zcams_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="266" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="379" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="269" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="160" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="266" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="379" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="160" y="269" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams-2" onLoad="TriggerAction('zzon.cams.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -1993,10 +1993,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zcams_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="266" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="379" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="269" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="266" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="379" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="269" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams-3" onLoad="TriggerAction('zzon.cams.3')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2015,10 +2015,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zcams_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="266" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="379" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="317" y="269" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="266" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="379" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="317" y="269" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="269" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams-4" onLoad="TriggerAction('zzon.cams.4')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2036,10 +2036,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zcams_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="382" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="495" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="385" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="160" y="385" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="382" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="495" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="385" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="160" y="385" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcams-5" onLoad="TriggerAction('zzon.cams.5')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2057,10 +2057,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zcams_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="382" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="495" height="3" width="153" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="164" y="385" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="314" y="385" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="382" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="495" height="3" width="153" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="164" y="385" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="314" y="385" height="110" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcam" onLoad="TriggerAction('zzon.cam.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2080,10 +2080,10 @@
 </screen>
 <screen id="zcam_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="512" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="593" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="515" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="515" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="512" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="593" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="515" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="515" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcam-1" onLoad="TriggerAction('zzon.cam.1')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2102,10 +2102,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zcam_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="596" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="677" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="599" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="599" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="596" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="677" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="599" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="599" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zcam-2" onLoad="TriggerAction('zzon.cam.2')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2124,10 +2124,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zcam_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="596" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="677" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="599" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="599" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="596" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="677" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="599" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="599" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="9001" onLoad="TriggerAction('zzdoorbell')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2144,10 +2144,10 @@
 </screen>
 <screen id="zdoor_live" type="Custom" x="0" y="70" width="480" height="700" layer="1">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="552" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="633" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="10" y="555" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="237" y="555" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="552" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="633" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="555" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="237" y="555" height="78" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zdoor-1" onLoad="TriggerAction('zzdoorbell')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2164,10 +2164,10 @@
 </screen>
 <screen type="Clone" x="0" y="70" width="480" height="700" source="zdoor_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="552" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="633" height="3" width="230" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="240" y="555" height="78" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" backgroundColor="#FFF5F1E8" frameColor="#FFF5F1E8" x="467" y="555" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="552" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="633" height="3" width="230" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="240" y="555" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="555" height="78" width="3" value="100"/>
 </screen>
 
 <!-- popups -->

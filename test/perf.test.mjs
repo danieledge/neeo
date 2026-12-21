@@ -241,3 +241,7 @@ test('4: the faster LZ4 encoder writes byte for byte what the old one wrote', ()
 test('Q8: our gui_xml is gzipped once per text (the last two kept)', () => {
   assert.deepEqual(perf(['gzonce']).results.gzonce, { same: true, ok: true, evicted: true });
 });
+
+test('4: focus rings: progressBars at value 100 carry no backgroundColor / frameColor (drawn over at 100 %)', () => {
+  assert.deepEqual(perf(['rings'], { options: NATIVE }).results.rings, { rings: true, withBg: 0 });
+});

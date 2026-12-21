@@ -303,6 +303,11 @@ const checks = {
   },
   // P2: in gui_xml no header holds a value; a screen without a <header> has its areas, frames and twins' overlays
   // 70 px lower and its header area Cloned in every copy
+  // item 4: the focus rings' bars (progressBar value 100 in gui_xml) carry progressBarColor only
+  rings() {
+    const g = ui.uiGuiXml(), all = [...g.matchAll(/<progressBar [^>]*value="100"\/>/g)].map((m) => m[0]);
+    return { rings: all.length > 0, withBg: all.filter((x) => /backgroundColor|frameColor/.test(x)).length };
+  },
   hdgui() {
     const g = ui.uiGuiXml(), bad = [], screens = [...g.matchAll(/<screen type="Custom" id="(z[^"]+)"[^>]*>([^]*?)<\/screen>\n(?=<screen type="Custom" id=|$)/g)];
     let lowered = 0, twins = 0, clones = 0;

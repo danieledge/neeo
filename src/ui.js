@@ -2197,10 +2197,13 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         // the live area(s): the real ones in the first variant, Clones of them in the others. A long screen is split in
         // two areas (def.split), so a change in one half only resends that half.
         const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
-        // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched)
+        // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched).
+        // Item 4 (21 Dec): progressBarColor only. The draw (0x0812886C) fills the box in backgroundColor, outlines it in
+        // frameColor (inside the box, 0x08120C36), then fills value% of the width in progressBarColor; every fill is a
+        // plain write (0x081207F8), so at value 100 the last fill covers every pixel of the first two.
         const frame = (col) => {
           const s = stops[k], x0 = Math.max(0, Math.round(s.x) - 6), y0 = Math.max(0, Math.round(s.y) - 6), x1 = Math.min(W, Math.round(s.x + s.w) + 6), y1 = Math.min(H, Math.round(s.y + s.h) + 6);
-          const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" backgroundColor="${A(col)}" frameColor="${A(col)}" x="${bx}" y="${by + top}" height="${bh}" width="${bw}" value="100"/>`;
+          const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" x="${bx}" y="${by + top}" height="${bh}" width="${bw}" value="100"/>`;
           return pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
         };
         const kx = (kk) => Object.entries(VOLBAR ? volbarKeys(kk) : kk).map(([i, v]) => keyXml(i, v)).join('\n');
