@@ -109,11 +109,16 @@ function exec(a) {
   }
   if (isDry()) { logger(`dry-run ${a}`); dryHook?.(a); return Promise.resolve(); }
   logger(`run ${a}`);
-  return run(a).catch((e) => { logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
+  // 21 Dec (Daniel: an artist did not play): when Spotify rate-limits Music Assistant, a play or a room change waits
+  // 15-40 s with nothing on the remote. A music action still running after 4 s now says so, until it ends.
+  const slow = MUSIC_ACT.test(a) ? setTimeout(() => say(SLOW_MUSIC, 60_000), 4000) : null;
+  const done = () => { clearTimeout(slow); if (S.toast?.text === SLOW_MUSIC) S.toast = null; };
+  return run(a).then(done, (e) => { done(); logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
 }
+const MUSIC_ACT = /^(music|play|playfrom|queue|room\.|spotify|all\.pause)/, SLOW_MUSIC = 'Music is slow - Spotify may be busy';
 /** 21 Dec (reliability review): a failed action used to show nothing on the remote; now a short line says so. */
 function failedText(a) {
-  if (/^(music|play|playfrom|queue|room\.|spotify|all\.pause)/.test(a)) return 'Music did not respond';
+  if (MUSIC_ACT.test(a)) return 'Music did not respond';
   if (/^(atv|tv\.)/.test(a)) return 'The TV did not respond';
   if (/^(light|lights|scene|hscene)/.test(a)) return 'The lights did not respond';
   if (/^door/.test(a)) return 'The doorbell did not respond';
