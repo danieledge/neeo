@@ -70,6 +70,33 @@ const checks = {
     const px = from4zl(out.z).data;
     return { viaHttp: seen.some((x) => x.includes('/img/')), bridge: seen.filter((x) => /\/(state|artwork)$/.test(x)).length, rgb: [px[0], px[1], px[2]] };
   },
+  // 1: a pick-up after a nap: the jump's answer leaves out the screen being left and brings the target's values; the
+  // target then opens without a new layout (no 15-minute resend)
+  wake() {
+    const poll = (n = 1) => { let x = ''; for (let i = 0; i < n; i++) { advance(700); x = ui.uiGuidata(); } return x; };
+    ui.uiAction('zzon.np.1'); poll(4);                 // Now playing built
+    ui.uiAction('zzon.home.0'); poll(4);               // Home built, the remote is on Home
+    advance(20 * 60_000);                              // asleep 20 minutes (the music plays on)
+    const jump = poll();
+    ui.uiAction('zzon.np.1');
+    const open = poll();
+    return {
+      jumpToNp: /ChangeScreen\('znp[^']*',1\)/.test(jump), jumpHasHomeLayout: jump.includes('<screenContent id="zhome'),
+      jumpHasNpValues: /<element key="k\.znp_live/.test(jump), openHasLayout: open.includes('<screenContent')
+    };
+  },
+  // 5: docked (polls a second apart, nobody touching it for minutes), the pick-up's target is kept current
+  docked() {
+    const poll = () => { advance(1000); return ui.uiGuidata(); };
+    ui.uiAction('zzon.np.1'); for (let i = 0; i < 4; i++) poll();
+    ui.uiAction('zzon.home.0'); for (let i = 0; i < 4; i++) poll();
+    for (let i = 0; i < 130; i++) poll();              // two minutes on the dock
+    const p = H.ctl.music.players.get(H.cfg.MUSIC.player);
+    p.current_media = { ...p.current_media, title: 'A Docked Change', queue_item_id: 'q9' };
+    let seen = false;
+    for (let i = 0; i < 8; i++) if (/<element key="k\.znp_live[^"]*">A Docked Change/.test(poll())) seen = true; // Now playing's own value, not Home's hero
+    return { seen };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

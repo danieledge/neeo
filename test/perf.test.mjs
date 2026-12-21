@@ -64,6 +64,16 @@ test('12: a card from our own /img picture gets its bytes in-process', () => {
   assert.ok(results.ownimg.rgb[0] > 240 && results.ownimg.rgb[1] < 20 && results.ownimg.rgb[2] < 20, `not the red picture: ${results.ownimg.rgb}`);
 });
 
+test('1: a pick-up after a nap jumps without rebuilding the screen it leaves, and the target opens without a layout', () => {
+  const { results } = perf(['wake']);
+  assert.deepEqual(results.wake, { jumpToNp: true, jumpHasHomeLayout: false, jumpHasNpValues: true, openHasLayout: false });
+});
+
+test('5: on the dock the pick-up target (Now playing) is kept current', () => {
+  const { results } = perf(['docked']);
+  assert.equal(results.docked.seen, true);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

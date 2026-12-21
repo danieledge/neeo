@@ -162,9 +162,11 @@ const REBUILT = new Set(['cams', 'cam', 'door']);
 function enter(name) {
   // 20 Dec (Daniel): a new search starts on All, whatever the filter was last time (kept when coming back to one)
   if (name === 'search' && SR.empty()) SR.all();
-  // insurance: a layout sent more than 15 minutes ago is sent again (one blink), in case the remote ever lost it
-  const old = [`z${name}_live`, `z${name}_live2`].some((id) => S.sent.has(id) && Date.now() - S.sent.get(id).at > 900_000);
-  if (REBUILT.has(name) || old || uiOptions().has('reenter')) forget(name); else S.entering = true;
+  // 21 Dec: no more "a layout older than 15 minutes is sent again". It hit the first visit after every nap (a full
+  // rebuild, a blink and every picture drawn again, ~10 kB on Home) and never found a lost layout: a reload or boot
+  // clears what we think the remote has (uiReset), a lost answer is sent again (uiLost), and a wake that lost the
+  // pictures drops the layouts too (sleepCheck).
+  if (REBUILT.has(name) || uiOptions().has('reenter')) forget(name); else S.entering = true;
 }
 /** A guidata answer did not reach the remote (brain.js: the connection broke before it was written out): whatever it
  *  carried for the open screen is sent again, layout included. */
@@ -2374,6 +2376,20 @@ function aheadPics() {
  *               reload, and it fills the remote's image slots with pictures that may never be shown;
  *    `prebuild` such a screen gets its layout ahead too (a layout for a screen the remote is not on has never been
  *               tried). */
+/** 21 Dec: the values (and up to budget.max pictures, preloaded) of one screen whose layout the remote already has,
+ *  so it is current when it opens. For the pick-up's target (in the jump's own answer) and, docked, ahead of a
+ *  pick-up. Returns true when a picture is on its way. */
+function syncBuilt(name, t, parts, budget, max = 3000) {
+  let waiting = false, size = 0;
+  for (const [id, xml] of liveParts(name)) {
+    const { tpl, vars } = template(id, xml);
+    if (S.sent.get(id)?.h !== hash(tpl) || size > max) continue; // not built there (or changed since): its visit builds it
+    const r = syncVars(id, vars, t, { budget });
+    size += r.out.join('').length; parts.push(...r.out);
+    if (r.waiting) waiting = true;
+  }
+  return waiting;
+}
 function ahead(t, parts) {
   const o = uiOptions(), budget = { n: 0, max: 3 };
   let waiting = false, size = 0, kn = 0;
@@ -2463,13 +2479,15 @@ const slotsText = () => SLOT_CLASSES.filter((c) => c >= 139000 && SLOT_COUNT[c] 
  *  picture it had is offered as a test, so the answer does not depend on what the open screen shows. Pictures lost:
  *  the guess is emptied and, with `warmup`, the pictures are warmed again. */
 function sleepCheck(t) {
-  const gap = S.pollAt ? t - S.pollAt : 0; S.pollAt = t;
+  const gap = S.pollAt ? t - S.pollAt : 0; S.pollAt = t; S.lastGap = gap;
   const k = S.wake, on = uiOptions().has('warmup');
   if (k && !k.said && t - k.at >= 15_000 && (!on || k.re > 0 || (k.probeAt && t - k.probeAt >= 3000) || t - k.at >= 60_000)) {
     k.said = true;
     logger(`sleep check: ${Math.round(k.gap / 1000)} s without a poll, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ' (one offered as a test)' : ''}: ${k.re ? 'its picture cache did NOT survive' : 'no refetch, its picture cache survived'}`);
     if (k.re) {
       for (const [u, v] of S.has) if (v.at < k.at) S.has.delete(u);
+      // 21 Dec: if the pictures did not survive, the layouts are not trusted either (this replaced the 15-minute resend)
+      for (const [id, v] of S.sent) if (v.at < k.at) S.sent.delete(id);
       if (on) { for (const [u, at] of S.warm) if (at < k.at) S.warm.delete(u); S.offered.clear(); S.wu = null; S.wuWhy = 'pictures lost in sleep'; }
     }
   }
@@ -2486,16 +2504,25 @@ function sleepCheck(t) {
 // there already, not on the doorbell alert or Settings, not while a doorbell minute or another jump is on (they have
 // their own push), and not after a shorter break (picked up again mid-use: it stays where it was).
 const PICKUP_IDLE = 120_000;
+/** Where a pick-up goes: music playing on the living room -> Now playing; the TV on -> Apple TV; else Home. */
+function pickupTarget() {
+  const np = npState(), tv = tvNow();
+  return np.playing && !np.tv && SCREENS.np ? 'np' : tv.on && SCREENS.atv ? 'atv' : 'home';
+}
+/** 21 Dec: a remote that polls with short gaps although nobody has touched it for 2 minutes is awake on its dock
+ *  (firmware v8 polls about once a second there; off the dock it would be asleep). */
+const dockedNow = (t) => t - S.lastUser >= 120_000 && S.lastGap > 0 && S.lastGap < 5000;
 export function pickupJump(t = Date.now()) {
   if (!pickupOn()) return null;
   const idle = t - S.lastUser;
   if (idle < PICKUP_IDLE) { logger(`pickup: idle ${Math.round(idle / 1000)} s, under ${PICKUP_IDLE / 1000} s: stays on ${S.cur}`); return null; }
   if (!SCREENS[S.cur] || S.cur === 'door' || doorActive() || S.backPush) return null;
-  const np = npState(), tv = tvNow();
-  const to = np.playing && !np.tv && SCREENS.np ? 'np' : tv.on && SCREENS.atv ? 'atv' : 'home';
+  const to = pickupTarget();
   if (S.cur === to) return null;
   S.stack = [{ name: 'home', k: 0 }];
-  S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: to === 'home' ? -1 : 1, from: S.cur };
+  // 21 Dec: `pickup` marks the jump, so this answer leaves out the screen being left (it carried that screen's layout
+  // and pictures, then the target's came a poll later) and brings the target's changed values instead (wakeNear)
+  S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: to === 'home' ? -1 : 1, from: S.cur, pickup: to };
   logger(`pickup: idle ${Math.round(idle / 1000)} s on ${S.cur}: jump to ${to}`);
   return to;
 }
@@ -2687,7 +2714,10 @@ export function uiGuidata({ peek } = {}) {
   // only the variables that changed, pictures after a preload (see template()). Variables are sent again every 30 s.
   // An answer stays under ~12 kB (the firmware's radio path takes 15 000; the Wi-Fi limit is not known): an area that
   // does not fit goes in the next poll.
-  if (SCREENS[S.cur]) {
+  // 21 Dec: the pick-up jump's answer: not the screen being left, but the values of the one the remote is sent to
+  const pick = S.backPush?.pickup && S.backPush.from === S.cur ? S.backPush.pickup : null;
+  if (pick) { try { if (syncBuilt(pick, t, parts, { n: 0, max: 2 })) waiting = true; } catch (e) { logger(`pickup values failed: ${e.message}`); } }
+  if (SCREENS[S.cur] && !pick) {
     let areas = [], size = 0;
     const flat = uiOptions().has('noinplace'); // the old way: the whole content on every change
     try { areas = liveParts(S.cur); } catch (e) { logger(`content ${S.cur} failed: ${e.message}`); }
@@ -2746,6 +2776,14 @@ export function uiGuidata({ peek } = {}) {
     try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
   } else if (quiet && !w?.cur && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
     try { if (ahead(t, parts)) waiting = true; } catch (e) { logger(`ahead failed: ${e.message}`); }
+  } else if (quiet && !w?.cur && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
+    // 21 Dec: on the dock (v8 polls about once a second) the screen a pick-up will open is kept current, at most every
+    // 3 s and one picture at a time, so lifting the remote shows it as it is (no picture to fetch then)
+    const to = pickupTarget();
+    if (to !== S.cur && t - (S.nearAt.get(`dock:${to}`) ?? 0) >= 3000) {
+      S.nearAt.set(`dock:${to}`, t);
+      try { syncBuilt(to, t, parts, { n: 0, max: 1 }); } catch (e) { logger(`dock ahead failed: ${e.message}`); }
+    }
   }
   // one pushAction per answer (KNOWLEDGE 8f): the doorbell's jump to its screen, else the poke that keeps an awake
   // remote polling every ~2 s. No poke 90 s after the last real key or touch, so it can't keep the remote from sleeping.
