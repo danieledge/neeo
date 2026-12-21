@@ -100,7 +100,9 @@ export function render(hash) {
         clog(`${hash} ${c.w}x${c.h} ${fmt} ${z.length} B, decoded ${specBytes(c)} B instead of ${c.w * c.h * 4}`);
       };
       if (c.q === 'j') {
-        const j = await toJpeg(png, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 90 : 76 }); // big pictures (hero, album backdrop): fewer block artefacts
+        // big pictures (hero, album backdrop): fewer block artefacts. 21 Dec (Daniel): 80, was 90: about a third fewer bytes,
+        // ~30 ms less on the remote's Wi-Fi a big picture
+        const j = await toJpeg(png, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 80 : 76 });
         note('jpeg', j);
         return { png, z: j };
       }
