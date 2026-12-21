@@ -2249,7 +2249,7 @@ export function uiFetchStart(url) {
   S.flying.set(url, now);
   if (S.flying.size > 40) for (const [u, at] of S.flying) if (now - at > 10_000) S.flying.delete(u); // a request that was never answered
   const w = S.wu;
-  if (w && !w.done) { if (w.cur?.url === url) w.cur.started = now; else if (w.lastLayout && now - w.lastLayout.at < 5000 && w.lastLayout.urls.has(url)) w.self++; }
+  if (w && !w.done) { const c = w.curs?.find((x) => x.url === url); if (c) c.started = now; else if (w.lastLayout && now - w.lastLayout.at < 5000 && w.lastLayout.urls.has(url)) w.self++; }
 }
 /** The remote has a card (brain.js tells us, with how long the answer took to go out). */
 export function uiFetched(url, ms = 0) {
@@ -2263,8 +2263,8 @@ export function uiFetched(url, ms = 0) {
   if (lp.n === 4 && now - S.loopSaid > 60_000) { S.loopSaid = now; const sp = cardSpec(url.split('/').pop()); logger(`REFETCH LOOP on ${S.cur}: ${url} (${sp ? `${sp.w}x${sp.h}, ${specBytes(sp)} B decoded` : '?'}) fetched 4 times in 10 s: the remote cannot keep this picture`); }
   S.warm.set(url, now);
   S.flying.delete(url); S.fetchEnd = now; hasNote(url, now);
-  if (S.wu?.cur?.url === url) S.wu.cur.got = now;
-  if (lp.n === 4 && S.wu && !S.wu.done) { S.wu.done = true; S.wu.cur = null; logger('warmup stopped: a picture is being fetched in a loop (see REFETCH LOOP)'); }
+  const wc = S.wu?.curs?.find((x) => x.url === url); if (wc) wc.got = now;
+  if (lp.n === 4 && S.wu && !S.wu.done) { S.wu.done = true; S.wu.curs = []; logger('warmup stopped: a picture is being fetched in a loop (see REFETCH LOOP)'); }
   if (S.warm.size > 600) for (const [k, t] of S.warm) { if (now - t > 600_000) S.warm.delete(k); }
   S.lastGot = now;
   for (const p of S.pics.values()) if (p.url === url) S.stillMs = ms; // how long the last camera picture took to arrive
@@ -2535,7 +2535,7 @@ function warmRun(t) {
   const o = uiOptions();
   if (!o.has('warmup') || !SCREENS[S.cur] || REBUILT.has(S.cur)) return null;
   if (!S.wu) {
-    S.wu = { why: S.wuWhy, at: t, layouts: 0, pics: 0, bytes: 0, had: 0, failed: 0, capped: 0, self: 0, offers: 0, tried: new Set(), triedL: new Set(), full: new Set(), cur: null, stepAt: 0, lastLayout: null, eager: false, layoutsSaid: S.wuWhy === 'pictures lost in sleep', pictureOnly: S.wuWhy === 'pictures lost in sleep', pausedAt: 0, paused: 0, started: false, done: false };
+    S.wu = { why: S.wuWhy, at: t, layouts: 0, pics: 0, bytes: 0, had: 0, failed: 0, capped: 0, self: 0, offers: 0, tried: new Set(), triedL: new Set(), full: new Set(), curs: [], stepAt: 0, lastLayout: null, eager: false, layoutsSaid: S.wuWhy === 'pictures lost in sleep', pictureOnly: S.wuWhy === 'pictures lost in sleep', pausedAt: 0, paused: 0, started: false, done: false };
     S.wuWhy = 'option turned on';
   }
   const w = S.wu;
@@ -2561,7 +2561,7 @@ function warmPics(name, areas = liveParts(name)) {
 // cap (WARM_CAP), each picture offered once a rest. A key or another focus move stops it at once (the picture on its way
 // cannot be taken back; nothing new is offered). Home's Cameras row is left out on purpose (stills are made on demand).
 const PREDICT_MS = 400;
-const PF = { name: null, k: null, at: 0, cur: null, tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
+const PF = { name: null, k: null, at: 0, curs: [], tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
 // (Phase 3: Home's stops from its layout; a screen the house does not have is left out)
 const PREDICT_TO = Object.fromEntries(Object.entries({
   home: Object.fromEntries([['tv', 'atv'], ['music', 'np'], ['library', 'lib'], ['lights', 'lights']].filter(([kind]) => HL.row(kind)).map(([kind, to]) => [HL.stopOf(kind), to])),
@@ -2587,29 +2587,37 @@ function predictPics(name, k) {
 /** One step: at most one picture offered. True while one is on its way (the remote is then asked back soon). */
 function predictStep(t, parts) {
   if (!PF.name || S.cur !== PF.name || S.stack[S.stack.length - 1]?.k !== PF.k || t - PF.at < PREDICT_MS || t - S.lastUser < PREDICT_MS) return false;
-  if (PF.cur) {
-    const c = PF.cur, got = S.warm.get(c.url) >= c.at;
-    if (got) { PF.got++; PF.bytes += cardBytes(c.url) ?? 0; PF.cur = null; }
-    else if (!S.flying.has(c.url) && t - c.at > 1500) { PF.had++; hasNote(c.url, t); S.warm.set(c.url, t); PF.cur = null; } // never asked for: it had it
-    else if (t - c.at > 8000) PF.cur = null;
-    else return true;
+  if (PF.curs.length) {
+    PF.curs = PF.curs.filter((c) => {
+      if (S.warm.get(c.url) >= c.at) { PF.got++; PF.bytes += cardBytes(c.url) ?? 0; return false; }
+      if (!S.flying.has(c.url) && t - c.at > NEVER_ASKED_MS) { PF.had++; hasNote(c.url, t); S.warm.set(c.url, t); logger(`predict: had it already ${c.url} (${t - c.at} ms, never asked for)`); return false; } // never asked for: it had it
+      return t - c.at <= 8000;
+    });
+    if (PF.curs.length) return true;
   }
   if (S.flying.size) return true;
   let urls = []; try { urls = predictPics(PF.name, PF.k); } catch { return false; }
+  const adding = {};
   for (const u of urls) {
+    if (PF.curs.length >= PICS_AT_ONCE) break;
     if (PF.tried.has(u)) continue;
     PF.tried.add(u);
     if (S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || isCamPic(u)) continue;
     const c = picClass(u);
-    if (!c || hasCount(c) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
-    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t);
-    parts.push(`<element key="kn0" type="image">${u}</element>`);
+    if (!c || hasCount(c) + (adding[c] ?? 0) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
+    adding[c] = (adding[c] ?? 0) + 1;
+    PF.curs.push({ url: u, at: t }); PF.offers++; S.offered.set(u, t);
+    parts.push(`<element key="kn${PF.curs.length - 1}" type="image">${u}</element>`);
     logger(`predict: ${PF.name}.${PF.k} rested ${t - PF.at} ms: picture ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
-    return true;
   }
+  if (PF.curs.length) return true;
   return false;
 }
 export const uiPredictStats = () => ({ offers: PF.offers, got: PF.got, had: PF.had, bytes: PF.bytes });
+// 21 Dec: the remote fetches pictures on three threads (CCollector_0/1/2 in its own log, guilogger.log), not one: the
+// warm-up and the screen behind the focus offer up to PICS_AT_ONCE pictures an answer (keys kn0..kn2), each still within
+// its slot class's warm-up cap. A picture offered and not asked for within NEVER_ASKED_MS was on the remote already.
+const PICS_AT_ONCE = 3, NEVER_ASKED_MS = 1500;
 // 21 Dec: a warm-up step built every warm-up screen again to find one untried layout or picture (~46 ms an answer on
 // the house, against ~7 ms for a plain poll). Now each screen's areas and picture list are built once and kept for
 // RUN_PARTS_MS within the run, then built again (so a change of track or page is still seen).
@@ -2627,12 +2635,14 @@ function runPics(w, name, t) {
 /** One step of the run: appends at most one layout or one picture to `parts`. True while there is more to do. */
 function warmStep(w, t, parts) {
   for (const [u, at] of S.flying) if (t - at > 10_000) S.flying.delete(u);
-  if (w.cur) {
-    const c = w.cur;
-    if (c.got) { w.pics++; w.bytes += cardBytes(c.url) ?? 0; w.cur = null; }
-    else if (!c.started && t - c.at > 1500) { w.had++; hasNote(c.url, t); S.warm.set(c.url, t); w.cur = null; } // never asked for: the remote has it
-    else if (t - c.at > 8000) { w.failed++; w.cur = null; }
-    else return true; // on its way: nothing else until it is there
+  if (w.curs.length) {
+    w.curs = w.curs.filter((c) => {
+      if (c.got) { w.pics++; w.bytes += cardBytes(c.url) ?? 0; logger(`warmup: fetched ${c.url} ${c.started - c.at} ms after it was offered`); return false; }
+      if (!c.started && t - c.at > NEVER_ASKED_MS) { w.had++; hasNote(c.url, t); S.warm.set(c.url, t); logger(`warmup: had it already ${c.url} (never asked for)`); return false; } // the remote has it
+      if (t - c.at > 8000) { w.failed++; return false; }
+      return true;
+    });
+    if (w.curs.length) return true; // on their way: nothing else until they are there
   }
   if (S.flying.size || t - S.fetchEnd < 400 || t - w.stepAt < 800) return true; // the radio is busy, or the last step is too fresh to judge
   if (!w.started) { w.started = true; logger(`warmup started (${w.why}): the remote has ${S.has.size} pictures (${slotsText()})`); }
@@ -2666,8 +2676,9 @@ function warmStep(w, t, parts) {
     return false;
   };
   // One picture of a screen: each once a run, inside the slot limits, never a camera's
+  const adding = {};
   const pictureStep = (name) => {
-    if (w.offers >= WARM_OFFERS || (name === 'item' && !S.item)) return false;
+    if (w.offers >= WARM_OFFERS || w.curs.length >= PICS_AT_ONCE || (name === 'item' && !S.item)) return false;
     let urls = []; try { urls = runPics(w, name, t); } catch { return false; }
     for (const u of urls) {
       if (w.tried.has(u)) continue;
@@ -2675,21 +2686,23 @@ function warmStep(w, t, parts) {
       if (S.has.has(u) || isCamPic(u)) continue;
       const c = picClass(u);
       if (!c) continue;
-      if (w.full.has(c) || hasCount(c) >= WARM_CAP[c]) { w.capped++; continue; }
-      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t);
-      parts.push(`<element key="kn0" type="image">${u}</element>`);
+      if (w.full.has(c) || hasCount(c) + (adding[c] ?? 0) >= WARM_CAP[c]) { w.capped++; continue; }
+      adding[c] = (adding[c] ?? 0) + 1;
+      w.curs.push({ url: u, at: t, started: 0, got: 0 }); w.stepAt = t; w.offers++; S.offered.set(u, t);
+      parts.push(`<element key="kn${w.curs.length - 1}" type="image">${u}</element>`);
       logger(`warmup picture ${name} ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
-      return true;
+      if (w.curs.length >= PICS_AT_ONCE || w.offers >= WARM_OFFERS) return true;
     }
-    return false;
+    return w.curs.length > 0;
   };
   if (!w.eager && w.self > 0) { w.eager = true; logger(`warmup: the remote fetched ${w.self} pictures by itself when it was sent a layout: from here each screen's pictures go first, one at a time, then its layout`); }
   if (!w.eager) {
     // 1. layouts, one area an answer: Speakers first (the test above), then in the order the screens are used; Apps last
     for (const name of ['rooms', ...WARM_SCREENS, 'apps']) if (layoutStep(name)) return true;
     if (!w.layoutsSaid) { w.layoutsSaid = true; logger(`warmup: ${w.layouts} layouts sent in ${Math.round((t - w.at) / 1000)} s; the remote fetched none of their pictures by itself`); }
-    // 2. pictures, one at a time, in the order the screens are used
-    for (const name of WARM_SCREENS) if (pictureStep(name)) return true;
+    // 2. pictures, up to PICS_AT_ONCE an answer, in the order the screens are used
+    for (const name of WARM_SCREENS) pictureStep(name);
+    if (w.curs.length) return true;
   } else {
     for (const name of [...WARM_SCREENS, 'apps']) { if (name !== 'apps' && pictureStep(name)) return true; if (layoutStep(name)) return true; }
   }
@@ -2698,7 +2711,7 @@ function warmStep(w, t, parts) {
   return false;
 }
 /** Tests: the state of the run. */
-export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.cur?.url ?? null } : null);
+export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.curs[0]?.url ?? null, curs: S.wu.curs.map((c) => c.url) } : null);
 
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];

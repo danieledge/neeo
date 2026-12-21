@@ -123,6 +123,7 @@ test('K: a warm-up run with its screens built once a run does the same work', ()
   const w = perf(['warmcost']).results.warmcost;
   console.log('# warmcost', JSON.stringify(w));
   assert.deepEqual({ done: w.done, layouts: w.layouts, had: w.had, tried: w.tried }, { done: true, layouts: 6, had: 12, tried: 12 }); // as before the change
+  assert.equal(w.maxPics, 3, 'J: up to three pictures offered in one answer');
 });
 
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes

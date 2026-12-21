@@ -182,11 +182,11 @@ const checks = {
   // K: what a warm-up answer costs (ms of server time), and what the run did
   warmcost() {
     ui.uiReset('reload');
-    const ms = [];
-    for (let i = 0; i < 120; i++) { advance(900); const t = performance.now(); ui.uiGuidata(); ms.push(performance.now() - t); if (!ui.uiWarmup() || ui.uiWarmup().done) break; }
+    const ms = []; let maxPics = 0;
+    for (let i = 0; i < 120; i++) { advance(900); const t = performance.now(); const x = ui.uiGuidata(); ms.push(performance.now() - t); maxPics = Math.max(maxPics, (x.match(/<element key="kn\d" type="image">/g) ?? []).length); if (!ui.uiWarmup() || ui.uiWarmup().done) break; }
     ms.sort((a, b) => a - b);
     const w = ui.uiWarmup();
-    return { polls: ms.length, median: +ms[ms.length >> 1].toFixed(2), p90: +ms[Math.floor(ms.length * 0.9)].toFixed(2), done: w?.done, layouts: w?.layouts, had: w?.had, tried: w?.tried };
+    return { polls: ms.length, median: +ms[ms.length >> 1].toFixed(2), p90: +ms[Math.floor(ms.length * 0.9)].toFixed(2), done: w?.done, layouts: w?.layouts, had: w?.had, tried: w?.tried, maxPics };
   },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {

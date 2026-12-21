@@ -67,7 +67,7 @@ Suggested v3: P1, P2a, P3, P5 and P6. All five only change constants or a branch
 
 ### P1. ContentCollector: 300 ms sleep after every picture (rank 1)
 
-**How it works today.** One thread, `ContentCollector` (loop `0x080EDEB8`), fetches every picture. For each it pops the queue, downloads (`0x080F06B8`), decodes synchronously (`0x080EDDEC`), logs `Image downloaded in %lldms, decoded in %lldms`, and then always sleeps 300 ms:
+**How it works today.** `ContentCollector` (loop `0x080EDEB8`) fetches the pictures. (21 Dec correction: not one thread but three, `CCollector_0`, `_1` and `_2` in the remote's own log, guilogger.log; the server now offers up to three pictures an answer, ui.js PICS_AT_ONCE.) For each it pops the queue, downloads (`0x080F06B8`), decodes synchronously (`0x080EDDEC`), logs `Image downloaded in %lldms, decoded in %lldms`, and then always sleeps 300 ms:
 
 ```
 080ee16c: mov.w r0, #0x12c     ; 300 (1 tick = 1 ms: SysTick reload = HCLK/1000)
