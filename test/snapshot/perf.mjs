@@ -249,6 +249,34 @@ const checks = {
     for (let i = 0; i < a.data.length; i += 4) { for (let k = 0; k < 3; k++) diff = Math.max(diff, Math.abs(a.data[i + k] - b.data[i + k])); if (b.data[i + 3] !== 255) alpha++; }
     return { hero: true, q: spec.q, diff, alpha, bytes3: (await cards.render(h)).z.length, bytes4: (await cards.render(four)).z.length };
   },
+  // 16: big guidata answers gzipped when asked for gzip; small ones and requests without it plain
+  async gzip() {
+    const { guidataGzip } = await H.mod('brain.js'), zlib = await import('node:zlib');
+    ui.uiAction('zzon.np.1');
+    const big = Buffer.from(ui.uiGuidata()), small = Buffer.from('<?xml version="1.0"?><update><element key="kclock">20:30</element></update>');
+    const gz = guidataGzip(big, 'gzip');
+    return { bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
+  },
+  // 8: values on change only: an idle answer carries no header value and no resent value; a layout carries them all
+  idle8() {
+    const poll = () => { advance(1000); return ui.uiGuidata(); };
+    ui.uiAction('zzon.home.0'); let first = ''; for (let i = 0; i < 4; i++) { const x = poll(); if (x.includes('<screenContent id="zhome')) first = x; }
+    let maxEls = 0, sizes = [];
+    for (let i = 0; i < 40; i++) { const x = poll(); sizes.push(x.length); maxEls = Math.max(maxEls, (x.match(/<element key="k\.zhome/g) ?? []).length); }
+    const clockInLayout = /<element key="kclock">/.test(first), clockIdle = sizes.length;
+    advance(60_000); const minute = poll();
+    ui.uiAction('zzon.home.3'); const copy = poll();       // a focus move to another copy of Home
+    return { clockInLayout, resent: maxEls, idleMax: Math.max(...sizes), clockAfterMinute: /<element key="kclock">/.test(minute), clockAfterMove: /<element key="kclock">/.test(copy) && /<element key="kdate">/.test(copy) };
+  },
+  // 2: PLAY/PAUSE on Now playing sets values; no new layout
+  pp() {
+    const poll = () => { advance(800); return ui.uiGuidata(); };
+    ui.uiAction('zzon.np.1'); for (let i = 0; i < 4; i++) poll();
+    ui.uiAction('zzplay'); let layout = false, hiddenVals = 0;
+    for (let i = 0; i < 4; i++) { const x = poll(); if (x.includes('<screenContent id="znp')) layout = true; hiddenVals += (x.match(/<element key="k\.znp_live[^"]*\.h\d+">[01]</g) ?? []).length; }
+    const peek = ui.uiGuidata({ peek: 'np' });
+    return { layout, hiddenVals, signs: (peek.match(/<button hidden="[01]"/g) ?? []).length };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
