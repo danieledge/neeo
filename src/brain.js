@@ -12,7 +12,7 @@ import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { writeAtomic } from './safefile.js';
+import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
@@ -446,6 +446,35 @@ export function dropStalePush(x, now = Date.now()) {
 }
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
+// 21 Dec (reliability review): in standalone there is no brain interface to fall back on, so a failure while building
+// our answer used to be a 404: at a boot the remote had no interface, and a guidata whose content failed left layouts
+// counted as sent that never left. Now: the last gui_xml that built is served again (kept in
+// data/brain/last-good-gui.xml, mode 600: it holds the brain's file), and a guidata answer goes out without our part
+// (which is then sent again: uiLost), with a log line at most once a minute.
+const LAST_GOOD_GUI = new URL('../data/brain/last-good-gui.xml', import.meta.url);
+let lastGoodGui = readLast(LAST_GOOD_GUI), oursFailedAt = 0;
+export function buildGuiOrLast(brainXml, opts) {
+  try {
+    const xml = buildOursGui(brainXml, opts);
+    if (xml !== lastGoodGui) { lastGoodGui = xml; writeAtomicAsync(LAST_GOOD_GUI, xml, { mode: 0o600 }).catch(() => {}); }
+    return xml;
+  } catch (e) {
+    if (!lastGoodGui) throw e;
+    log(`OUR GUI_XML DID NOT BUILD (${e.message}): serving the last one that did (data/brain/last-good-gui.xml). Fix the cause.`);
+    return lastGoodGui;
+  }
+}
+function oursFailed(e) {
+  if (Date.now() - oursFailedAt > 60_000) { oursFailedAt = Date.now(); log(`OUR GUIDATA FAILED (${e.message}): answered without our content, which is sent again`); }
+  try { uiLost(); } catch { /* only a resend */ }
+  return '';
+}
+/** The guidata answer: the brain's, our part after its screenContent; if the checks refuse our part, without it. */
+export function guidataBody(brain, reload, ours) {
+  const at = (o) => Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + o + '</update>')));
+  try { return { body: at(ours), ours }; } catch (e) { if (!ours) throw e; oursFailed(e); return { body: at(''), ours: '' }; }
+}
+
 async function serveOurs(req, res, url) {
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
@@ -465,7 +494,7 @@ async function serveOurs(req, res, url) {
     // 20 Dec (black corners round the Home banner at dusk): a reconnect does not make the remote apply a new layout,
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
-    const xml = buildOursGui(brainXml, { keepTheme: reconnect });
+    const xml = buildGuiOrLast(brainXml, { keepTheme: reconnect });
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); } } // the remote's fresh GUI starts on Home with empty live areas
     send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
@@ -478,14 +507,16 @@ async function serveOurs(req, res, url) {
     let brain = dropStalePush(await brainGuidata(url.pathname));
     if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want, req.socket.remoteAddress)); }
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
-    const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
+    let ours;
+    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : ''; }
+    catch (e) { ours = oursFailed(e); }
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
     const asked = !local(req) && existsSync(RELOAD_NOW);
     if (asked) { try { unlinkSync(RELOAD_NOW); } catch { /* gone */ } log('reload-now: ReloadGUI() sent to the remote'); }
     const reload = asked || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
     if (reload) { reloadPending = false; log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
-    const body = Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + ours + '</update>')));
+    let body; ({ body, ours } = guidataBody(brain, reload, ours));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
     send(res, 'text/xml; charset=utf-8', body);

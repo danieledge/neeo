@@ -139,3 +139,14 @@ test('fwauto in the server: a build whose files are missing is never offered (st
   assert.equal(r.armed, false);
   assert.match(r.why, /do not pass the checks/);
 });
+
+test('standalone fallbacks: a gui_xml that does not build serves the last good one; a guidata part the checks refuse is left out', () => {
+  const r = relCase('fallbacks');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.ok(r.built, 'the made-up brain file builds');
+  assert.ok(r.same, 'a build that throws serves the last good gui_xml');
+  assert.equal(r.badOurs, '');
+  assert.doesNotMatch(r.badBody, /neeo\/c\//);
+  assert.match(r.badBody, /tr2version/);
+  assert.match(r.threw ?? '', /placeholderText/, 'a refused answer without our part still throws (the brain part is wrong)');
+});

@@ -77,4 +77,19 @@ if (CASE === 'fw-no-files') {
   const second = brain.fwAuto.tr2version('v10', '0.54.10', '192.0.2.50');
   out({ ok: true, first, second, armed: brain.fwAuto.state().armed, why: brain.fwAuto.blocked('0.54.10', undefined, 'v10') });
 }
+if (CASE === 'fallbacks') {
+  // a made-up brain gui_xml with just what buildOursGui needs (never the real one: it holds the Wi-Fi password)
+  const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
+    + '<appConfig powerSaveTimeout="30"/><font-styles></font-styles>'
+    + '<popupStyle id="PowerOffConfirm"></popupStyle><popupStyle id="charging_screen"></popupStyle>'
+    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen></doc>';
+  const brain = await mod('brain.js');
+  const good = brain.buildGuiOrLast(BRAIN, {});
+  const again = brain.buildGuiOrLast(BRAIN.replace('<keypadMapping></keypadMapping>', ''), {}); // broken: the last good one
+  let threw = null;
+  const base = '<update><screenContent id="active"></screenContent><version tr2version="0.53.8"/></update>';
+  const bad = brain.guidataBody(base, '', '<button image="neeo/c/0123456789abcdef" x="0"/>'); // our part breaks the checks
+  try { brain.guidataBody(base.replace('</update>', '<button image="x"/></update>'), '', ''); } catch (e) { threw = e.message; }
+  out({ ok: true, built: good.length > 1000, same: again === good, badBody: bad.body.toString(), badOurs: bad.ours, threw });
+}
 out({ ok: false, error: `unknown case ${CASE}` });
