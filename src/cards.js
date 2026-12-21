@@ -43,8 +43,8 @@ export const specBytes = (c) => c.w * c.h * specBpp(c);
 let clog = () => {};
 /** Where the bytes saved by `jpeg` and `rgb3` are logged (brain.js: data/brain/remote.log). */
 export const setCardLog = (f) => { clog = f; };
-const saved = new Map(); // hash -> { fmt, bytes, base: the same picture as 4-byte 4ZL }
-/** { fmt: 'jpeg' | '4zl3', bytes, base } for a rendered card that was sent as JPEG or 3-byte 4ZL, else undefined. */
+const saved = new Map(); // hash -> { fmt, bytes }
+/** { fmt: 'jpeg' | '4zl3', bytes } for a rendered card that was sent as JPEG or 3-byte 4ZL, else undefined. */
 export const cardSaved = (url) => saved.get(String(url).split('/').pop());
 
 const specs = new Map(); // hash -> card (insertion order = least recently offered first)
@@ -91,15 +91,16 @@ export function render(hash) {
       // a picture that could not be fetched: serve the card without it, but try again soon instead of keeping it
       if (missing) setTimeout(() => out.delete(hash), 5000);
       // Round 12. q 'j': a baseline JPEG (camera stills, covers, programme art: a quarter to a tenth of the 4ZL).
-      // q '3': 4ZL with 3 bytes a pixel. Both are opaque (ui.js drew the page and the background into the card). The
-      // same picture as 4-byte 4ZL is encoded too, only to log what was saved.
-      const note = (fmt, z) => to4zl(png, c.w, c.h, { rgb565: !!c.p }).then((base) => {
-        saved.set(hash, { fmt, bytes: z.length, base: base.length }); if (saved.size > 2000) saved.delete(saved.keys().next().value);
-        clog(`${hash} ${c.w}x${c.h} ${fmt} ${z.length} B instead of 4ZL ${base.length} B: saved ${base.length - z.length} B (${Math.round((1 - z.length / base.length) * 100)} %), decoded ${specBytes(c)} B instead of ${c.w * c.h * 4}`);
-      }).catch(() => {});
+      // q '3': 4ZL with 3 bytes a pixel. Both are opaque (ui.js drew the page and the background into the card).
+      // 21 Dec: the same picture is no longer encoded as 4-byte 4ZL as well just to log what was saved (that cost ~30 ms
+      // a cover and stalled the event loop ~18 ms, before the remote got its picture): the log keeps format and size.
+      const note = (fmt, z) => {
+        saved.set(hash, { fmt, bytes: z.length }); if (saved.size > 2000) saved.delete(saved.keys().next().value);
+        clog(`${hash} ${c.w}x${c.h} ${fmt} ${z.length} B, decoded ${specBytes(c)} B instead of ${c.w * c.h * 4}`);
+      };
       if (c.q === 'j') {
         const j = await toJpeg(png, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 90 : 76 }); // big pictures (hero, album backdrop): fewer block artefacts
-        await note('jpeg', j);
+        note('jpeg', j);
         return { png, z: j };
       }
       const bpp = c.q === '3' ? 3 : 4;
@@ -119,7 +120,7 @@ export function render(hash) {
         if (z.length <= (c.p && b > 0 && b < 1 ? PHOTO_BYTES : 200_000) || !b) break;
         z = await to4zl(await sharp(png).blur(b).png({ compressionLevel: 1 }).toBuffer(), c.w, c.h, { rgb565: !!c.p, bpp });
       }
-      if (bpp === 3) await note('4zl3', z);
+      if (bpp === 3) note('4zl3', z);
       return { png, z };
     })();
     p.catch(() => out.delete(hash));

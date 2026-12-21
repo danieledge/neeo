@@ -9,33 +9,38 @@ import sharp from 'sharp';
 // longer of the two wins. Rows that repeat (flat areas, pixel-doubled quick pictures) then cost a few bytes each;
 // the output is ordinary LZ4 either way.
 export function lz4Block(src, stride = 0) {
-  const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
+  // 21 Dec: the output goes into one buffer sized for the worst case (all literals) instead of a JS array a byte at a
+  // time, and the 4-byte reads are inlined: 43 -> 15 ms on a noisy 448 x 392 photo, byte for byte the same output
+  // (test/perf.test.mjs keeps the old encoder to compare with). It runs on the event loop, so this is also how long a
+  // poll can wait behind a picture.
+  const n = src.length, out = Buffer.allocUnsafe(n + Math.ceil(n / 255) + 16), table = new Int32Array(1 << 16).fill(-1);
   const LAST_LITERALS = 5, MF_LIMIT = 12;
-  const hash = (i) => ((Math.imul(src.readUInt32LE(i), 2654435761) >>> 16) & 0xffff);
-  const putLen = (len) => { while (len >= 255) { out.push(255); len -= 255; } out.push(len); };
+  const r32 = (i) => (src[i] | (src[i + 1] << 8) | (src[i + 2] << 16) | (src[i + 3] << 24)) >>> 0;
+  let o = 0;
+  const putLen = (len) => { while (len >= 255) { out[o++] = 255; len -= 255; } out[o++] = len; };
+  const mlen = (r, i, cur) => { if (r32(r) !== cur) return 0; let l = 4; while (i + l < n - LAST_LITERALS && src[r + l] === src[i + l]) l++; return l; };
   let anchor = 0, i = 0;
   while (i + MF_LIMIT < n) {
-    const h = hash(i), cur = src.readUInt32LE(i);
+    const cur = r32(i), h = (Math.imul(cur, 2654435761) >>> 16) & 0xffff;
     let ref = table[h];
     table[h] = i;
-    const mlen = (r) => { if (r < 0 || i - r > 65535 || src.readUInt32LE(r) !== cur) return 0; let l = 4; while (i + l < n - LAST_LITERALS && src[r + l] === src[i + l]) l++; return l; };
-    let len = mlen(ref);
-    if (stride && stride <= 65535 && i >= stride) { const l2 = mlen(i - stride); if (l2 > len) { len = l2; ref = i - stride; } }
+    let len = ref >= 0 && i - ref <= 65535 ? mlen(ref, i, cur) : 0;
+    if (stride && stride <= 65535 && i >= stride) { const l2 = mlen(i - stride, i, cur); if (l2 > len) { len = l2; ref = i - stride; } }
     if (len < 4) { i++; continue; }
     const lit = i - anchor, m = len - 4;
-    out.push(((lit >= 15 ? 15 : lit) << 4) | (m >= 15 ? 15 : m));
+    out[o++] = ((lit >= 15 ? 15 : lit) << 4) | (m >= 15 ? 15 : m);
     if (lit >= 15) putLen(lit - 15);
-    for (let k = anchor; k < i; k++) out.push(src[k]);
+    src.copy(out, o, anchor, i); o += lit;
     const off = i - ref;
-    out.push(off & 255, off >> 8);
+    out[o++] = off & 255; out[o++] = off >> 8;
     if (m >= 15) putLen(m - 15);
     i += len; anchor = i;
   }
   const lit = n - anchor;
-  out.push((lit >= 15 ? 15 : lit) << 4);
+  out[o++] = (lit >= 15 ? 15 : lit) << 4;
   if (lit >= 15) putLen(lit - 15);
-  for (let k = anchor; k < n; k++) out.push(src[k]);
-  return Buffer.from(out);
+  src.copy(out, o, anchor, n); o += lit;
+  return Buffer.from(out.subarray(0, o));
 }
 
 // rgb565: keep only the 5/6/5 bits a 16-bit panel can show; photos then compress a good deal better.

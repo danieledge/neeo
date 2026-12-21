@@ -7,6 +7,7 @@ import { rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { at, scratch } from './snapshot/scratch.mjs';
+import { lz4Block, from4zl } from '../src/fourzl.js';
 
 const NATIVE = 'warmup icons shapes jpeg rgb3 native overtext applogos overdisc fwv2 fwinfo adaptive pickup doorbell scenes smartkeys heroart neutral dither volbar upnext predict';
 
@@ -31,4 +32,57 @@ test('3: the Firmware screen pings the remote only while it is shown', () => {
   const { results } = perf(['fwping']);
   assert.equal(results.fwping.pingsWhileOnHome, 0, 'uiWarm or a poll on Home ran the ping');
   assert.equal(results.fwping.pingsOnFw, 1, 'the Firmware screen did not ping');
+});
+
+// 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
+function lz4Old(src, stride = 0) {
+  const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
+  const LAST_LITERALS = 5, MF_LIMIT = 12;
+  const hash = (i) => ((Math.imul(src.readUInt32LE(i), 2654435761) >>> 16) & 0xffff);
+  const putLen = (len) => { while (len >= 255) { out.push(255); len -= 255; } out.push(len); };
+  let anchor = 0, i = 0;
+  while (i + MF_LIMIT < n) {
+    const h = hash(i), cur = src.readUInt32LE(i);
+    let ref = table[h];
+    table[h] = i;
+    const mlen = (r) => { if (r < 0 || i - r > 65535 || src.readUInt32LE(r) !== cur) return 0; let l = 4; while (i + l < n - LAST_LITERALS && src[r + l] === src[i + l]) l++; return l; };
+    let len = mlen(ref);
+    if (stride && stride <= 65535 && i >= stride) { const l2 = mlen(i - stride); if (l2 > len) { len = l2; ref = i - stride; } }
+    if (len < 4) { i++; continue; }
+    const lit = i - anchor, m = len - 4;
+    out.push(((lit >= 15 ? 15 : lit) << 4) | (m >= 15 ? 15 : m));
+    if (lit >= 15) putLen(lit - 15);
+    for (let k = anchor; k < i; k++) out.push(src[k]);
+    const off = i - ref;
+    out.push(off & 255, off >> 8);
+    if (m >= 15) putLen(m - 15);
+    i += len; anchor = i;
+  }
+  const lit = n - anchor;
+  out.push((lit >= 15 ? 15 : lit) << 4);
+  if (lit >= 15) putLen(lit - 15);
+  for (let k = anchor; k < n; k++) out.push(src[k]);
+  return Buffer.from(out);
+}
+
+test('4: the faster LZ4 encoder writes byte for byte what the old one wrote', () => {
+  let seed = 7;
+  const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 24;
+  const cases = [];
+  for (const n of [0, 1, 5, 12, 13, 14, 20, 300, 4096]) cases.push([Buffer.from(Array.from({ length: n }, rnd)), 0]);
+  const w = 64, h = 48;
+  const flat = Buffer.alloc(w * h * 4, 0x21), grad = Buffer.alloc(w * h * 4), noisy = Buffer.alloc(w * h * 3), rows = Buffer.alloc(w * h * 4);
+  for (let i = 0; i < grad.length; i++) grad[i] = (i >> 6) & 255;
+  for (let i = 0; i < noisy.length; i++) noisy[i] = (i % 7 === 0 ? rnd() : 40 + (i % 3));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w * 4; x++) rows[y * w * 4 + x] = y % 2 ? rnd() : rows[(y - 1 < 0 ? 0 : y - 1) * w * 4 + x];
+  cases.push([flat, w * 4], [flat, 0], [grad, w * 4], [noisy, w * 3], [noisy, 0], [rows, w * 4], [Buffer.alloc(200_000, 5), 1024], [Buffer.alloc(70_000).map(() => rnd()), 0]);
+  for (const [buf, stride] of cases) {
+    const a = lz4Old(buf, stride), b = lz4Block(buf, stride);
+    assert.ok(a.equals(b), `differs for ${buf.length} B, stride ${stride}`);
+  }
+  // and it still decodes (the remote's 4ZL: 16-byte header, then the block)
+  const head = Buffer.alloc(16); head.write('4ZL\0', 0, 'latin1'); head.writeUInt16LE(w, 4); head.writeUInt16LE(h, 6); head.writeUInt32LE(rows.length, 8); head[12] = 1;
+  const back = from4zl(Buffer.concat([head, lz4Block(rows, w * 4)]));
+  const bgra = Buffer.from(rows); for (let i = 0; i < bgra.length; i += 4) { const r = bgra[i]; bgra[i] = bgra[i + 2]; bgra[i + 2] = r; }
+  assert.ok(back.data.equals(bgra));
 });
