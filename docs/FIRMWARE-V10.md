@@ -5,7 +5,7 @@ and it is enough for the remote to install new builds through NEEO's own update 
 The server (`src/fwauto.js`) decides when, and only ever while the remote is asleep on its dock.
 
 Built and verified offline (`tools/fw/build_v10.py`, `verify_v10.py` 12 of 12). Rehearsed against the dev server
-with a simulated remote. **Not yet tried on the remote.**
+with a simulated remote. **Installed itself on the remote on 21 Dec 2026, 09:27 to 09:29 UTC** (§5).
 
 | | v10 |
 |---|---|
@@ -74,8 +74,8 @@ recorded v10 as running, after which guidata and the manifest both said 0.54.10.
 
 ## 3. Risks
 
-- **The first install itself** has not run on the remote: the sequence above is read from the code. The bootloader
-  menu install (POWER 15 s, POWER + MUTE, OK) stays the fallback, and `fw-auto off` stops all of this.
+- **Field-tested once** (§5). The bootloader menu install (POWER 15 s, POWER + MUTE, OK) stays the fallback, and
+  `fw-auto off` stops all of this.
 - **Off the dock:** the trigger needs the dock. If a remote were lifted between the trigger and the restart, the
   bootloader would ask for the dock and wait (Inferred).
 - **The real brain:** a remote that reaches it (relay mode passing its 0.53.8, or the radio fallback) would install
@@ -94,3 +94,18 @@ recorded v10 as running, after which guidata and the manifest both said 0.54.10.
 3. The setup page then shows Running `v10 (0.54.10)`.
 
 Later builds: give each a new `FW_VERSIONS` entry and its own version string pin, and offer it the same way.
+
+## 5. Field result, 21 Dec 2026 (v8 running, remote asleep on its dock, Daniel watching)
+
+| UTC | What happened (NAS log) |
+|---|---|
+| 09:27:00 | fw-patch set to v10; the next guidata answer carried `tr2version="0.54.10"` (the remote had been polling every ~30 s for over an hour) |
+| 09:27:01 | the remote fetched the manifest at once: `<v>0.54.10</v>` (install window) |
+| 09:27:05 – 09:27:10 | it downloaded the app (v10), then the stock recovery and bootloader (checked, not written) |
+| 09:27:10 – 09:29:29 | restart, the bootloader installed the app (about 2 minutes 20 seconds in all) |
+| 09:29:29 | gui_xml without a query: not counted as a boot (install window); our interface served |
+| 09:29:31 | manifest check after the start: `<v>0.54.10</v>` = its own, so "up to date" (no second download) |
+| 09:29:41 | `gui_xml?serial=…&appversion=0.54.10&recversion=1.1.14…`: install done; fw-running = v10 |
+
+The crash guard did not trip (mode stayed `ours`); recovery stayed 1.1.14. Every later build: new version string,
+new `FW_VERSIONS` entry, `echo vN > data/brain/fw-patch`, leave the remote on its dock.
