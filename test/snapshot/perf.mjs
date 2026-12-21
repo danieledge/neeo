@@ -73,6 +73,20 @@ const checks = {
     const jump = (x) => /ChangeScreen\('zlib[^']*',0\)/.test(x);
     return { early: jump(at100), onHome: jump(onHome), homeContent: /zhome_live/.test(onHome), late: jump(late), again: jump(again), againContent: /zhome_live/.test(again) };
   },
+  // Q4: typing on Search sets words and key labels in place; no layout of the screen goes again
+  searchkeys() {
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
+    ui.uiAction('zzon.search.0'); advance(500);
+    const first = ui.uiGuidata();
+    let rebuilds = 0, bytes = 0, sets = 0;
+    for (const k of ['zzs.k.2', 'zzs.k.2', 'zzs.k.6', 'zzs.k.6', 'zzs.k.6', 'zzs.k.3']) {
+      ui.uiAction(k); advance(1600);
+      for (let i = 0; i < 3; i++) { const x = ui.uiGuidata(); bytes += x.length; if (/<screenContent id="zsearch_live/.test(x)) rebuilds++; sets += (x.match(/<element key="k\.zsearch_live/g) ?? []).length; advance(400); }
+    }
+    // the letter keys' labels and the words are textViews (variables), not button text
+    const btnText = [...first.matchAll(/<button [^>]*\btext="([^"]+)"/g)].map((m) => m[1]).filter((x) => /^[A-Z]{3,4}$/.test(x));
+    return { built: /<screenContent id="zsearch_live/.test(first), rebuilds, sets: sets > 0, letterButtons: btnText.length, letterVars: /<element key="k\.zsearch_live\.t\d+">ABC<\/element>/.test(first) };
+  },
   // F1: while a firmware install is due or under way (setUiHold) no warm-up layouts or pictures go; uiHeavyAt follows
   hold() {
     ui.uiAction('zzon.home.0'); advance(1000); ui.uiGuidata();

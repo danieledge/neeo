@@ -602,6 +602,12 @@ function nb(x, y, w, h, label, click, { primary = false, on = false, font = hf('
   // 20 Dec: no frameColor meant the firmware's own frame, drawn as pale chipped corners round the amber Play (Artist screen)
   return `<button x="${x}" y="${y}" height="${h}" width="${w}" alignment="Center" edgeRadius="${r}" onClick="${esc(click)}" frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(primary ? mix(c.amber, '#000000', 0.15) : c.lit)}" font="${font}" text="${esc(clean(label, 24))}" textColor="${A(fg)}" activeTextColor="${A(fg)}"/>`;
 }
+/** Q4 (21 Dec): nb()'s label as a textView of its own, on the button (the button's colour as its box), so the label
+ *  is a variable; the firmware centres a button's text in its height, as this box does (font cell 28 for geist22). */
+function nbLabel(x, y, w, h, label, { font = hf('normal') } = {}) {
+  const c = T(), ch = font === 'geist22' ? 28 : font === 'geist18' ? 24 : 24;
+  return `<textView x="${x + 8}" y="${y + Math.round((h - ch) / 2)}" height="${ch}" width="${w - 16}" alignment="Center" font="${font}" backgroundColor="${A(c.surface2)}" textColor="${A(c.ink0)}" text="${esc(clean(label, 24))}"/>`;
+}
 /** A short amber bar under a native button that marks it as on, set in place (its value is a variable: 100 shows it,
  *  0 draws only the page colour behind it). Outside the button, so nothing is layered. */
 function mark(cx, y, on, behind) {
@@ -1449,10 +1455,16 @@ const SCREENS = {
       });
       // the suggested words: amber text on the page (no box, so an empty place shows nothing)
       const words = off ? [] : SR.completions();
-      SEARCH_WORDS.forEach((r, i) => els.push(`<button x="${r.x}" y="${r.y}" height="${r.h}" width="${r.w}" alignment="Center" onClick="${esc(TA(`zzs.w.${i}`))}" frameColor="#00000000" font="geist18" textColor="${A(c.amber)}" text="${esc(clean((words[i] ?? '').toUpperCase(), 16))}"/>`));
+      // Q4 (21 Dec): the word is a textView (a variable, see template) over a frameless button, so a keypress sets words
+      // instead of rebuilding the screen (~7 kB); a button's text= is read when it is built
+      SEARCH_WORDS.forEach((r, i) => els.push(`<button x="${r.x}" y="${r.y}" height="${r.h}" width="${r.w}" onClick="${esc(TA(`zzs.w.${i}`))}" frameColor="#00000000"/>`,
+        tx(r.x, r.y + Math.round((r.h - 24) / 2), r.w, 24, clean((words[i] ?? '').toUpperCase(), 16), 'geist18', c.amber, 'Center')));
       SEARCH_KEYS.forEach((r, i) => {
         const [a, plain] = KEYPAD[i], label = /^[2-9]$/.test(a) ? SR.label(a) : plain; // the likely letters in capitals
         if (withNative() && (a === 'del' || a === 'clr')) els.push(gb(r.x, r.y, r.w, r.h, a === 'del' ? 'back' : 'x', keyAct(a), { bg: c.surface2, r: 14, text: label, tfont: 'geist18' }));
+        // Q4: a letter key's likely letters change as you type: its label is a textView on the key (in the key's colour,
+        // as the filter chip's name), not the button's text
+        else if (/^[2-9]$/.test(a)) els.push(nb(r.x, r.y, r.w, r.h, '', keyAct(a)), nbLabel(r.x, r.y, r.w, r.h, label));
         else els.push(nb(r.x, r.y, r.w, r.h, label, keyAct(a)));
       });
       const line = SR.open() ? 'Same key again: next letter' : say && !(SR.pending() && p.rows.length) ? say : keyHint(pagerHint(p.pg, p.total, ''), p.total > 1 ? 'CH: page' : 'Hold OK: add to queue');

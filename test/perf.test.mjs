@@ -264,3 +264,13 @@ test('Q2 / Q3: a corrective BACK jump waits for the usual parent\'s onLoad, slid
   console.log('# backfix', JSON.stringify(r));
   assert.deepEqual(r, { early: false, onHome: true, homeContent: false, late: true, again: true, againContent: false });
 });
+
+test('Q4: a keypress on Search sets its words and key labels in place, no rebuild', () => {
+  const r = perf(['searchkeys']).results.searchkeys;
+  console.log('# searchkeys', JSON.stringify(r));
+  assert.equal(r.built, true);
+  assert.equal(r.rebuilds, 0);
+  assert.equal(r.sets, true);
+  assert.equal(r.letterButtons, 0, 'no letter group as a button text');
+  assert.equal(r.letterVars, true, 'ABC as a textView variable');
+});
