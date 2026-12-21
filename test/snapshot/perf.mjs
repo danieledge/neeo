@@ -11,6 +11,13 @@ const H = await import('./fake-house.mjs');
 const { ui, violations, advance } = H;
 
 const results = {};
+// a made-up brain gui_xml with the parts buildOursGui needs (no house data)
+const BRAIN_GUI = `<doc><keypadMapping longPressDelay="600"/><header id="h" backgroundColor="#FF000000"/><guiConfig startScreenId="5"/>`
+  + `<appConfig powerSaveTimeout="30"/><font-styles></font-styles><popupStyle id="PowerOffConfirm"/><popupStyle id="charging_screen"/>`
+  + `<screen id="loading" type="Custom"></screen><screen id="0" type="Custom"><button x="1" y="1" onClick="ChangeScreen('5',1)"/></screen>`
+  + `<screen id="settings" type="Custom"><button x="10" y="20" icoFont="symbol" icoChar="#e000" icoColor="#FFFFFFFF" textColor="#FFFFFFFF" onClick="ChangeScreen('systeminfo',1)" text="ABOUT"/></screen>`
+  + `<screen id="systeminfo" type="Custom"><textView x="1" y="1" text="About"/></screen>`
+  + `<screen id="regulatory" type="Custom"><screen id="grid0" type="Custom"></screen></screen><screen id="5" type="Custom"></screen></doc>`;
 const checks = {
   // 3: the Firmware screen's ping runs only while the remote shows that screen (uiWarm builds every screen)
   fwping() {
@@ -21,6 +28,12 @@ const checks = {
     ui.uiAction('zzon.fw.0');
     ui.uiGuidata();
     return { pingsWhileOnHome: warm, pingsOnFw: violations.length - before - warm };
+  },
+  // 10: the brain's Regulatory screen is not kept in our gui_xml
+  async regulatory() {
+    const brain = await H.mod('brain.js');
+    const x = brain.buildOursGui(BRAIN_GUI);
+    return { regulatory: x.includes('id="regulatory"'), grid0: x.includes('id="grid0"'), settings: x.includes('id="settings"'), systeminfo: x.includes('id="systeminfo"') };
   },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {

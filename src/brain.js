@@ -181,7 +181,9 @@ export function topLevel(xml) {
   return items;
 }
 
-const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo', 'regulatory'];
+// 21 Dec: 'regulatory' no longer kept: nothing has led to it since About lost its Regulatory button (2eb6ee6), and it
+// was 3 482 B of gui_xml (with its nested grid0) that the remote parsed and held on every reload.
+const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo'];
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
 /** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
  *  one row lower (y 250). */

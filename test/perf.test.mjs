@@ -41,6 +41,11 @@ test('7: ui-options is read at most once a second, and a change still counts', (
   assert.equal(results.optcache.seen, true, 'a word written to ui-options was not seen after 1.1 s');
 });
 
+test('10: gui_xml no longer carries the unreachable Regulatory screen', () => {
+  const { results } = perf(['regulatory']);
+  assert.deepEqual(results.regulatory, { regulatory: false, grid0: false, settings: true, systeminfo: true });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
