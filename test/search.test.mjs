@@ -194,3 +194,20 @@ test('smart typing: likely letters first, word completions, idle list', async ()
   s.clear();
   assert.equal(s.label('4'), 'GHI', 'nothing to go by: plain capitals');
 });
+
+// 21 Dec (D): results() is kept while nothing it is made from changes, and follows items added to the search's list
+test('results are kept between polls and follow items added later', async () => {
+  let items;
+  const remote = async () => (items = [it('artist', 9, 'Brina Example'), it('track', 9, 'Bright Lights', 'Nova Guettard')]);
+  const idx = build({}), s = createSearch({ index: () => idx, remote, spell: true, pause: 1, min: 1 });
+  s.key(2); await new Promise((r) => setTimeout(r, 20));
+  const a = s.results();
+  assert.ok(a.length >= 2);
+  assert.equal(s.results(), a, 'the same list when nothing changed');
+  s.st.remote.items.push(it('playlist', 9, 'Best Of'));
+  const b = s.results();
+  assert.notEqual(b, a);
+  assert.deepEqual(names(b), [...names(a), 'Best Of']);
+  s.cycleFilter();
+  assert.notEqual(s.results(), b, 'a new filter: made again');
+});

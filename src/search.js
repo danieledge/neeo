@@ -162,6 +162,7 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
   const typed = () => st.tokens.filter((t) => t.d !== '1').length;
   // the library's matches, worked out again only when the keys, the filter or the index change (read on every poll)
   let memo = null;
+  let resMemo = null;
   const lib = () => {
     const idx = index?.() ?? [], key = `${st.filter}|${st.tokens.map((t) => t.d + (t.ch ?? '')).join(',')}`;
     if (memo?.idx !== idx || memo.key !== key) memo = { idx, key, out: match(idx, st.tokens, { filter: FILTERS[st.filter][0] }) };
@@ -266,6 +267,10 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       if (!st.tokens.length) return (idle?.() ?? []).map((item) => ({ item, spelled: null, whole: false, start: 0, lib: true, idle: true }));
       const mine = lib();
       if (!st.remote?.items?.length) return mine;
+      // 21 Dec: kept while nothing it is made from has changed (it was made again for every row, the count and the
+      // page of every poll). The remote search's items grow in place (playlists come later), hence their count.
+      const ix = index?.(), rk = `${st.filter}|${st.spell ? 1 : 0}|${st.tokens.map((t) => t.d + (t.ch ?? '')).join(',')}|${st.remote.items.length}`;
+      if (resMemo && resMemo.mine === mine && resMemo.remote === st.remote && resMemo.items === st.remote.items && resMemo.ix === ix && resMemo.rk === rk) return resMemo.out;
       const f = FILTERS[st.filter][0], seen = new Set(mine.map((r) => r.item.uri)), names = new Set(mine.map((r) => `${r.item.type}|${fold(r.item.name)}`));
       for (const e of (index?.() ?? { entries: [] }).entries ?? []) { seen.add(e.item.uri); }
       const out = outside(st.remote.items).filter((e) => (!f || e.item.type === f) && !seen.has(e.item.uri) && !names.has(`${e.item.type}|${fold(e.item.name)}`));
@@ -273,7 +278,9 @@ export function createSearch({ index, remote = null, pause = 600, min = 3, tap =
       const hit = [], rest = [];
       for (const e of out) { const m = matchEntry(e, st.tokens); if (m) hit.push({ e, ...m }); else rest.push(e); }
       if (!st.spell) hit.sort(rank); // exact letters: keep the search's own order (the best known first)
-      return [...mine, ...hit.map((r) => ({ item: r.e.item, spelled: r.spelled, whole: r.whole, start: r.start, lib: false })), ...rest.map((e) => ({ item: e.item, spelled: null, whole: false, start: 0, lib: false }))];
+      const res = [...mine, ...hit.map((r) => ({ item: r.e.item, spelled: r.spelled, whole: r.whole, start: r.start, lib: false })), ...rest.map((e) => ({ item: e.item, spelled: null, whole: false, start: 0, lib: false }))];
+      resMemo = { mine, remote: st.remote, items: st.remote.items, ix, rk, out: res };
+      return res;
     },
     /** The page of `per` results: { rows, pg, total, n }. */
     page() {
