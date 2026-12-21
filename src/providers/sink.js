@@ -26,10 +26,20 @@ export function inOrder(key, fn) {
   return p;
 }
 const entityOf = (target) => [target?.entity_id].flat().join(',');
+// 21 Dec (Q8): every Home Assistant and Music Assistant action says how long it took ("run X done in N ms") in the
+// remote's log (brain.js setSinkLog): a slow key is then the house's time or ours, at a glance
+let sinkLog = () => {};
+export const setSinkLog = (f) => { sinkLog = typeof f === 'function' ? f : () => {}; };
+export function timed(what, p) {
+  const t0 = Date.now();
+  Promise.resolve(p).then(() => sinkLog(`run ${what} done in ${Date.now() - t0} ms`), (e) => sinkLog(`run ${what} failed in ${Date.now() - t0} ms: ${e?.message ?? e}`));
+  return p;
+}
 const real = {
   // the Apple TV's keys through Home Assistant (remote.send_command) in order per remote; other actions as they come
-  ha: (domain, service, data = {}, target) => (domain === 'remote' ? inOrder(`ha:${entityOf(target)}`, () => ha.call(domain, service, data, target)) : ha.call(domain, service, data, target)),
-  ma: (command, args = {}, timeoutMs) => maCall(command, args, timeoutMs),
+  ha: (domain, service, data = {}, target) => timed(`ha ${domain}.${service}${entityOf(target) ? ` ${entityOf(target)}` : ''}`,
+    domain === 'remote' ? inOrder(`ha:${entityOf(target)}`, () => ha.call(domain, service, data, target)) : ha.call(domain, service, data, target)),
+  ma: (command, args = {}, timeoutMs) => timed(`ma ${command}`, maCall(command, args, timeoutMs)),
   bridge: (path, body) => inOrder('bridge', () => bridgePost(path, body)),
   http: async (method, url, { timeoutMs = 10_000 } = {}) => {
     const r = await fetch(url, { method, signal: AbortSignal.timeout(timeoutMs) });

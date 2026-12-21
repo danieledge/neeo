@@ -237,3 +237,7 @@ test('4: the faster LZ4 encoder writes byte for byte what the old one wrote', ()
   const bgra = Buffer.from(rows); for (let i = 0; i < bgra.length; i += 4) { const r = bgra[i]; bgra[i] = bgra[i + 2]; bgra[i + 2] = r; }
   assert.ok(back.data.equals(bgra));
 });
+
+test('Q8: our gui_xml is gzipped once per text (the last two kept)', () => {
+  assert.deepEqual(perf(['gzonce']).results.gzonce, { same: true, ok: true, evicted: true });
+});

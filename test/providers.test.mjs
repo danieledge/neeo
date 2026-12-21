@@ -212,3 +212,15 @@ test('Music Assistant: players/cmd/* time out after 5 s, other calls after 15 s'
   assert.equal(maTimeout('player_queues/play_media'), 15000);
   assert.equal(maTimeout('music/search'), 15000);
 });
+
+// Q8 (21 Dec): every HA / MA action says how long it took
+test('sink: timed() writes "run X done in N ms" or "failed", and hands the promise back unchanged', async () => {
+  const { timed, setSinkLog } = await import('../src/providers/sink.js');
+  const lines = []; setSinkLog((l) => lines.push(l));
+  assert.equal(await timed('ha light.turn_on light.desk', Promise.resolve(7)), 7);
+  await assert.rejects(timed('ma players/cmd/play', Promise.reject(new Error('timed out'))), /timed out/);
+  await new Promise((r) => setImmediate(r));
+  setSinkLog(null);
+  assert.match(lines[0], /^run ha light\.turn_on light\.desk done in \d+ ms$/);
+  assert.match(lines[1], /^run ma players\/cmd\/play failed in \d+ ms: timed out$/);
+});

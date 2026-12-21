@@ -277,6 +277,14 @@ const checks = {
     const gz = guidataGzip(big, 'gzip');
     return { min: GZIP_MIN, midSize: mid.length, mid: mid.length <= GZIP_MIN ? guidataGzip(mid, 'gzip') : 'over', bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
   },
+  // Q8: our gui_xml gzipped once per text (the same Buffer back for the same text), the last two kept
+  async gzonce() {
+    const { gzipOnce } = await H.mod('brain.js'), zlib = await import('node:zlib');
+    const a = '<doc>' + 'x'.repeat(5000) + '</doc>', b = a + ' ', c = b + ' ';
+    const ga = gzipOnce(a), same = gzipOnce(a) === ga, ok = zlib.gunzipSync(ga).toString() === a;
+    gzipOnce(b); gzipOnce(c);
+    return { same, ok, evicted: gzipOnce(a) !== ga };
+  },
   // 8 / P2: the header's values live in an area of their own (z<name>_liveh), Cloned by every copy: in the layout's
   // answer, then on change only; nothing for a focus move; kept current while another screen shows
   idle8() {

@@ -12,6 +12,7 @@ import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
@@ -23,6 +24,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
+import { setSinkLog } from './providers/sink.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
@@ -309,6 +311,7 @@ export const fwAuto = createFwAuto({
 });
 // while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
 setUiHold(() => fwAuto.hold(offered().want));
+setSinkLog((l) => log(l));
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
 /** The build offered for an install by itself (data/brain/fw-patch: a build word, or `stock` = build null) and the version
@@ -500,6 +503,17 @@ let lastBrainGui = readLast(LAST_GUI), pokes = 0;
 // 21 Dec (firmware review): a gzipped answer costs the remote a 102 419-byte buffer plus the unpacked copy and the
 // inflate time, for a few ms of air at most for answers under ~16 kB: only bigger ones go gzipped (gui_xml always)
 export const GZIP_MIN = 16_000;
+// Q8 (21 Dec): our gui_xml gzipped once per text (a restart, a reload and the next start send the same bytes): the
+// last two by sha1, so a boot answer costs no 250 kB gzip on the event loop
+const gzCache = new Map();
+export function gzipOnce(xml) {
+  const key = createHash('sha1').update(xml).digest('hex');
+  let gz = gzCache.get(key);
+  if (!gz) { gz = gzipSync(Buffer.from(xml)); gzCache.set(key, gz); while (gzCache.size > 2) gzCache.delete(gzCache.keys().next().value); }
+  return gz;
+}
+// Q8: the first guidata answer after each key (a UDP action) is always written, with how long after the key it went
+const afterKey = { id: null, at: 0 };
 /** The gzipped answer, or null when it goes plain (small, not asked for, or no smaller). */
 export function guidataGzip(body, acceptEncoding) {
   if (body.length <= GZIP_MIN || !/\bgzip\b/i.test(acceptEncoding ?? '')) return null;
@@ -560,7 +574,7 @@ async function serveOurs(req, res, url) {
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
     const xml = buildGuiOrLast(brainXml, { keepTheme: reconnect });
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); } } // the remote's fresh GUI starts on Home with empty live areas
-    send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    send(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
@@ -596,10 +610,12 @@ async function serveOurs(req, res, url) {
     // a screen change and anything from this machine are always written.
     const ms = Date.now() - t0, content = /<screenContent id="z/.test(ours), cur = uiCurrent();
     const push = /<pushAction\b(?![^>]*zzpoke)/.test(ours) || !!reload;
-    const quiet = !local(req) && !content && !push && ms < 50 && body.length <= 2000 && cur === idleLog.cur;
+    const key = !local(req) && afterKey.id ? ` (first after key ${afterKey.id} +${Date.now() - afterKey.at}ms)` : '';
+    if (key) afterKey.id = null;
+    const quiet = !key && !local(req) && !content && !push && ms < 50 && body.length <= 2000 && cur === idleLog.cur;
     if (!quiet || ++idleLog.skipped >= IDLE_LOG_EVERY) {
       const was = quiet ? idleLog.skipped - 1 : idleLog.skipped;
-      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${gz ? ` (gzip ${gz.length}B)` : ''}${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
+      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${gz ? ` (gzip ${gz.length}B)` : ''}${key}${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
       if (!local(req)) { idleLog.skipped = 0; idleLog.cur = cur; }
     }
     return true;
@@ -651,7 +667,7 @@ async function serveTest(req, res, url) {
     if (!appleTv.test(xml) || !/<\/doc>\s*$/.test(xml)) throw new Error('brain gui_xml not as expected');
     xml = xml.replace(appleTv, `$1\n${NP_BUTTON}`).replace(/<\/doc>\s*$/, npScreen(HOME_SCREEN) + '</doc>');
     if (!local(req)) { npReset(); setLoaded(false, 'gui_xml in mode test'); } // the remote's fresh GUI starts on the brain's screens with an empty live area
-    send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    send(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> test gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
@@ -917,7 +933,7 @@ export function onUdp(msg, from, out) {
     if (id !== 'zzpoke') noteSeen(from.address, 'udp');
     const m = mode();
     // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
-    if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);
+    if (id !== 'zzpoke') { log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`); afterKey.id = id.slice(0, 60); afterKey.at = Date.now(); }
     else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
     // TriggerAction ids starting zz are ours and never reach the brain
     const up = upstream();
