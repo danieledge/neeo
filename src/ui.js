@@ -1661,6 +1661,9 @@ const SCREENS = {
     }
   }
 };
+// 21 Dec (reliability review): no prototype, so an action naming `constructor` or `toString` (anyone on the LAN can
+// send one over UDP) is not taken for a screen; SCREENS[verb] is the only check the actions make
+Object.setPrototypeOf(SCREENS, null);
 // Phase 3: the Rooms screen, for a house with several rooms (config `rooms`). A row a room; OK makes it the remote's
 // room and goes back to Home. Home's row `rooms` opens it; with `home.ch: rooms` CH+ / CH- move between rooms on Home.
 const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);

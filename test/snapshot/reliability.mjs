@@ -54,4 +54,13 @@ if (CASE === 'udp-action-throws') {
   sock.close();
   out({ ok: true });
 }
+if (CASE === 'proto-ids') {
+  // action ids naming Object's own properties are not screens: the remote's screen stays the one it reported
+  ui.uiAction('zzon.home.0');
+  const seen = [];
+  for (const id of ['zzon.constructor.0', 'zzon.toString', 'zzbl.constructor', 'zzleave.constructor', 'zzmn.valueOf', 'zzbk.hasOwnProperty']) {
+    ui.uiAction(id); ui.uiGuidata(); seen.push(ui.uiCurrent());
+  }
+  out({ ok: true, seen });
+}
 out({ ok: false, error: `unknown case ${CASE}` });

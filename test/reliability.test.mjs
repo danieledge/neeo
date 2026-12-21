@@ -36,3 +36,9 @@ test('UDP: an action that throws (switch file not writable) is logged, not a cra
   assert.equal(r.crashed, undefined, r.crashed);
   assert.ok(r.ok);
 });
+
+test('action ids naming Object built-ins (zzon.constructor, zzbk.hasOwnProperty) are not taken for screens', () => {
+  const r = relCase('proto-ids');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.deepEqual(r.seen, r.seen.map(() => 'home'));
+});
