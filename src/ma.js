@@ -102,7 +102,10 @@ function connect() {
   return ready;
 }
 
-export async function maCall(command, args = {}, timeoutMs = 15_000) {
+// 21 Dec: a player command (players/cmd/*: play, pause, volume, members) waits 5 s, not 15: a player that has not
+// answered by then is not going to, and the key's spinner and the next command should not wait on it
+export const maTimeout = (command) => (String(command).startsWith('players/cmd/') ? 5_000 : 15_000);
+export async function maCall(command, args = {}, timeoutMs = maTimeout(command)) {
   await connect();
   const sock = ws;
   if (!sock || sock.readyState !== WebSocket.OPEN) throw new Error('MA not connected');

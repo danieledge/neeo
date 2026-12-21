@@ -203,3 +203,12 @@ test('NEEO_DRYRUN=1: the real sink logs every call and sends nothing', async () 
     '[dry-run] ha remote.send_command {"device":"amp","command":"power_on"} -> "remote.x_ir"', '[dry-run] ma players/cmd/play {"player_id":"p"}',
     '[dry-run] http GET http://192.0.2.10:3000/v1/projects/home']);
 });
+
+// Q7 (21 Dec): MA player commands wait 5 s, everything else 15 s
+test('Music Assistant: players/cmd/* time out after 5 s, other calls after 15 s', async () => {
+  const { maTimeout } = await import('../src/ma.js');
+  assert.equal(maTimeout('players/cmd/play'), 5000);
+  assert.equal(maTimeout('players/cmd/volume_set'), 5000);
+  assert.equal(maTimeout('player_queues/play_media'), 15000);
+  assert.equal(maTimeout('music/search'), 15000);
+});
