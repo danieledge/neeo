@@ -7,7 +7,7 @@
 <element key="kfps">
 </element>
 <screenContent id="zhome_live">
-<button image="neeo/c/017effe860ee00da" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<button image="neeo/c/85c391f52aeedcbe" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView backgroundColor="#00000001" x="148" y="38" height="34" width="214" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>
 <textView backgroundColor="#00000001" x="148" y="82" height="22" width="214" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="The Paper Kites Example"/>
 <button x="376" y="38" height="72" width="72" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#00000001" activeBackgroundColor="#00000001" icoFont="disc" icoChar="#e200" icoColor="#FFF4B860" activeIcoColor="#FFC3934D"/>

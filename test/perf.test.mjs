@@ -119,6 +119,31 @@ test('B: scene steps run side by side, in order within a chain; lights at 0 % go
   assert.deepEqual(movie.filter((x) => x.startsWith('off:') || x.startsWith('light.')), ['off: light.lounge_ceiling, light.lounge_reading|light:light.lounge_ceiling,light.lounge_reading', 'light.lounge_lamps 20%|light:light.lounge_lamps']);
 });
 
+test('K: a warm-up run with its screens built once a run does the same work', () => {
+  const w = perf(['warmcost']).results.warmcost;
+  console.log('# warmcost', JSON.stringify(w));
+  assert.deepEqual({ done: w.done, layouts: w.layouts, had: w.had, tried: w.tried }, { done: true, layouts: 6, had: 12, tried: 12 }); // as before the change
+  assert.equal(w.maxPics, 3, 'J: up to three pictures offered in one answer');
+});
+
+test('I: the record of the remote\'s pictures is kept over a gui_xml fetch and checked', () => {
+  const h = perf(['held']).results.held;
+  assert.ok(h.before > 0);
+  assert.deepEqual({ ...h, before: 0 }, { before: 0, afterReset: h.before, afterCheck: h.before, afterOne: h.before, probe: true,
+    said: ['no refetch, its picture cache survived', 'its picture cache did NOT survive'] });
+});
+
+test('H: Cameras opens at once with the last snapshot, the new one set in place; a ring asks for a snapshot', () => {
+  assert.deepEqual(perf(['cams']).results.cams, { firstPic: true, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
+});
+
+test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
+  const r = perf(['hero3']).results.hero3;
+  console.log('# hero3', JSON.stringify(r));
+  assert.deepEqual({ hero: r.hero, q: r.q, diff: r.diff, alpha: r.alpha }, { hero: true, q: '3', diff: 0, alpha: 0 });
+  assert.ok(r.bytes3 < r.bytes4);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

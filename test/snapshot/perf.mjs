@@ -179,6 +179,76 @@ const checks = {
     const movie = H.ctl.housePlan('movie').map((x) => `${x.what}|${x.chain ?? ''}`);
     return { log, parallel: ms < 70, movie };
   },
+  // K: what a warm-up answer costs (ms of server time), and what the run did
+  warmcost() {
+    ui.uiReset('reload');
+    const ms = []; let maxPics = 0;
+    for (let i = 0; i < 120; i++) { advance(900); const t = performance.now(); const x = ui.uiGuidata(); ms.push(performance.now() - t); maxPics = Math.max(maxPics, (x.match(/<element key="kn\d" type="image">/g) ?? []).length); if (!ui.uiWarmup() || ui.uiWarmup().done) break; }
+    ms.sort((a, b) => a - b);
+    const w = ui.uiWarmup();
+    return { polls: ms.length, median: +ms[ms.length >> 1].toFixed(2), p90: +ms[Math.floor(ms.length * 0.9)].toFixed(2), done: w?.done, layouts: w?.layouts, had: w?.had, tried: w?.tried, maxPics };
+  },
+  // I: the record of the remote's pictures survives a gui_xml fetch, is checked, and one refetch drops only that one
+  held() {
+    const held = () => Object.values(ui.uiSlots()).reduce((a, b) => a + b, 0), said = [];
+    ui.setUiLog((l) => { if (/^sleep check: after/.test(l)) said.push(l.replace(/.*: /, '')); });
+    const fetchAll = (x) => { for (const m of x.matchAll(/(neeo\/c\/[0-9a-f]{16})/g)) { ui.uiFetchStart(m[1]); ui.uiFetched(m[1], 5); } };
+    const poll = (n = 1, fetch = true) => { let x = ''; for (let i = 0; i < n; i++) { advance(1000); x = ui.uiGuidata(); if (fetch) fetchAll(x); } return x; };
+    ui.uiAction('zzon.home.0'); poll(6);
+    ui.uiAction('zzon.np.1'); poll(6);
+    const before = held();
+    ui.uiReset('reload');
+    const afterReset = held();
+    poll(20, false);                                    // nothing asked again: the check says it survived
+    const afterCheck = held();
+    const one = [...ui.uiGuidata({ peek: 'home' }).matchAll(/(neeo\/c\/[0-9a-f]{16})/g)].map((m) => m[1]).find((u) => true);
+    ui.uiFetchStart(one); ui.uiFetched(one, 5);         // asked again outside a check: that one only (then held again)
+    const afterOne = held();
+    ui.uiReset('reload');
+    let probe = null;
+    for (let i = 0; i < 25 && !probe; i++) { advance(1000); const x = ui.uiGuidata(); probe = /<element key="kn0" type="image">(neeo\/c\/[0-9a-f]{16})/.exec(x)?.[1]; }
+    if (probe) { ui.uiFetchStart(probe); ui.uiFetched(probe, 5); }
+    poll(20, false);
+    return { before, afterReset, afterCheck, afterOne, probe: !!probe, said };
+  },
+  // H: cameras open at once with a recent snapshot, the new one swapped in place; snapshots asked for ahead
+  async cams() {
+    const shots = [];
+    let release = [];
+    ui.setShotFn((ent, key) => { shots.push(ent); return new Promise((r) => release.push(r)); });
+    const tick = async (ms = 700) => { advance(ms); await new Promise((r) => setTimeout(r, 5)); return ui.uiGuidata(); };
+    // a first visit takes snapshots; the remote goes back Home
+    ui.uiAction('zzon.cams.0'); await tick(); release.splice(0).forEach((r) => r()); for (let i = 0; i < 4; i++) await tick();
+    ui.uiAction('zzon.home.0'); for (let i = 0; i < 3; i++) await tick();
+    advance(60_000); shots.length = 0;
+    // back a minute later: the layout in the first answer, with the minute-old snapshots, and new ones asked for
+    ui.uiAction('zzon.cams.0');
+    const first = await tick();
+    const asked = shots.length;
+    const firstPic = /neeo\/c\/[0-9a-f]{16}/.test(first), placeholder = /Getting a picture/i.test(first);
+    release.splice(0).forEach((r) => r());
+    let swapped = false, relayout = false;
+    for (let i = 0; i < 4; i++) { const x = await tick(); if (/<element key="k\.zcams_live[^"]*">neeo\/c\//.test(x)) swapped = true; if (x.includes('<screenContent id="zcams')) relayout = true; }
+    // a ring: the doorbell camera's snapshot is asked for at once
+    shots.length = 0;
+    H.ctl.bus.emit('popup', { id: 'doorbell', until: Date.now() + 60_000 });
+    const ring = shots.slice();
+    release.splice(0).forEach((r) => r());
+    ui.setShotFn(null);
+    return { firstPic, placeholder, asked: asked > 0, swapped, relayout, ring: ring.length === 1 };
+  },
+  // L: page cards (Home's hero) at 3 bytes a pixel, same pixels as at 4
+  async hero3() {
+    const cards = await H.mod('cards.js'), { decodePic } = await H.mod('fourzl.js');
+    const urls = [...ui.uiGuidata({ peek: 'home' }).matchAll(/neeo\/c\/([0-9a-f]{16})/g)].map((m) => m[1]);
+    const hero = urls.map((h) => [h, cards.cardSpec(h)]).find(([, c]) => c.w === 448 && c.h >= 120 && c.h <= 140);
+    if (!hero) return { hero: false };
+    const [h, spec] = hero, four = cards.card({ ...spec, q: undefined }).split('/').pop();
+    const a = await decodePic((await cards.render(h)).z), b = await decodePic((await cards.render(four)).z);
+    let diff = 0, alpha = 0;
+    for (let i = 0; i < a.data.length; i += 4) { for (let k = 0; k < 3; k++) diff = Math.max(diff, Math.abs(a.data[i + k] - b.data[i + k])); if (b.data[i + 3] !== 255) alpha++; }
+    return { hero: true, q: spec.q, diff, alpha, bytes3: (await cards.render(h)).z.length, bytes4: (await cards.render(four)).z.length };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

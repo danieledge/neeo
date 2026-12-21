@@ -283,6 +283,8 @@ export function startHa() {
       if (n !== lastNight) { lastNight = n; changed('theme'); }
     } else if (tag) changed(tag, 'home');
     if (DOORBELL.ring && id === DOORBELL.ring && ns && ns.state !== os?.state) onRing(ns.state);
+    // 21 Dec: someone at the door: ui.js asks for the doorbell camera's snapshot ahead of a ring
+    if (DOORBELL.person && id === DOORBELL.person && ns?.state === 'on' && os?.state !== 'on') bus.emit('doorPerson');
   });
   ha.on('ready', () => { door.ringAt = DOORBELL.ring ? Date.parse(ha.state(DOORBELL.ring, '')) || NaN : NaN; lastNight = isNight(); lastBand = tvDisplay().state; changed('atv', 'lights', 'door', 'home', 'theme'); });
   ha.on('status', () => changed('home'));

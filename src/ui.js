@@ -133,6 +133,9 @@ const lastAt = new Map();
 const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?? 0) < ms) return false; lastAt.set(k, now); return true; };
 
 // ── state ─────────────────────────────────────────────────────────────
+// 21 Dec: a picture offered (preloaded) and not asked for within NEVER_ASKED_MS was on the remote already. Was 1.5 s;
+// the remote's request follows the offer within 0.86 s at p99 (1.24 s at most) in the house's log
+const NEVER_ASKED_MS = 900;
 const S = {
   theme: (() => { try { return readFileSync(new URL('../data/brain/theme-last', import.meta.url), 'utf8').trim() === 'day' ? 'day' : 'night'; } catch { return 'night'; } })(), // locked when gui_xml is built: the native parts can't change until the next reload. 19 Dec: kept across restarts (data/brain/theme-last), so the pictures match the layout the remote already has
   cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
@@ -168,7 +171,9 @@ const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${nam
 // (syncVars `direct`). Before, every visit resent the layout: 3 to 5 kB, a blank flash and every picture drawn again.
 // The camera screens are still rebuilt (their first layout waits for the snapshots, planStills). `reenter` in
 // ui-options: the old way everywhere.
-const REBUILT = new Set(['cams', 'cam', 'door']);
+// 21 Dec: 'cams' is no longer rebuilt on every visit (only when its layout really changed, as other screens): its
+// pictures are variables, set in place
+const REBUILT = new Set(['cam', 'door']);
 function enter(name) {
   // 20 Dec (Daniel): a new search starts on All, whatever the filter was last time (kept when coming back to one)
   if (name === 'search' && SR.empty()) SR.all();
@@ -297,6 +302,9 @@ const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist
 // queue"). It is one text variable, so it changes without the screen being rebuilt.
 function say(text, ms = 3500) { S.toast = { text, until: Date.now() + ms }; }
 const toastNow = () => (S.toast && Date.now() < S.toast.until ? S.toast.text : null);
+// 21 Dec: a ring or someone at the door: the doorbell camera's snapshot is asked for now, before the alert's first poll
+bus.on('popup', (p) => { if (p?.id === 'doorbell' && DOORBELL.camera) shoot(DOORBELL.camera); });
+bus.on('doorPerson', () => { if (DOORBELL.camera && throttle('door.person', 10_000)) shoot(DOORBELL.camera); });
 bus.on('toast', (t) => say(String(t))); // the controller's own messages ("Music moved", "Playing next")
 export const uiStale = (v) => { S.stale = !!v; };
 
@@ -358,7 +366,11 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   // see-through widgets, never did. So such a card carries the page behind it, as the opaque ones below do.
   if (page && !q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...ops];
   if (q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...(bg && !flat ? [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }] : []), ...ops];
-  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(q ? { q } : {}) });
+  // 21 Dec: a page card is opaque (the page is drawn in under it), so with `rgb3` it goes at 3 bytes a pixel like the
+  // photo cards: Home's hero (448 x 132) 236 544 -> 177 408 B decoded, and fewer to send. Same pixels (nothing in it
+  // is see-through); its own ops, not the photo cards' (no rounded background added)
+  const fmt = q ?? (page && uiOptions().has('rgb3') ? '3' : undefined);
+  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(fmt ? { q: fmt } : {}) });
   prewarm(url);
   // now = shown at once, without the preload-then-switch of an in-place update (see syncVars): the place shows its
   // placeholder until the picture is there. For a picture whose old content would be wrong meanwhile (the cover of the
@@ -670,7 +682,7 @@ const STILL = {
   grid: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 1 }, // its thumbnails (141 x 104, 12–30 kB)
   hero: { every: 15_000, quiet: 5000, reuse: 15_000, autoSc: 2 } // Home's doorbell hero for a minute after a ring
 };
-const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500;
+const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500, STILL_STALE = 180_000;
 // Round 12, `jpeg`: a camera picture is a JPEG of 15 to 35 kB at full detail, less than the half-detail 4ZL (50 to
 // 65 kB), so there is no half-detail step: every still is sent sharp, once.
 const camHalf = () => !uiOptions().has('jpeg');
@@ -733,7 +745,19 @@ function planStills(t) {
     if (!p.key) {
       // the first picture of this visit: a recent one, or a new one; if that fails, the last we have
       if (s?.key && (t - shotAt(s.key) < K.reuse || s.failAt >= p.since)) { p.key = s.key; p.sc = uiOptions().has('noquick') || !camHalf() ? 1 : 2; p.sharp = p.sc === 1; }
-      else if (!(s?.failAt >= p.since)) shoot(ent);
+      else {
+        // 21 Dec: a snapshot under STILL_STALE old is shown at once (the place says how old it is), and a new one is
+        // asked for, which takes its place as soon as it is here (below). Was: the layout held back up to 1.5 s for a
+        // snapshot that was only asked for at that first poll, so the screen opened empty for 1.2-2.3 s.
+        if (s?.key && t - shotAt(s.key) < STILL_STALE) { p.key = s.key; p.sc = 1; p.sharp = true; p.stale = true; }
+        if (!(s?.failAt >= p.since)) shoot(ent);
+      }
+      continue;
+    }
+    // the old snapshot shown at once: the new one in its place as soon as it is here
+    if (p.stale) {
+      if (s?.key && shotAt(s.key) > shotAt(p.key)) { p.key = s.key; p.sc = 1; p.sharp = true; p.stale = false; }
+      else if (!s?.busy) p.stale = false;
       continue;
     }
     const m = S.manual?.slot === slot ? S.manual : null;
@@ -764,9 +788,8 @@ function planStills(t) {
     if (s?.key && shotAt(s.key) > shotAt(p.key)) { p.key = s.key; p.sc = camHalf() ? K.autoSc : 1; p.sharp = true; }
     else if (!(t - (s?.failAt ?? 0) < K.every)) shoot(ent);
   } else if (near && !(near.s?.key && shotAt(near.s.key) > shotAt(near.p.key)) && !(t - (near.s?.failAt ?? 0) < near.K.every)) shoot(near.ent); // ahead, so the picture is ready when due
-  // true: hold the screen's new layout back a moment (at most 1.5 s), because its first snapshots are still coming from
-  // HA; sent now it would make the remote fetch "Getting a picture" cards only to replace them a second later
-  return slots.some(([slot]) => { const p = S.pics.get(slot); return p && !p.key && shots.get(p.ent)?.busy && t - p.since < 1500; });
+  // 21 Dec: no longer held back: the layout goes at once (a recent snapshot, or the placeholder), see above
+  return false;
 }
 /** What a picture place shows now: { op: picture op fields, at } or null while its first picture is being fetched. */
 function stillSrc(slot, ent) {
@@ -2218,7 +2241,10 @@ function onCards(xml) {
   });
 }
 /** gui_xml was fetched: the remote starts on Home with empty live areas. */
-export function uiReset(why = 'reload') { S.has.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.warm.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+// 21 Dec: what the remote holds (S.has, S.warm) is kept over a gui_xml fetch: the remote keeps its pictures then (a
+// third review found 69 % of the warm-up's offers and 45 % of predict's never fetched, as the remote had them). The
+// sleep check's test picture checks it (S.wake below) instead of taking the remote to be empty.
+export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
 
 // ── in-place updates ──────────────────────────────────────────────────
 // A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
@@ -2261,7 +2287,7 @@ export function uiFetchStart(url) {
   S.flying.set(url, now);
   if (S.flying.size > 40) for (const [u, at] of S.flying) if (now - at > 10_000) S.flying.delete(u); // a request that was never answered
   const w = S.wu;
-  if (w && !w.done) { if (w.cur?.url === url) w.cur.started = now; else if (w.lastLayout && now - w.lastLayout.at < 5000 && w.lastLayout.urls.has(url)) w.self++; }
+  if (w && !w.done) { const c = w.curs?.find((x) => x.url === url); if (c) c.started = now; else if (w.lastLayout && now - w.lastLayout.at < 5000 && w.lastLayout.urls.has(url)) w.self++; }
 }
 /** The remote has a card (brain.js tells us, with how long the answer took to go out). */
 export function uiFetched(url, ms = 0) {
@@ -2275,8 +2301,8 @@ export function uiFetched(url, ms = 0) {
   if (lp.n === 4 && now - S.loopSaid > 60_000) { S.loopSaid = now; const sp = cardSpec(url.split('/').pop()); logger(`REFETCH LOOP on ${S.cur}: ${url} (${sp ? `${sp.w}x${sp.h}, ${specBytes(sp)} B decoded` : '?'}) fetched 4 times in 10 s: the remote cannot keep this picture`); }
   S.warm.set(url, now);
   S.flying.delete(url); S.fetchEnd = now; hasNote(url, now);
-  if (S.wu?.cur?.url === url) S.wu.cur.got = now;
-  if (lp.n === 4 && S.wu && !S.wu.done) { S.wu.done = true; S.wu.cur = null; logger('warmup stopped: a picture is being fetched in a loop (see REFETCH LOOP)'); }
+  const wc = S.wu?.curs?.find((x) => x.url === url); if (wc) wc.got = now;
+  if (lp.n === 4 && S.wu && !S.wu.done) { S.wu.done = true; S.wu.curs = []; logger('warmup stopped: a picture is being fetched in a loop (see REFETCH LOOP)'); }
   if (S.warm.size > 600) for (const [k, t] of S.warm) { if (now - t > 600_000) S.warm.delete(k); }
   S.lastGot = now;
   for (const p of S.pics.values()) if (p.url === url) S.stillMs = ms; // how long the last camera picture took to arrive
@@ -2341,14 +2367,14 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
       continue;
     }
     let flipped = false;
-    if (st.pend && (st.pend.got || (!st.pend.started && t - st.pend.at > 1500) || t - st.pend.at > 5000)) {
+    if (st.pend && (st.pend.got || (!st.pend.started && t - st.pend.at > NEVER_ASKED_MS) || t - st.pend.at > 5000)) {
       // the preloaded picture has arrived (or the remote never asked for it: it has it already): show it
       st.v = st.pend.url; st.at = t; st.pend = null; flipped = true;
       out.push(`<element key="${k}">${st.v}</element>`);
       if (live && k === `${id}.i0`) liveFlip(t);
     }
     if (!st.pend && v !== st.v) {
-      if (!flipped && t - (S.warm.get(v) ?? 0) < 600_000) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // the remote has it already
+      if (!flipped && (S.has.has(v) || t - (S.warm.get(v) ?? 0) < 600_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // the remote has it already
       else if (budget && budget.n >= budget.max) continue; // a screen one press away: the next answer
       else { if (budget) budget.n++; st.pend = { url: v, at: t, got: 0, started: 0 }; waiting = true; out.push(`<element key="kp.${k}" type="image">${v}</element>`); }
     } else if (st.pend) waiting = true;
@@ -2358,7 +2384,7 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
 }
 const urlIn = (xml) => (xml ? / image="(neeo\/c\/[0-9a-f]{16})"/.exec(xml)?.[1] ?? null : null);
 /** May this picture be sent ahead of need? Not one the remote has or was offered in the last ten minutes. */
-const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t); return true; };
+const offer = (u, t) => { if (!u || S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t); return true; };
 // 21 Dec (reliability review): S.offered was emptied only by a reload, and a remote can go weeks without one; an entry
 // older than 10 minutes no longer holds anything back, so those go once there are many
 function pruneOffered(t) { for (const [u, at] of S.offered) if (t - at >= 600_000) S.offered.delete(u); }
@@ -2481,12 +2507,28 @@ function hasNote(u, t) {
   const c = picClass(u); if (!c) return;
   S.has.delete(u); S.has.set(u, { c, at: t });
   if (hasCount(c) > SLOT_COUNT[c]) for (const [k, v] of S.has) if (v.c === c) { S.has.delete(k); break; }
+  heldSave();
 }
+// 21 Dec: the record of what the remote holds is kept in a file beside card-specs.json (card URLs are hashes of their
+// content, so a URL means the same picture after a restart); checked by the sleep check after the next gui_xml fetch
+const HELD_FILE = new URL('../data/brain/held-pictures.json', import.meta.url);
+let heldTimer = null;
+function heldSave() {
+  heldTimer ??= setTimeout(() => { heldTimer = null; try { writeFileSync(HELD_FILE, JSON.stringify([...S.has]), { mode: 0o600 }); } catch { /* only a record */ } }, 5000);
+  heldTimer.unref?.();
+}
+function heldLoad() {
+  try { for (const [u, v] of JSON.parse(readFileSync(HELD_FILE, 'utf8'))) if (cardSpec(u.split('/').pop()) && v?.c) S.has.set(u, v); } catch { /* none yet */ }
+}
+heldLoad();
+if (S.has.size) S.wake = { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why: 'server start' };
 /** The remote asks for a picture we believe it has. Just after a sleep that is the sleep check's answer; during a
  *  warm-up run it means the class is fuller than we think. */
 function refetched(u, now) {
   const c = S.has.get(u).c;
-  if (S.wake && !S.wake.said) { S.wake.re++; return; }
+  if (S.wake && !S.wake.said) { S.wake.re++; if (u === S.wake.probe) S.wake.probeRe = true; S.wake.reUrls = [...(S.wake.reUrls ?? []), u]; return; }
+  S.has.delete(u); // 21 Dec: only this one is known to be gone
+  heldSave();
   const w = S.wu;
   if (w && !w.done && !w.full.has(c)) { w.full.add(c); logger(`warmup: the remote asked again for a picture it had (${u}, ${c} B class): that class is taken as full, no more of it is warmed`); }
 }
@@ -2502,9 +2544,14 @@ function sleepCheck(t) {
   const k = S.wake, on = uiOptions().has('warmup');
   if (k && !k.said && t - k.at >= 15_000 && (!on || k.re > 0 || (k.probeAt && t - k.probeAt >= 3000) || t - k.at >= 60_000)) {
     k.said = true;
-    logger(`sleep check: ${Math.round(k.gap / 1000)} s without a poll, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ' (one offered as a test)' : ''}: ${k.re ? 'its picture cache did NOT survive' : 'no refetch, its picture cache survived'}`);
-    if (k.re) {
+    // 21 Dec: the cache is taken as lost when the test picture was asked for again, or three or more were; one or two
+    // asked again (a class that was fuller than we thought) are dropped alone
+    const lost = k.probeRe || k.re >= 3;
+    logger(`sleep check: ${k.why ? `after a gui_xml fetch (${k.why})` : `${Math.round(k.gap / 1000)} s without a poll`}, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ` (one offered as a test${k.probeRe ? ', asked for' : ', not asked for'})` : ''}: ${lost ? 'its picture cache did NOT survive' : k.re ? 'only those dropped, the rest kept' : 'no refetch, its picture cache survived'}`);
+    if (!lost && k.re) { for (const u of k.reUrls ?? []) S.has.delete(u); heldSave(); }
+    if (lost) {
       for (const [u, v] of S.has) if (v.at < k.at) S.has.delete(u);
+      heldSave();
       // 21 Dec: if the pictures did not survive, the layouts are not trusted either (this replaced the 15-minute resend)
       for (const [id, v] of S.sent) if (v.at < k.at) S.sent.delete(id);
       if (on) { for (const [u, at] of S.warm) if (at < k.at) S.warm.delete(u); S.offered.clear(); S.wu = null; S.wuWhy = 'pictures lost in sleep'; }
@@ -2550,7 +2597,7 @@ function warmRun(t) {
   const o = uiOptions();
   if (!o.has('warmup') || !SCREENS[S.cur] || REBUILT.has(S.cur)) return null;
   if (!S.wu) {
-    S.wu = { why: S.wuWhy, at: t, layouts: 0, pics: 0, bytes: 0, had: 0, failed: 0, capped: 0, self: 0, offers: 0, tried: new Set(), triedL: new Set(), full: new Set(), cur: null, stepAt: 0, lastLayout: null, eager: false, layoutsSaid: S.wuWhy === 'pictures lost in sleep', pictureOnly: S.wuWhy === 'pictures lost in sleep', pausedAt: 0, paused: 0, started: false, done: false };
+    S.wu = { why: S.wuWhy, at: t, layouts: 0, pics: 0, bytes: 0, had: 0, failed: 0, capped: 0, self: 0, offers: 0, tried: new Set(), triedL: new Set(), full: new Set(), curs: [], stepAt: 0, lastLayout: null, eager: false, layoutsSaid: S.wuWhy === 'pictures lost in sleep', pictureOnly: S.wuWhy === 'pictures lost in sleep', pausedAt: 0, paused: 0, started: false, done: false };
     S.wuWhy = 'option turned on';
   }
   const w = S.wu;
@@ -2560,9 +2607,9 @@ function warmRun(t) {
   return w;
 }
 /** A screen's pictures as it is now, plus what Now playing's next key needs. */
-function warmPics(name) {
+function warmPics(name, areas = liveParts(name)) {
   const out = [];
-  for (const [id, xml] of liveParts(name)) for (const [, u, kind] of template(id, xml).vars) if (kind === 'i') out.push(u);
+  for (const [id, xml] of areas) for (const [, u, kind] of template(id, xml).vars) if (kind === 'i') out.push(u);
   if (name === 'np') {
     const np = npState(), nx = npNext();
     if (np.ok && !np.tv) { out.push(urlIn(roundBtn(0, 0, 104, np.playing ? 'play' : 'pause', TA('zzplay'), true, true))); if (nx) out.push(urlIn(npArtBtn({ ...np, ...nx, tv: false }, 0))); }
@@ -2576,7 +2623,7 @@ function warmPics(name) {
 // cap (WARM_CAP), each picture offered once a rest. A key or another focus move stops it at once (the picture on its way
 // cannot be taken back; nothing new is offered). Home's Cameras row is left out on purpose (stills are made on demand).
 const PREDICT_MS = 400;
-const PF = { name: null, k: null, at: 0, cur: null, tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
+const PF = { name: null, k: null, at: 0, curs: [], tried: new Set(), offers: 0, had: 0, got: 0, bytes: 0 };
 // (Phase 3: Home's stops from its layout; a screen the house does not have is left out)
 const PREDICT_TO = Object.fromEntries(Object.entries({
   home: Object.fromEntries([['tv', 'atv'], ['music', 'np'], ['library', 'lib'], ['lights', 'lights']].filter(([kind]) => HL.row(kind)).map(([kind, to]) => [HL.stopOf(kind), to])),
@@ -2602,38 +2649,62 @@ function predictPics(name, k) {
 /** One step: at most one picture offered. True while one is on its way (the remote is then asked back soon). */
 function predictStep(t, parts) {
   if (!PF.name || S.cur !== PF.name || S.stack[S.stack.length - 1]?.k !== PF.k || t - PF.at < PREDICT_MS || t - S.lastUser < PREDICT_MS) return false;
-  if (PF.cur) {
-    const c = PF.cur, got = S.warm.get(c.url) >= c.at;
-    if (got) { PF.got++; PF.bytes += cardBytes(c.url) ?? 0; PF.cur = null; }
-    else if (!S.flying.has(c.url) && t - c.at > 1500) { PF.had++; hasNote(c.url, t); S.warm.set(c.url, t); PF.cur = null; } // never asked for: it had it
-    else if (t - c.at > 8000) PF.cur = null;
-    else return true;
+  if (PF.curs.length) {
+    PF.curs = PF.curs.filter((c) => {
+      if (S.warm.get(c.url) >= c.at) { PF.got++; PF.bytes += cardBytes(c.url) ?? 0; return false; }
+      if (!S.flying.has(c.url) && t - c.at > NEVER_ASKED_MS) { PF.had++; hasNote(c.url, t); S.warm.set(c.url, t); logger(`predict: had it already ${c.url} (${t - c.at} ms, never asked for)`); return false; } // never asked for: it had it
+      return t - c.at <= 8000;
+    });
+    if (PF.curs.length) return true;
   }
   if (S.flying.size) return true;
   let urls = []; try { urls = predictPics(PF.name, PF.k); } catch { return false; }
+  const adding = {};
   for (const u of urls) {
+    if (PF.curs.length >= PICS_AT_ONCE) break;
     if (PF.tried.has(u)) continue;
     PF.tried.add(u);
     if (S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || isCamPic(u)) continue;
     const c = picClass(u);
-    if (!c || hasCount(c) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
-    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
-    parts.push(`<element key="kn0" type="image">${u}</element>`);
+    if (!c || hasCount(c) + (adding[c] ?? 0) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
+    adding[c] = (adding[c] ?? 0) + 1;
+    PF.curs.push({ url: u, at: t }); PF.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
+    parts.push(`<element key="kn${PF.curs.length - 1}" type="image">${u}</element>`);
     logger(`predict: ${PF.name}.${PF.k} rested ${t - PF.at} ms: picture ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
-    return true;
   }
+  if (PF.curs.length) return true;
   return false;
 }
 export const uiPredictStats = () => ({ offers: PF.offers, got: PF.got, had: PF.had, bytes: PF.bytes });
+// 21 Dec: the remote fetches pictures on three threads (CCollector_0/1/2 in its own log, guilogger.log), not one: the
+// warm-up and the screen behind the focus offer up to PICS_AT_ONCE pictures an answer (keys kn0..kn2), each still within
+// its slot class's warm-up cap.
+const PICS_AT_ONCE = 3;
+// 21 Dec: a warm-up step built every warm-up screen again to find one untried layout or picture (~46 ms an answer on
+// the house, against ~7 ms for a plain poll). Now each screen's areas and picture list are built once and kept for
+// RUN_PARTS_MS within the run, then built again (so a change of track or page is still seen).
+const RUN_PARTS_MS = 10_000;
+function runParts(w, name, t) {
+  w.lp ??= new Map();
+  let e = w.lp.get(name);
+  if (!e || t - e.at > RUN_PARTS_MS) { e = { at: t, areas: liveParts(name), pics: null }; w.lp.set(name, e); }
+  return e.areas;
+}
+function runPics(w, name, t) {
+  const areas = runParts(w, name, t), e = w.lp.get(name);
+  return (e.pics ??= warmPics(name, areas));
+}
 /** One step of the run: appends at most one layout or one picture to `parts`. True while there is more to do. */
 function warmStep(w, t, parts) {
   for (const [u, at] of S.flying) if (t - at > 10_000) S.flying.delete(u);
-  if (w.cur) {
-    const c = w.cur;
-    if (c.got) { w.pics++; w.bytes += cardBytes(c.url) ?? 0; w.cur = null; }
-    else if (!c.started && t - c.at > 1500) { w.had++; hasNote(c.url, t); S.warm.set(c.url, t); w.cur = null; } // never asked for: the remote has it
-    else if (t - c.at > 8000) { w.failed++; w.cur = null; }
-    else return true; // on its way: nothing else until it is there
+  if (w.curs.length) {
+    w.curs = w.curs.filter((c) => {
+      if (c.got) { w.pics++; w.bytes += cardBytes(c.url) ?? 0; logger(`warmup: fetched ${c.url} ${c.started - c.at} ms after it was offered`); return false; }
+      if (!c.started && t - c.at > NEVER_ASKED_MS) { w.had++; hasNote(c.url, t); S.warm.set(c.url, t); logger(`warmup: had it already ${c.url} (never asked for)`); return false; } // the remote has it
+      if (t - c.at > 8000) { w.failed++; return false; }
+      return true;
+    });
+    if (w.curs.length) return true; // on their way: nothing else until they are there
   }
   if (S.flying.size || t - S.fetchEnd < 400 || t - w.stepAt < 800) return true; // the radio is busy, or the last step is too fresh to judge
   if (!w.started) { w.started = true; logger(`warmup started (${w.why}): the remote has ${S.has.size} pictures (${slotsText()})`); }
@@ -2647,7 +2718,7 @@ function warmStep(w, t, parts) {
   // for its first visit.
   const layoutStep = (name) => {
     if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item)) return false;
-    let areas = []; try { areas = liveParts(name); } catch { return false; }
+    let areas = []; try { areas = runParts(w, name, t); } catch { return false; }
     for (const [id, xml] of areas) {
       if (w.triedL.has(id)) continue;
       const { tpl, vars } = template(id, xml), h = hash(tpl);
@@ -2667,30 +2738,33 @@ function warmStep(w, t, parts) {
     return false;
   };
   // One picture of a screen: each once a run, inside the slot limits, never a camera's
+  const adding = {};
   const pictureStep = (name) => {
-    if (w.offers >= WARM_OFFERS || (name === 'item' && !S.item)) return false;
-    let urls = []; try { urls = warmPics(name); } catch { return false; }
+    if (w.offers >= WARM_OFFERS || w.curs.length >= PICS_AT_ONCE || (name === 'item' && !S.item)) return false;
+    let urls = []; try { urls = runPics(w, name, t); } catch { return false; }
     for (const u of urls) {
       if (w.tried.has(u)) continue;
       w.tried.add(u);
       if (S.has.has(u) || isCamPic(u)) continue;
       const c = picClass(u);
       if (!c) continue;
-      if (w.full.has(c) || hasCount(c) >= WARM_CAP[c]) { w.capped++; continue; }
-      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
-      parts.push(`<element key="kn0" type="image">${u}</element>`);
+      if (w.full.has(c) || hasCount(c) + (adding[c] ?? 0) >= WARM_CAP[c]) { w.capped++; continue; }
+      adding[c] = (adding[c] ?? 0) + 1;
+      w.curs.push({ url: u, at: t, started: 0, got: 0 }); w.stepAt = t; w.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
+      parts.push(`<element key="kn${w.curs.length - 1}" type="image">${u}</element>`);
       logger(`warmup picture ${name} ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
-      return true;
+      if (w.curs.length >= PICS_AT_ONCE || w.offers >= WARM_OFFERS) return true;
     }
-    return false;
+    return w.curs.length > 0;
   };
   if (!w.eager && w.self > 0) { w.eager = true; logger(`warmup: the remote fetched ${w.self} pictures by itself when it was sent a layout: from here each screen's pictures go first, one at a time, then its layout`); }
   if (!w.eager) {
     // 1. layouts, one area an answer: Speakers first (the test above), then in the order the screens are used; Apps last
     for (const name of ['rooms', ...WARM_SCREENS, 'apps']) if (layoutStep(name)) return true;
     if (!w.layoutsSaid) { w.layoutsSaid = true; logger(`warmup: ${w.layouts} layouts sent in ${Math.round((t - w.at) / 1000)} s; the remote fetched none of their pictures by itself`); }
-    // 2. pictures, one at a time, in the order the screens are used
-    for (const name of WARM_SCREENS) if (pictureStep(name)) return true;
+    // 2. pictures, up to PICS_AT_ONCE an answer, in the order the screens are used
+    for (const name of WARM_SCREENS) pictureStep(name);
+    if (w.curs.length) return true;
   } else {
     for (const name of [...WARM_SCREENS, 'apps']) { if (name !== 'apps' && pictureStep(name)) return true; if (layoutStep(name)) return true; }
   }
@@ -2699,7 +2773,7 @@ function warmStep(w, t, parts) {
   return false;
 }
 /** Tests: the state of the run. */
-export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.cur?.url ?? null } : null);
+export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.curs[0]?.url ?? null, curs: S.wu.curs.map((c) => c.url) } : null);
 
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
@@ -2783,19 +2857,20 @@ export function uiGuidata({ peek } = {}) {
   const quiet = !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
   const w = warmRun(t), checking = S.wake && !S.wake.said;
   let pdid = false;
-  if (PREDICT() && quiet && !checking && !w?.cur) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
+  if (PREDICT() && quiet && !checking && !w?.curs?.length) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
   if (pdid) waiting = true;
   else if (checking && quiet && !S.wake.probeAt && uiOptions().has('warmup') && t - S.lastUser >= WARM_IDLE && !S.flying.size) {
     // the sleep check's test: one small picture the remote had and is not showing. Cached: no request follows.
     const shown = new Set(); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) shown.add(st.v);
     const u = [...S.has].reverse().find(([x, v]) => v.c <= 139000 && v.at < S.wake.at && !shown.has(x))?.[0];
     S.wake.probeAt = t;
+    S.wake.probe = u;
     if (u) { parts.push(`<element key="kn0" type="image">${u}</element>`); waiting = true; } else S.wake.probeAt = t - 3000;
   } else if (w && !checking && quiet && t - S.lastUser >= WARM_IDLE) {
     try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
-  } else if (quiet && !w?.cur && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
+  } else if (quiet && !w?.curs?.length && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
     try { if (ahead(t, parts)) waiting = true; } catch (e) { logger(`ahead failed: ${e.message}`); }
-  } else if (quiet && !w?.cur && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
+  } else if (quiet && !w?.curs?.length && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
     // 21 Dec: on the dock (v8 polls about once a second) the screen a pick-up will open is kept current, at most every
     // 3 s and one picture at a time, so lifting the remote shows it as it is (no picture to fetch then)
     const to = pickupTarget();
@@ -2934,6 +3009,8 @@ export function uiAction(id) {
       backSeen(verb, k);
       if (INSTANT) viaFix(verb, k);
       if (PREDICT()) predictFocus(verb, k);
+      // 21 Dec: the focus on Home's Cameras row: their snapshots are asked for now, so the screen opens with them
+      if (verb === 'home' && SCREENS.cams && k === HL.stopOf('cameras') && throttle('cams.ahead', 20_000)) for (const c of CAMERAS.slice(0, 4)) shoot(c.id);
     }
     return true;
   }
