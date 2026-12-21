@@ -329,12 +329,13 @@ async function svgFor(c) {
           if (op.sc > 1) png = await sharp(await (await cam()).resize(Math.round(op.w / op.sc), Math.round(op.h / op.sc), { fit: 'cover' }).png(P0).toBuffer()).resize(op.w, op.h, { kernel: 'nearest' }).png(P0).toBuffer();
           else png = await (await cam()).resize(op.w, op.h, { fit: 'cover' }).blur(0.5).png(P0).toBuffer();
         } else if (op.ct) {
-          // the whole picture, not a crop: a landscape TV still sits centred on a blurred, darkened copy of itself
-          // that fills the frame. A picture that is nearly the frame's shape is simply cropped to fill.
+          // the whole picture, not a crop: a landscape TV still sits centred on a plain dark frame (21 Dec, Daniel:
+          // "plain dark background"; was a blurred, darkened copy of itself). A picture that is nearly the frame's
+          // shape is simply cropped to fill.
           const m = await sharp(raw).metadata(), ar = m.width / m.height, far = op.w / op.h;
           if (Math.abs(ar / far - 1) < 0.12) png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png(P0).toBuffer();
           else {
-            const back = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).blur(Math.max(6, op.w / 14)).modulate({ brightness: 0.42, saturation: 1.15 }).png(P0).toBuffer();
+            const back = await sharp({ create: { width: op.w, height: op.h, channels: 3, background: '#0c0d11' } }).png(P0).toBuffer();
             const front = await sharp(raw).resize(op.w, op.h, { fit: 'inside' }).png(P0).toBuffer();
             png = await sharp(back).composite([{ input: front, gravity: 'centre' }]).png(P0).toBuffer();
           }
