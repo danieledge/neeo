@@ -35,6 +35,13 @@ const checks = {
     const x = brain.buildOursGui(BRAIN_GUI);
     return { regulatory: x.includes('id="regulatory"'), grid0: x.includes('id="grid0"'), settings: x.includes('id="settings"'), systeminfo: x.includes('id="systeminfo"') };
   },
+  // P1: guiConfig's scrollingDuration set to ours, added when the brain's file has none, replaced when it has one
+  async scrolling() {
+    const brain = await H.mod('brain.js');
+    const cfg = (x) => /<guiConfig\b[^>]*>/.exec(x)[0];
+    const added = cfg(brain.buildOursGui(BRAIN_GUI)), replaced = cfg(brain.buildOursGui(BRAIN_GUI.replace('<guiConfig ', '<guiConfig scrollingDuration="350" ')));
+    return { added: added.match(/scrollingDuration="(\d+)"/g), replaced: replaced.match(/scrollingDuration="(\d+)"/g), start: /startScreenId="zhome"/.test(added) };
+  },
   // 13: a log over its size limit becomes <name>.1, and the new one starts empty
   async logrotate() {
     const brain = await H.mod('brain.js');

@@ -207,6 +207,8 @@ export function topLevel(xml) {
 // 21 Dec: 'regulatory' no longer kept: nothing has led to it since About lost its Regulatory button (2eb6ee6), and it
 // was 3 482 B of gui_xml (with its nested grid0) that the remote parsed and held on every reload.
 const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo'];
+/** guiConfig scrollingDuration: how long a slide between screens takes, in ms (firmware default 350). */
+export const SCROLLING_MS = 150;
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
 /** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
  *  one row lower (y 250). */
@@ -238,6 +240,10 @@ export function buildOursGui(brainXml, { keepTheme = false } = {}) {
       x = x.replace(/startScreenId="[^"]*"/, 'startScreenId="zhome"')
         .replace(/backgroundGradientColorTop="[^"]*"/, `backgroundGradientColorTop="${argb(t.gradTop)}"`)
         .replace(/backgroundGradientColorBottom="[^"]*"/, `backgroundGradientColorBottom="${argb(t.gradBottom)}"`);
+      // 21 Dec: a shorter slide between screens. The firmware reads scrollingDuration (ms, default 350 when absent:
+      // 0x08112434) and keeps each slide within 4/7 to 10/7 of it (0x08116518); 0 would mean no slide at all
+      x = /\sscrollingDuration="[^"]*"/.test(x) ? x.replace(/\sscrollingDuration="[^"]*"/, ` scrollingDuration="${SCROLLING_MS}"`)
+        : x.replace(/^<guiConfig\b/, `<guiConfig scrollingDuration="${SCROLLING_MS}"`);
     }
     // 19 Dec: the brain radio switch (ui.js radioOn, the Firmware screen); firmware v7 stops the JN resets while false
     // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)

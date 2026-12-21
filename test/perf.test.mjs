@@ -46,6 +46,11 @@ test('10: gui_xml no longer carries the unreachable Regulatory screen', () => {
   assert.deepEqual(results.regulatory, { regulatory: false, grid0: false, settings: true, systeminfo: true });
 });
 
+test('P1: the slide between screens is 150 ms (guiConfig scrollingDuration, added or replaced)', () => {
+  const { results } = perf(['scrolling']);
+  assert.deepEqual(results.scrolling, { added: ['scrollingDuration="150"'], replaced: ['scrollingDuration="150"'], start: true });
+});
+
 test('13: the logs rotate by size (one old copy)', () => {
   const { results } = perf(['logrotate']);
   // 25 lines of 100 B with a 1000 B limit: rotated at lines 11 and 21, so 5 lines now and 10 in the old copy
