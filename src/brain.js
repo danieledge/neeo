@@ -43,9 +43,12 @@ export function appendRotating(file, text, max = LOG_MAX_BYTES) {
   appendFileSync(file, text);
   logSizes.set(file.href, size + Buffer.byteLength(text));
 }
+const CONSOLE_ALL = process.env.NEEO_LOG_CONSOLE === 'all', TRAFFIC_RE = /^(ours|udp|card|http|req) /;
 export function log(line) {
   const l = `${new Date().toISOString()} ${redact(line)}`;
-  console.log('[brain]', l.slice(25));
+  // 21 Dec: the console (Docker's json-file log, 2 x 5 MB) gets no per-request traffic (polls, keys, pictures): with
+  // the remote polling about once a second it rotated within hours. remote.log has it all; failures still go to both.
+  if (CONSOLE_ALL || !TRAFFIC_RE.test(line) || /fail|error|refused|timed? ?out/i.test(line)) console.log('[brain]', l.slice(25));
   try { appendRotating(LOG, l + '\n'); } catch { /* logging must never break the relay */ }
 }
 
