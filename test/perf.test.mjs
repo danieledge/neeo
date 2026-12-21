@@ -52,6 +52,11 @@ test('13: the logs rotate by size (one old copy)', () => {
   assert.deepEqual(results.logrotate, { now: 500, old: 1000, older: -1 });
 });
 
+test('11: camera stills are asked for 896 px wide', () => {
+  const { results } = perf(['camwidth']);
+  assert.match(results.camwidth.url, /\/api\/camera_proxy\/camera\.example\?width=896$/);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

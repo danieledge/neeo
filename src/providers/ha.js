@@ -46,5 +46,9 @@ export function haProvider(sink) {
   };
 }
 
-/** A camera's still (a read: straight from HA, not through the sink). */
-export const cameraStill = (id) => client.fetchBuffer(`/api/camera_proxy/${id}`);
+/** A camera's still (a read: straight from HA, not through the sink).
+ *  21 Dec: asked at CAM_STILL_WIDTH px wide (twice the widest place the remote shows one, 448 px). HA passes the width
+ *  on to cameras that can make a small snapshot themselves (UniFi Protect can) and scales the others itself, so a still
+ *  is ~20 kB instead of ~450 kB (a 2688 x 1512 test picture) and decodes here in 9 ms instead of 32. */
+export const CAM_STILL_WIDTH = 896;
+export const cameraStill = (id) => client.fetchBuffer(`/api/camera_proxy/${id}?width=${CAM_STILL_WIDTH}`);

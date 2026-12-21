@@ -43,6 +43,15 @@ const checks = {
     const size = (u) => { try { return fs.statSync(u).size; } catch { return -1; } };
     return { now: size(f), old: size(new URL(f.href + '.1')), older: size(new URL(f.href + '.2')) };
   },
+  // 11: camera stills are asked for at a set width (HA scales, or the camera makes a small snapshot)
+  async camwidth() {
+    const { cameraStill } = await H.mod('providers/ha.js');
+    const seen = [], real = globalThis.fetch;
+    globalThis.fetch = async (u) => { seen.push(String(u)); throw new Error('offline'); };
+    await cameraStill('camera.example').catch(() => {});
+    globalThis.fetch = real;
+    return { url: seen[0] };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
