@@ -18,7 +18,8 @@ import { render, setCardLog } from './cards.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL, BRAIN } from './config.js';
-import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FwRefused } from './fwpatch.js';
+import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
+import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
@@ -245,6 +246,26 @@ function checkGuidata(xml) {
   return xml;
 }
 
+// 21 Dec: firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md). data/brain/fw-auto = "off"
+// stops it; data/brain/fw-auto.json keeps the running version and the tries.
+const FW_AUTO_SWITCH = new URL('../data/brain/fw-auto', import.meta.url);
+export const fwAuto = createFwAuto({
+  file: new URL('../data/brain/fw-auto.json', import.meta.url), log: (l) => log(l),
+  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } }
+});
+export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
+export function fwAutoSet(on) { writeFileSync(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
+/** The offered build (data/brain/fw-patch; null = stock) and the version it carries. */
+const offered = () => { const build = fwPatchWhich(); return { build, want: buildVersion(build) }; };
+/** A manifest (Buffer) with the <v> the remote should see now (fwauto: the offered one only in an install window). */
+function manifestNow(buf, want) {
+  const v = fwAuto.manifestVersion(want);
+  const out = Buffer.from(manifestWithVersion(buf.toString('latin1'), v), 'latin1');
+  if (v !== '0.53.8' || !out.equals(buf)) log(`firmware manifest: <v>${v}</v>${fwAuto.armed() ? ' (install window)' : ' (the version the remote runs)'}`);
+  return out;
+}
+const FW_BY_VERSION = Object.fromEntries(Object.entries(FW_VERSIONS).map(([b, v]) => [v, b]));
+
 // Crash guard: the remote fetches gui_xml without a query only when it boots (Settings > Reload adds ?serial=…).
 // Two boots within two minutes while our interface is being served means it is probably crashing on it: switch the
 // mode file to relay, so the next boot gets the brain's own interface, and say so in the log.
@@ -276,6 +297,8 @@ setInterval(() => {
 }, 30_000).unref();
 function crashGuard(req, url) {
   if (local(req) || url.search) return;
+  // 21 Dec: an install restarts the remote twice in a few minutes (fwauto window): not a crash loop
+  if (fwAuto.installing()) { log('gui_xml without a query during a firmware install: not counted as a boot'); return; }
   // After a restart of THIS server the remote's open connections break and it checks in again with the same
   // query-less fetch without having booted (seen 2026-12-13 22:43:10): that one is not a boot.
   // 17 Dec: 45 s was too short (a reconnect came 46 s after a restart and counted), now 120 s
@@ -313,8 +336,17 @@ function seenSave(force = false) {
  *  21 Dec: a start after a download does NOT mean the download runs. A same-version image only lands in /flash; the
  *  bootloader menu (POWER 15 s, POWER + MUTE, OK) installs it, and every build reports 0.53.8. So data/brain/fw-running
  *  changes only when someone says the install is done (setup page, "I've installed it"). */
-function remoteBooted() {
+function remoteBooted(url) {
   remoteStart = Date.now(); seenSave(true);
+  // 21 Dec: builds from v10 on report their own version (appversion); fwauto keeps it, and fw-running follows it
+  const v = url?.searchParams.get('appversion');
+  const finished = fwAuto.started(v);
+  const build = finished ?? FW_BY_VERSION[v] ?? null;
+  if (build) try {
+    const file = new URL('../data/brain/fw-running', import.meta.url);
+    let was = ''; try { was = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
+    if (was !== build) { writeFileSync(file, `${build}\n`); log(`firmware: the remote runs ${build} (app version ${v}; was ${was || 'not known'})`); }
+  } catch { /* read-only */ }
 }
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
 // which layout of our screens the remote has (ui.js GUI_LAYOUT): after a restart with a newer one, its focus stops
@@ -333,6 +365,7 @@ function setLoaded(v, why) {
 }
 const TEST_IDS = /^zz(npon|npoff|play|prev|next|volup|voldn|mute|press|ok|menu|img)$/; // ids the test screens also send
 function oursAction(id) {
+  fwAuto.action(); // a key, a touch or the awake poke (~2 s): the remote is in use, not asleep on its dock
   if (!TEST_IDS.test(id)) setLoaded(true, `action ${id}`);
   return uiAction(id);
 }
@@ -399,15 +432,17 @@ async function serveOurs(req, res, url) {
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
     const xml = buildOursGui(brainXml, { keepTheme: reconnect });
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) remoteBooted(); } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) remoteBooted(url); } // the remote's fresh GUI starts on Home with empty live areas
     send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
     // sent plain (no gzip) with Content-Length, as the brain does; ours goes after its screenContent id="active"
-    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); }
-    const brain = dropStalePush(await brainGuidata(url.pathname));
+    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(); }
+    // 21 Dec: tr2version = the version the remote runs, or once, when an install is due on the dock, the offered one
+    let brain = dropStalePush(await brainGuidata(url.pathname));
+    if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want)); }
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
@@ -529,9 +564,10 @@ async function serveFw(req, res, url, build) {
   log(`FW-PATCH ${kind} for ${who} [build ${build}]: checks passed (version ${gate.paths.v}, rcrc ${gate.paths.rcrc} and bcrc ${gate.paths.bcrc} stock, recovery and bootloader bytes stock) -> ${kind === 'neeo.xml' ? `manifest with crc ${gate.crc} (the brain's has ${gate.paths.crc})` : kind === 'neeo_release.bin' ? `PATCHED app image, crc ${gate.crc}` : 'the brain\'s stock file, compared byte for byte'}`);
   // 17 Dec, the Firmware screen (ui.js `fwinfo`): which build the remote last fetched the app image of, and when
   if (kind === 'neeo_release.bin') try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build, crc: gate.crc, who, at: Date.now() })); } catch {}
+  const g = kind === 'neeo.xml' ? { ...gate, manifest: manifestNow(gate.manifest, buildVersion(build)) } : gate;
   relayHttp(req, res, (buf, r) => {
     if (r.headers['content-encoding']) throw new FwRefused(`${kind}: the brain sent it ${r.headers['content-encoding']}-encoded`);
-    return fwBody(kind, gate, r.statusCode, r.headers['content-range'], buf);
+    return fwBody(kind, g, r.statusCode, r.headers['content-range'], buf);
   });
   return true;
 }
@@ -573,6 +609,7 @@ async function serveFwLocal(req, res, url, build) {
       want = await localFw(url.pathname);
       if (kind !== 'neeo.xml') checkStockFile(kind === 'neeo_release.bin' ? 'app' : kind === 'recovery_release.bin' ? 'recovery' : 'bootloader', want);
     }
+    if (kind === 'neeo.xml' && !local(req)) want = manifestNow(want, buildVersion(build));
   } catch (e) {
     log(`FW local ${kind} for ${who} REFUSED: ${e.message}. Answering 404.`);
     notFound(res); return;
@@ -633,6 +670,8 @@ async function handle(req, res) {
     const build = preview ?? fwPatchWhich();
     if (standalone()) return serveFwLocal(req, res, url, build);
     if (build && await serveFw(req, res, url, build)) return;
+    // the brain's own manifest (stock offered, or the patch refused): its <v> too is the one fwauto says
+    if (!preview && url.pathname.endsWith('/neeo.xml') && !local(req)) { relayHttp(req, res, (buf) => manifestNow(buf, '0.53.8')); return; }
   }
   let m = mode();
   // auto-recovery: a boot while relaying after a trip restarts the 3 quiet minutes

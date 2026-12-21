@@ -144,7 +144,7 @@ async function viewStatus(main) {
     const sw = (label, sub, key, on) => h('label', { class: 'switch' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, sub)),
       h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: async (ev) => {
         const r = await api('/admin/api/switch', { [key]: ev.target.checked });
-        toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}. The remote reloads at its next poll.` : r.error, !r.ok); draw();
+        toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}.${key === 'fwauto' ? '' : ' The remote reloads at its next poll.'}` : r.error, !r.ok); draw();
       } }));
     body.replaceChildren(
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Brain'), h('p', { class: 'big' }, mode),
@@ -160,18 +160,25 @@ async function viewStatus(main) {
           h('dt', {}, 'Room'), h('dd', {}, s.room?.rooms?.[s.room.index] ?? '-'))),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Firmware'),
         h('dl', { class: 'kv' },
-          h('dt', {}, 'Offered'), h('dd', {}, f.offered),
-          h('dt', {}, 'Running'), h('dd', {}, f.running ?? 'not known'),
+          h('dt', {}, 'Offered'), h('dd', {}, `${f.offered}${f.offeredVersion ? ` (${f.offeredVersion})` : ''}`),
+          h('dt', {}, 'Running'), h('dd', {}, `${f.running ?? 'not known'}${f.runningVersion ? ` (${f.runningVersion})` : ''}`),
           h('dt', {}, 'Last download'), h('dd', {}, f.served ? `${f.served.build} · ${ago(f.served.at)}${f.served.who ? ` · ${f.served.who}` : ''}` : 'none yet')),
-        f.pending ? h('div', { class: 'fwpending' },
-          h('p', {}, h('strong', {}, `${f.pending} is downloaded but not installed yet.`), ' A restart does not install it. With the remote on its dock: hold POWER for 15 seconds until it turns off, press POWER and MUTE together, then OK (never MENU). It is back in about a minute.'),
-          h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null),
+        f.pending && f.auto?.possible ? h('div', { class: 'fwpending' },
+          h('p', {}, h('strong', {}, f.auto.installing ? `Installing ${f.pending} now.` : `${f.pending} installs by itself.`),
+            f.auto.installing ? ' The remote downloads it and restarts; leave it on the dock for a few minutes.'
+              : f.auto.on ? ` Next time the remote sits asleep on its dock for a couple of minutes. Now: ${f.auto.waiting ?? 'starting at its next poll'}.`
+                : ' Turned off: switch "Install firmware by itself" on below, or install by hand (hold POWER 15 s, then POWER and MUTE, then OK).')) : null,
+        f.pending && !f.auto?.possible ? h('div', { class: 'fwpending' },
+          h('p', {}, h('strong', {}, `${f.pending} is not installed yet.`), ' It reports the same version as the running build, so it cannot install by itself. With the remote on its dock: restart it (it downloads the new one), hold POWER for 15 seconds until it turns off, press POWER and MUTE together, then OK (never MENU). It is back in about a minute.'),
+          h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null,
+        f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
         h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used'))),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
+        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
       ...(s.pendingApply ? [applyCard(s)] : [])

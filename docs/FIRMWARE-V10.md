@@ -1,0 +1,92 @@
+# Remote app firmware v10: installs itself on the dock (2026-12-21)
+
+v10 = v9 plus one data pin: the app's own version string `"0.53.8"` becomes **`"0.54.10"`**. That is all it changes,
+and it is enough for the remote to install new builds through NEEO's own update path: no bootloader menu, no keys.
+The server (`src/fwauto.js`) decides when, and only ever while the remote is asleep on its dock.
+
+Built and verified offline (`tools/fw/build_v10.py`, `verify_v10.py` 12 of 12). Rehearsed against the dev server
+with a simulated remote. **Not yet tried on the remote.**
+
+| | v10 |
+|---|---|
+| Image | `data/firmware/v10/neeo_release.bin` (NAS only, never GitHub) |
+| crc | **`0x650b4653`** |
+| sha256 | `7a20b557c30efe4fe5f426325930d2e60dd2e369b4a243aec96f160c82aed251` |
+| Base | v9 (`0x23bbf7b1`) |
+| Differs from base | 3 bytes inside the 8-byte slot at `0x081653D4` (file offset `0x853D4`), plus the header cksum |
+| Header version bytes | 0.53.8, unchanged (the bootloader only needs them non-zero) |
+| Pins (`src/fwpatch.js`) | `CODE_PATCHES.v10` = v9's + P21; `FW_VERSIONS.v10 = '0.54.10'` |
+
+Labels: **Verified** = read in the disassembly (or, for the server, tested). **Inferred** = follows from the code,
+not seen on the remote.
+
+## 1. How the remote decides to update (Verified, stock 0.53.8)
+
+- **Its version** is the compiled string `"0.53.8"` at `0x081653D4` (an 8-byte slot between the commit `"d91faab1"`
+  and `"Version %s"`), not the image header. The same string is sent as `appversion` (`gui_xml?serial=…&appversion=`)
+  and shown as `tr2.appversion`. Four literal words load it, all by its start.
+- **Compare** (`0x08108974`, parse `0x08108998`): `sscanf("%d.%d.%d")` into three int8, then equality of all three.
+  Any difference counts, lower too. A suffix is ignored.
+- **What starts the update path (`Upgrade`, `0x080F6B80`):**
+  - at connect, a manifest `<v>` that differs, with `<git>` empty ("No integrity check required, because fw is
+    outdated.");
+  - a guidata `<version tr2version>` that differs ("Gui Data detected new firmware upgrade for remote."), also a
+    guidata parse error;
+  - the GUI function `CheckForTr2Upgrade()`.
+- **The path:** fetches the manifest; if it is up to date, stops ("Firmware is up to date!"). Else shows
+  `startup_RemoteUpgrade`, downloads all three files, checks each against `crc` / `rcrc` / `bcrc`, writes them to
+  `/flash`, sets backup-SRAM word 0 = 1 ("app update pending") and restarts. No dock or battery check in the app.
+- **Recovery and bootloader:** word 1 (factory reset) is set only by a non-empty `<rec>`, word 2 (bootloader upgrade,
+  boots into recovery) only by a bootloader cksum that differs from `/flash/bootloader` or a non-empty `<git>`. With
+  the stock files and `<rec></rec><git></git>` empty (the gate's manifest pattern refuses anything else), **only the
+  app is installed**.
+- **Bootloader** (`IsValidImage 0x080071F8`): each `/flash` file needs a sane size, a header version that is not 0 or
+  0xFFFFFF, and a right cksum. No downgrade rule. Its install states want the dock and enough battery
+  ("Please put the remote onto the docking station!") (Inferred from strings and states).
+
+**The trap:** after an install the remote compares again. A manifest that still says another version reinstalls at
+every boot; a guidata tr2version that still differs starts `Upgrade` at every poll. So the version the remote is
+offered must equal the one it runs, except for the moment an install is wanted.
+
+## 2. The design (src/fwauto.js)
+
+Each build that should install itself carries its own version (v10 = 0.54.10, later builds 0.54.N, each part ≤ 127).
+
+| What | Rule |
+|---|---|
+| Running version | the `appversion` of the remote's last start (kept in `data/brain/fw-auto.json`); 0.53.8 until it reports one |
+| `data/brain/fw-running` | follows it: a reported 0.54.10 is v10. Builds that say 0.53.8 still need "I've installed it" |
+| guidata `tr2version` | always the running version, except **one** answer: the trigger |
+| The trigger | the offered build's version differs from the running one, the switch `data/brain/fw-auto` is not `off`, and the remote is **docked**: it has polled without a break (no gap over 45 s) for 2 minutes with no key press, touch or awake poke for 150 s. Off the dock the remote sleeps and stops polling, so this cannot be true in the hand |
+| Manifest `<v>` | the offered version for 10 minutes after the trigger (the install window), the running version at every other time. A remote that reconnects off the dock is never sent into an update. Only `<v>` changes (`manifestWithVersion`, checked: crc, paths, stock `rcrc` / `bcrc`, empty `<rec>` / `<git>`) |
+| Retries | one per 30 minutes, at most 3 a day per version |
+| Crash guard | for 20 minutes after a trigger, query-less gui_xml fetches are not counted as boots (an install restarts twice) |
+| Done | a start that reports the offered version ends the window; from then on the remote is offered what it runs |
+| Going back | offer an older build (fw-patch) whose version differs, e.g. stock (0.53.8): it installs the same way, on the dock |
+
+The setup page shows offered and running build with their versions, whether the next build installs by itself and,
+if it waits, why ("waiting for the remote to sit on its dock"). Switch: "Install firmware by itself".
+
+**Rehearsal (dev server, 21 Dec, a simulated remote from the LAN):** start reporting 0.53.8; quiet polls every 20 s;
+the 7th answer (2 min) carried `tr2version="0.54.10"`, the ones before and after 0.53.8; the manifest then said
+`<v>0.54.10</v>` with v10's crc; two query-less gui_xml fetches were not counted as boots; a start reporting 0.54.10
+recorded v10 as running, after which guidata and the manifest both said 0.54.10.
+
+## 3. Risks
+
+- **The first install itself** has not run on the remote: the sequence above is read from the code. The bootloader
+  menu install (POWER 15 s, POWER + MUTE, OK) stays the fallback, and `fw-auto off` stops all of this.
+- **Off the dock:** the trigger needs the dock. If a remote were lifted between the trigger and the restart, the
+  bootloader would ask for the dock and wait (Inferred).
+- **The real brain:** a remote that reaches it (relay mode passing its 0.53.8, or the radio fallback) would install
+  stock by itself. Our server rewrites the brain's manifest `<v>` and guidata `tr2version` on the paths it serves;
+  keep the radio off.
+- **Wear:** one app flash per install, as with the manual way.
+
+## 4. Use
+
+1. Copy `data/firmware/v10` to the NAS; `echo v10 > data/brain/fw-patch` there.
+2. Leave the remote on its dock. Within a few minutes of it going to sleep it downloads v10, restarts and installs.
+3. The setup page then shows Running `v10 (0.54.10)`.
+
+Later builds: give each a new `FW_VERSIONS` entry and its own version string pin, and offer it the same way.

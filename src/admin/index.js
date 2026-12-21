@@ -5,7 +5,7 @@
 //   POST /admin/api/logout
 //   ... everything below needs the session cookie, and every POST the page's own Origin and a JSON body:
 //   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
-//   POST /admin/api/switch       { radio | dock: true / false }   POST /admin/api/reload   (the remote reloads)
+//   POST /admin/api/switch       { radio | dock | fwauto: true / false }   POST /admin/api/reload   (the remote reloads)
 //   POST /admin/api/firmware-installed   the downloaded firmware was installed (bootloader menu OK): it now runs
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
 //   POST /admin/api/check        { config | text } -> problems by path
@@ -131,8 +131,9 @@ export function createAdmin(deps) {
     'POST /admin/api/switch': (b) => {
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
-      else throw new HttpError(400, 'give radio or dock: true / false');
-      deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : `dock awake ${b.dock ? 'on' : 'off'}`}`);
+      else if (typeof b.fwauto === 'boolean' && deps.setFwAuto) deps.setFwAuto(b.fwauto);
+      else throw new HttpError(400, 'give radio, dock or fwauto: true / false');
+      deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : 'dock' in b ? `dock awake ${b.dock ? 'on' : 'off'}` : `firmware installs by itself ${b.fwauto ? 'on' : 'off'}`}`);
       return { ok: true };
     },
     'POST /admin/api/firmware-installed': () => {

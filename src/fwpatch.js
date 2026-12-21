@@ -80,7 +80,34 @@ CODE_PATCHES.v8 = sorted([...CODE_PATCHES.v7,
 // v9 = v8 with the NEEO Reborn logo on the remote's own startup screens (docs/FIRMWARE-V9.md, tools/fw/build_v9.py):
 // ROMFS only (bootlogo.png, the logo places in startup.xml, stock gzip files deflated again, lossless). The same code.
 CODE_PATCHES.v9 = CODE_PATCHES.v8;
+// v10 = v9 plus its own version string (docs/FIRMWARE-V10.md, tools/fw/build_v10.py): the app's compiled "0.53.8" (the
+// version it compares with a manifest's <v> and reports as appversion) becomes "0.54.10". A different version is what
+// makes the remote take NEEO's own update path, which installs by itself (src/fwauto.js decides when it is offered).
+CODE_PATCHES.v10 = sorted([...CODE_PATCHES.v9,
+  P(0x853d4, '302e35332e380000', '302e35342e313000', 'P21 the app version string "0.53.8" -> "0.54.10" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
+
+/** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10' });
+export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
+const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+/** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
+export const goodVersion = (v) => { const m = VERSION_RE.exec(String(v ?? '')); return !!m && m.slice(1).every((n) => +n <= 127); };
+
+/** The manifest with only the text of <v> changed to `v` (refused unless rcrc, bcrc, the paths and the empty <rec>
+ *  and <git> read back unchanged: <rec> or <git> filled would make the remote reset or boot into recovery). */
+export function manifestWithVersion(xml, v) {
+  if (!goodVersion(v)) refuse(`bad manifest version ${v}`);
+  const m = parseManifest(xml);
+  if (m.v === v) return xml;
+  const tag = `<v>${m.v}</v>`, at = xml.indexOf(tag);
+  if (at < 0 || xml.indexOf('<v>', at + 1) >= 0) refuse('no single <v> element');
+  const out = xml.slice(0, at) + `<v>${v}</v>` + xml.slice(at + tag.length);
+  const o = parseManifest(out);
+  if (o.v !== v || o.f !== m.f || o.r !== m.r || o.b !== m.b || o.crc !== m.crc || o.rcrc !== STOCK.recovery.crc || o.bcrc !== STOCK.bootloader.crc) refuse('manifest with version does not read back right');
+  return out;
+}
 
 export class FwRefused extends Error {}
 const refuse = (why) => { throw new FwRefused(why); };
@@ -162,7 +189,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py or verify_v9.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py or verify_v10.py) has not passed for this exact file');
   return crc;
 }
 
@@ -187,9 +214,9 @@ const DIR = new URL('../data/', import.meta.url);
  *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore), `v7` = data/firmware/v7 (v6 plus
  *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
  *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd), `v9` = data/firmware/v9 (v8 with the
- *  NEEO Reborn logo on the startup screens). Anything
+ *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10). Anything
  *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

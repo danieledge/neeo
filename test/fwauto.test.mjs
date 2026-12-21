@@ -1,0 +1,92 @@
+// node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY } from '../src/fwauto.js';
+
+const S = 1000, M = 60 * S;
+/** A fresh state machine with a clock we move; `on` = the switch. */
+function make(t0 = 1_000_000_000, { on = true } = {}) {
+  let t = t0; const lines = [];
+  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on });
+  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; } };
+}
+/** The remote polls every `gap` ms for `ms` (asleep on the dock: 30 s). */
+function polls(x, ms, gap = 30 * S) { for (let s = 0; s < ms; s += gap) { x.go(gap); x.a.poll(); } }
+
+test('fwauto: docked = polls going on for 2 minutes, no gap over 45 s, no key or poke for 150 s', () => {
+  const x = make();
+  assert.equal(x.a.docked(), false);
+  polls(x, DOCK_SPAN + 60 * S);
+  assert.equal(x.a.docked(), true);
+  x.a.action(); polls(x, 60 * S);
+  assert.equal(x.a.docked(), false, 'a key press: in the hand');
+  polls(x, QUIET + 30 * S);
+  assert.equal(x.a.docked(), true);
+  x.go(50 * S);
+  assert.equal(x.a.docked(), false, 'polls stopped (asleep off the dock)');
+  const y = make(); polls(y, 4 * M, 60 * S);
+  assert.equal(y.a.docked(), false, 'gaps of a minute are not the dock');
+});
+
+test('fwauto: guidata says the running version; once, docked and different, the offered one; the manifest follows', () => {
+  const x = make();
+  assert.equal(x.a.running(), '0.53.8', 'before any report: 0.53.8 (every build before v10)');
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.53.8', 'not docked: no trigger');
+  assert.equal(x.a.manifestVersion('0.54.10'), '0.53.8');
+  polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10', 'docked: the trigger');
+  assert.equal(x.a.armed(), true);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.53.8', 'only once');
+  assert.equal(x.a.manifestVersion('0.54.10'), '0.54.10', 'inside the window the manifest offers it');
+  assert.equal(x.a.manifestVersion('0.54.11'), '0.53.8', 'not another version');
+  assert.equal(x.a.installing(), true);
+  x.go(WINDOW + S);
+  assert.equal(x.a.manifestVersion('0.54.10'), '0.53.8', 'after the window: the running version again');
+  assert.equal(x.a.installing(), true, 'the crash guard still waits a little longer');
+  x.go(10 * M);
+  assert.equal(x.a.installing(), false);
+});
+
+test('fwauto: a start with the offered version ends the install; then nothing more is offered', () => {
+  const x = make(); polls(x, 3 * M);
+  x.a.tr2version('v10', '0.54.10');
+  x.go(2 * M);
+  assert.equal(x.a.started('0.54.10'), 'v10');
+  assert.equal(x.a.running(), '0.54.10'); assert.equal(x.a.armed(), false); assert.equal(x.a.installing(), false);
+  polls(x, 5 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10', 'the running version (no update: equal)');
+  assert.equal(x.a.armed(), false);
+  assert.equal(x.a.manifestVersion('0.54.10'), '0.54.10');
+  assert.equal(x.a.blocked('0.54.10'), 'the remote already runs this version');
+  // going back: stock (0.53.8) offered again installs the same way
+  assert.equal(x.a.tr2version('stock', '0.53.8'), '0.53.8');
+  assert.equal(x.a.armed(), true, 'stock is offered back as 0.53.8');
+  assert.equal(x.a.started('0.53.8'), 'stock');
+});
+
+test('fwauto: retries at most every 30 minutes and 3 times a day; the switch stops it; bad versions ignored', () => {
+  const x = make(); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10');
+  x.go(WINDOW); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.53.8');
+  assert.match(x.a.blocked('0.54.10'), /30 minutes/);
+  x.go(RETRY); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10', 'second try');
+  x.go(RETRY + WINDOW); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10', 'third try');
+  x.go(RETRY + WINDOW); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v10', '0.54.10'), '0.53.8');
+  assert.match(x.a.blocked('0.54.10'), /3 times today/);
+  const y = make(); y.on = false; polls(y, 3 * M);
+  assert.equal(y.a.tr2version('v10', '0.54.10'), '0.53.8');
+  assert.match(y.a.blocked('0.54.10'), /switched off/);
+  assert.equal(y.a.started('nonsense'), null); assert.equal(y.a.running(), '0.53.8');
+  assert.equal(y.a.tr2version('v10', 'bad'), '0.53.8');
+});
+
+test('withTr2version: only the tr2version attribute changes', () => {
+  const g = '<update><version tr2version="0.53.8" projectId="p" brainHostname="h"></version><screenContent id="active"/></update>';
+  assert.equal(withTr2version(g, '0.54.10'), g.replace('0.53.8', '0.54.10'));
+  assert.equal(withTr2version(g, 'x"y'), g);
+  assert.equal(withTr2version('<update/>', '0.54.10'), '<update/>');
+});

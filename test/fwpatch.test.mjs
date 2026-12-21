@@ -1,10 +1,10 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8 and v9.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8, v9 and v10.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { STOCK, CODE_PATCHES, FW_BUILDS, FwRefused, cksum, parseManifest, patchedManifest, checkStockFile, checkPatchedImage, fwGate, fwBody, fwPatchOn, fwPatchWhich, loadPatched, FW_PATH } from '../src/fwpatch.js';
+import { STOCK, CODE_PATCHES, FW_BUILDS, FwRefused, cksum, parseManifest, patchedManifest, checkStockFile, checkPatchedImage, fwGate, fwBody, fwPatchOn, fwPatchWhich, loadPatched, FW_PATH, FW_VERSIONS, buildVersion, manifestWithVersion, goodVersion } from '../src/fwpatch.js';
 
 const D = new URL('../data/firmware/', import.meta.url);
 const rd = (p) => readFileSync(new URL(p, D));
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', null], ['v8 v9', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -521,4 +521,33 @@ test('v9 REFUSED: a code byte changed, v8\'s verify.json, or a changed recovery 
   const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
   await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
   await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+});
+
+// v10 = v9 plus its own version string (docs/FIRMWARE-V10.md): the remote then takes NEEO's own update path by itself.
+test('v10: v9 plus only the version pin passes the gate; FW_VERSIONS says 0.54.10', async () => {
+  const v = loadPatched('v10'), b = loadPatched('v9');
+  assert.equal(FW_BUILDS.v10, 'v10');
+  assert.equal(FW_VERSIONS.v10, '0.54.10'); assert.equal(buildVersion('v10'), '0.54.10'); assert.equal(buildVersion('v9'), '0.53.8'); assert.equal(buildVersion(null), '0.53.8');
+  assert.deepEqual(v.codePatches.filter((p) => p.at !== 0x853d4), CODE_PATCHES.v9);
+  assert.deepEqual(v.codePatches.filter((p) => p.at === 0x853d4).map((p) => [p.old, p.new]), [['302e35332e380000', '302e35342e313000']]);
+  for (let i = 4; i < app.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(i >= 0x853d4 && i < 0x853dc, `byte ${i} differs from v9`);
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.10\0');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v10/build.json')).crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v9), /before the ROMFS/);   // the pin must be named
+  refused(() => checkPatchedImage(v.patchedImage, app, b.verify, v.codePatches), /verification/);
+});
+
+test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {
+  const out = manifestWithVersion(xml, '0.54.10');
+  assert.equal(out.replace('<v>0.54.10</v>', `<v>${STOCK.version}</v>`), xml);
+  const m = parseManifest(out);
+  assert.equal(m.v, '0.54.10'); assert.equal(m.rcrc, STOCK.recovery.crc); assert.equal(m.bcrc, STOCK.bootloader.crc);
+  assert.equal(manifestWithVersion(xml, STOCK.version), xml);
+  assert.equal(manifestWithVersion(out, STOCK.version), xml);
+  for (const bad of ['0.54', '0.54.128', '1.2.3.4', 'x', '', null, '0.54.10<rec>1</rec>']) refused(() => manifestWithVersion(xml, bad), /version/);
+  refused(() => manifestWithVersion(xml.replace('<rec></rec>', '<rec>1</rec>'), '0.54.10'), /expected form/);
+  refused(() => manifestWithVersion(xml.replace('<git></git>', '<git>d91faab1</git>'), '0.54.10'), /expected form/);
+  assert.ok(goodVersion('0.54.10') && goodVersion('0.53.8') && !goodVersion('0.54.200'));
 });

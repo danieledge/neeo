@@ -1477,6 +1477,8 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 
 **2026-12-21, v9 built and verified (startup logo).** `data/firmware/v9/` (crc `0x23bbf7b1`) = v8 code byte for byte, ROMFS only: `/rom/images/bootlogo.png` is the NEEO Reborn logo (200 x 191), and `startup.xml` places it on the six startup screens. The room came from deflating stock gzip files again with zopfli (lossless). The bootloader's own logo, shown for about a second before the app, cannot change (the bootloader is never written). A restart after a download does not install anything: `fw-running` changes only with the setup page's "I've installed it". Details: `FIRMWARE-V9.md`.
 
+**2026-12-21, v10: firmware that installs itself.** The remote takes NEEO's own update path (download, backup-SRAM flag, restart, the bootloader installs the app; no keys) whenever the version it is offered differs from its compiled string (`0x081653D4`, `"0.53.8"`, also sent as `appversion`). v10 = v9 with that string `"0.54.10"`. `src/fwauto.js` offers a different version (one guidata `tr2version`, then the manifest `<v>` for 10 minutes) only while the remote sleeps on its dock, else always the version it runs; `fw-running` follows `appversion`. Switch `data/brain/fw-auto`. Not yet run on the remote. Details: `FIRMWARE-V10.md`.
+
 ### 2026-12-16: overlay transparency test (option `overtest`, now off)
 Question: can one picture per page sit behind see-through native buttons, so a page costs one picture fetch?
 Result on the device (v3 firmware): **no.** All three test pictures were fetched (log), but:
