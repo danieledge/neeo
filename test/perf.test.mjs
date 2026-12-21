@@ -251,3 +251,10 @@ test('5: no warm-up layout for another screen while the open screen\'s pictures 
   console.log('# openfirst', JSON.stringify(r));
   assert.deepEqual(r, { pics: true, before: 0, after: true });
 });
+
+test('Q5: a rebuilt area says which element differs (and which attributes)', () => {
+  const r = perf(['areadiff']).results.areadiff;
+  assert.equal(r.same, 'same elements');
+  assert.match(r.diff, /^element 2 of 4\/4 textView#h1 -> textView#h1 \[font: brico28 -> geist22\]/);
+  assert.match(r.added, /^element 4 of 4\/5 \/screenContent -> button/);
+});

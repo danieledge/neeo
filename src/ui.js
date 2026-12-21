@@ -2503,6 +2503,25 @@ function syncBuiltNow(name, t, parts, budget, max) {
   }
   return waiting;
 }
+/** Q5 (21 Dec): what differs between an area's last layout and its new one, in one short line: the first element
+ *  that is not the same (its tag and id or position) and the two versions of it, cut short. */
+function areaDiff(a, b) {
+  const els = (x) => x.match(/<[^>]+>/g) ?? [];
+  const ea = els(a), eb = els(b);
+  let i = 0; while (i < ea.length && i < eb.length && ea[i] === eb[i]) i++;
+  if (i === ea.length && i === eb.length) return 'same elements';
+  const cut = (x) => (x == null ? '(none)' : x.length > 160 ? `${x.slice(0, 157)}...` : x);
+  const name = (x) => (x ? `${/^<(\/?\w+)/.exec(x)?.[1] ?? '?'}${/\sid="([^"]*)"/.exec(x)?.[1] ? `#${/\sid="([^"]*)"/.exec(x)[1]}` : ''}` : '-');
+  // the attributes that differ, when the same kind of element changed
+  let attrs = '';
+  if (ea[i] && eb[i] && name(ea[i]) === name(eb[i])) {
+    const at = (x) => new Map([...x.matchAll(/\s([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+    const ma = at(ea[i]), mb = at(eb[i]);
+    attrs = ` [${[...new Set([...ma.keys(), ...mb.keys()])].filter((k) => ma.get(k) !== mb.get(k)).map((k) => `${k}: ${ma.get(k) ?? '-'} -> ${mb.get(k) ?? '-'}`).join(', ').slice(0, 200)}]`;
+  }
+  return `element ${i + 1} of ${ea.length}/${eb.length} ${name(ea[i])} -> ${name(eb[i])}${attrs} was ${cut(ea[i])} now ${cut(eb[i])}`;
+}
+export const uiAreaDiff = (a, b) => areaDiff(a, b); // tests
 /** Item 5 (21 Dec): a picture of the open screen is still to come (set or preloaded within the last 8 s, not on the
  *  remote yet per uiFetched). Layouts for other screens (warm-up, prebuild) wait for it: a layout's build takes the
  *  remote's time and its fetches would queue behind or in front of the open screen's. Pictures alone may still go. */
@@ -2537,7 +2556,7 @@ function aheadNow(t, parts) {
         // round 11: with `warmup` the layouts and pictures of unbuilt screens are warmStep's (one at a time, inside the
         // slot limits); `prebuild` and `prefetch` are not read
       } else if (o.has('prebuild') && !size && tpl.length + vars.length * 70 < 8000 && !openPending(t)) {
-        S.sent.set(id, { h, at: t });
+        S.sent.set(id, { h, at: t, tpl });
         const r = syncVars(id, vars, t, { fresh: true });
         size += tpl.length + r.out.join('').length; parts.push(...r.out, tpl);
       } else if (o.has('prefetch')) {
@@ -2810,7 +2829,7 @@ function warmStep(w, t, parts) {
       const over = Object.entries(need).find(([c, n]) => hasCount(+c) + n > WARM_CAP[c] || w.full.has(+c));
       const why = len > WARM_AREA_MAX ? `${len} B` : over ? `its pictures would pass the limit of the ${over[0]} B class` : w.eager && missing ? `${missing} of its pictures are not on the remote` : null;
       if (why) { logger(`warmup: layout ${id} left for its first visit (${why})`); continue; }
-      S.sent.set(id, { h, at: t });
+      S.sent.set(id, { h, at: t, tpl });
       parts.push(...syncVars(id, vars, t, { fresh: true }).out, tpl);
       const hd = areas.find(([x]) => x.endsWith('_liveh'));
       if (hd) { const ht = template(hd[0], hd[1]), hh = hash(ht.tpl); if (S.sent.get(hd[0])?.h !== hh) { S.sent.set(hd[0], { h: hh, at: t }); parts.push(...syncVars(hd[0], ht.vars, t, { fresh: true }).out, ht.tpl); S.off.push(hd[0]); } }
@@ -2903,7 +2922,8 @@ export function uiGuidata({ peek } = {}) {
         const len = tpl.length + vars.length * 70;
         if (size && size + len > 12_000) continue;
         size += len;
-        S.sent.set(id, { h, at: t });
+        if (was?.tpl) try { logger(`rebuild ${id}${t - S.lastUser > 3000 ? ' (no key)' : ''}: ${areaDiff(was.tpl, tpl)}`); } catch { /* only a note */ }
+        S.sent.set(id, { h, at: t, tpl });
         fresh = true;
       }
       const r = syncVars(id, vars, t, { fresh, direct: S.entering, live });

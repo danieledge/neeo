@@ -48,6 +48,12 @@ const checks = {
     for (let j = 0; j < 30; j++) { advance(900); after += others(ui.uiGuidata()); }
     return { pics: (first?.length ?? 0) > 0, before, after: after > 0, ...(before ? { seq } : {}) };
   },
+  // Q5: a rebuilt area's log line names the first element that differs and the attributes that changed
+  areadiff() {
+    const a = '<screenContent id="zhome_live"><textView id="h1" font="brico28" x="24" text="[[k.zhome_live.t1]]"/><image x="0" image="[[k.zhome_live.i0]]"/></screenContent>';
+    const b = a.replace('font="brico28"', 'font="geist22"');
+    return { same: ui.uiAreaDiff(a, a), diff: ui.uiAreaDiff(a, b), added: ui.uiAreaDiff(a, a.replace('</screenContent>', '<button x="1"/></screenContent>')) };
+  },
   // F1: while a firmware install is due or under way (setUiHold) no warm-up layouts or pictures go; uiHeavyAt follows
   hold() {
     ui.uiAction('zzon.home.0'); advance(1000); ui.uiGuidata();
