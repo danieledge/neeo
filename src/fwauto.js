@@ -14,6 +14,7 @@
 //  - At most one try per 30 minutes and 3 a day per version; a start reporting the offered version ends the window.
 //  - While a window is open the two restarts of an install are not a crash loop (brain.js crash guard).
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { goodVersion } from './fwpatch.js';
 
 export const DOCK_SPAN = 120_000;     // polls going on for this long with no key pressed = on the dock
@@ -24,15 +25,18 @@ export const RETRY = 30 * 60_000;     // one try per this long
 export const PER_DAY = 3;
 
 export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true } = {}) {
-  let st = { running: null, ip: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
+  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
   let lastAction = 0;
   const save = () => { if (file) try { writeFileSync(file, JSON.stringify(st)); } catch { /* read-only */ } };
-  // Only the remote counts: the address of its last start (gui_xml with serial and appversion). Polls, actions and
-  // triggers from any other host are ignored, so nothing else on the network can start an install window.
+  // Only the remote counts: the address of its last start (gui_xml with serial and appversion), and only a start with
+  // the serial first seen (kept as a sha256) may move it. Polls, triggers and the manifest window from any other host
+  // are ignored (fails closed: no address, no remote), so nothing else on the network can start an install window.
+  // Key presses from anywhere still count: they can only hold an install back.
   const norm = (ip) => String(ip ?? '').replace(/^::ffff:/, '') || null;
-  const isRemote = (ip) => ip === undefined || (!!st.ip && norm(ip) === st.ip);
+  const isRemote = (ip) => !!st.ip && norm(ip) === st.ip;
+  const hash = (s) => createHash('sha256').update(String(s)).digest('hex');
 
   const running = () => (goodVersion(st.running) ? st.running : '0.53.8');   // every build before v10 says 0.53.8
   const armed = (t = now()) => !!st.armedFor && t - st.armedAt < WINDOW;
@@ -68,12 +72,14 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** A guidata poll from the remote. */
     poll(ip, t = now()) { if (!isRemote(ip)) return; polls.push(t); while (polls.length && t - polls[0] > 10 * 60_000) polls.shift(); },
     /** A key press or touch on the remote (any action it sends). */
-    action(ip, t = now()) { if (isRemote(ip)) lastAction = t; },
+    action(t = now()) { lastAction = t; },
     /** The remote started its app and says which version it runs. Returns the build it now runs, when it finished
      *  an install we started, else null. */
-    started(v, ip, t = now()) {
-      if (!goodVersion(v)) return null;
-      if (ip !== undefined && norm(ip) !== st.ip) { if (st.ip) log(`firmware: the remote now starts from ${norm(ip)} (was ${st.ip})`); st.ip = norm(ip); polls.length = 0; }
+    started(v, ip, serial, t = now()) {
+      if (!goodVersion(v) || !norm(ip) || !serial) return null;
+      if (st.serial && hash(serial) !== st.serial) { log(`firmware: a start from ${norm(ip)} with another serial than the paired remote's: ignored`); return null; }
+      st.serial ??= hash(serial);
+      if (norm(ip) !== st.ip) { if (st.ip) log(`firmware: the remote now starts from ${norm(ip)} (was ${st.ip})`); st.ip = norm(ip); polls.length = 0; }
       const was = st.running; st.running = v;
       let finished = null;
       if (st.armedFor && v === st.armedFor && t - st.armedAt < WINDOW + 20 * 60_000) {

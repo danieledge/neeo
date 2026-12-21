@@ -82,6 +82,10 @@ recorded v10 as running, after which guidata and the manifest both said 0.54.10.
   stock by itself. Our server rewrites the brain's manifest `<v>` and guidata `tr2version` on the paths it serves;
   keep the radio off.
 - **Wear:** one app flash per install, as with the manual way.
+- **Who counts as the remote:** the address of its last start, and only a start with the serial first seen (kept as a
+  sha256) may move it. Polls, the trigger and the manifest window from any other host are ignored. While prod passes
+  the remote on to the dev box (`tools/brain-switch dev`), the dev server sees every request as coming from the NAS,
+  so there anything relayed by prod counts as the remote: keep that switch for short dev sessions.
 
 ## 4. Use
 

@@ -341,8 +341,9 @@ function remoteBooted(url) {
   remoteStart = Date.now(); seenSave(true);
   // 21 Dec: builds from v10 on report their own version (appversion); fwauto keeps it, and fw-running follows it
   const v = url?.searchParams.get('appversion');
-  const finished = fwAuto.started(v, lastStartIp);
-  const build = finished ?? FW_BY_VERSION[v] ?? null;
+  const finished = fwAuto.started(v, lastStartIp, url?.searchParams.get('serial'));
+  const accepted = fwAuto.state().ip === String(lastStartIp ?? '').replace(/^::ffff:/, '') && fwAuto.state().reported === v;
+  const build = accepted ? finished ?? FW_BY_VERSION[v] ?? null : null;
   if (build) try {
     const file = new URL('../data/brain/fw-running', import.meta.url);
     let was = ''; try { was = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
