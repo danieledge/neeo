@@ -15,7 +15,9 @@ class HA extends EventEmitter {
   #openedAt = 0;
 
   start() {
-    if (!HA_URL || !HA_TOKEN) throw new Error('HA_URL / HA_TOKEN not set');
+    // 21 Dec (reliability review): this used to throw, which stopped the server at start; without Home Assistant the
+    // remote still gets its screens (offline), and the log says why
+    if (!HA_URL || !HA_TOKEN) { console.error('[ha] HA_URL / HA_TOKEN not set: Home Assistant stays offline'); return; }
     this.#open();
     // Heartbeat: a half-open socket (HA host gone without a close) never fires onclose, so states would freeze and
     // calls hang. No pong within 10 s = drop it and reconnect.

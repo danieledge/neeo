@@ -141,6 +141,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// 21 Dec (reliability review): a stray rejection (a background job's promise nobody waits for) is logged and the
+// server goes on; Node 22 would otherwise end the process. An uncaught exception may have left state half-changed,
+// so it ends the process after the log line, and the supervisor (compose restart) starts it again.
+process.on('unhandledRejection', (e) => console.error('[neeo] unhandled rejection (kept running):', e));
+process.on('uncaughtException', (e) => { console.error('[neeo] uncaught exception, exiting for a restart:', e); process.exit(1); });
+
 startHa();
 startBrain();
 startMusic().catch((e) => console.warn('[ma] start', e.message));

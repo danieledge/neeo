@@ -4,7 +4,11 @@
 import http from 'node:http';
 import net from 'node:net';
 
-const { mod, ui } = await import('./fake-house.mjs');
+const { mod, ui, ROOT } = await import('./fake-house.mjs');
+import dgram from 'node:dgram';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+const brainFile = (name) => path.join(ROOT, 'data', 'brain', name);
 const out = (o) => { process.stdout.write(`${JSON.stringify(o)}\n`); process.exit(0); };
 // a crash must show as a failed case, not as a dead child with no answer
 process.on('uncaughtException', (e) => out({ ok: false, crashed: `uncaughtException: ${e.message}` }));
@@ -28,5 +32,26 @@ if (CASE === 'bad-url') {
   for (const target of ['//[', '//', '//x:99999', '//a b']) answers.push(await raw(srv.address().port, `GET ${target} HTTP/1.1\r\nHost: a\r\n\r\n`));
   await wait(100);
   out({ ok: true, answers });
+}
+if (CASE === 'udp-send-error') {
+  // prod passing the remote on to a host whose name does not resolve: the send fails asynchronously
+  writeFileSync(brainFile('upstream'), 'no-such-host.invalid\n');
+  const brain = await mod('brain.js');
+  const sock = dgram.createSocket('udp4'); // like the server's own: no 'error' listener of its own here
+  brain.onUdp(Buffer.from('/shorturl/zzon.home.0'), { address: '192.0.2.10', port: 5000 }, sock);
+  await wait(1500);
+  sock.close();
+  out({ ok: true });
+}
+if (CASE === 'udp-action-throws') {
+  // an action whose switch file cannot be written (here: a folder where the file should be)
+  writeFileSync(brainFile('mode'), 'ours\n');
+  mkdirSync(brainFile('radio'));
+  const brain = await mod('brain.js');
+  const sock = dgram.createSocket('udp4');
+  brain.onUdp(Buffer.from('/shorturl/zzfw.radio'), { address: '192.0.2.10', port: 5000 }, sock);
+  await wait(100);
+  sock.close();
+  out({ ok: true });
 }
 out({ ok: false, error: `unknown case ${CASE}` });

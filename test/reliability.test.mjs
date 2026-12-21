@@ -24,3 +24,15 @@ test('a request target new URL() cannot read is answered 400, and the server liv
   assert.ok(r.ok);
   for (const a of r.answers) assert.match(a, /^HTTP\/1\.1 400/);
 });
+
+test('UDP: a send that fails (upstream name does not resolve) is logged, not a crash', () => {
+  const r = relCase('udp-send-error');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.ok(r.ok);
+});
+
+test('UDP: an action that throws (switch file not writable) is logged, not a crash', () => {
+  const r = relCase('udp-action-throws');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.ok(r.ok);
+});

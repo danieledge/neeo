@@ -729,6 +729,26 @@ export function onDoorbell(p) {
   radioJump(DOOR_SCREEN).catch((e) => log(`radio jump failed: ${e.message}`));
 }
 
+/** One datagram from :3201. 21 Dec (reliability review): a failed send (an upstream name that does not resolve, an
+ *  unreachable host) used to be an 'error' event nobody listened to, and an action that threw here (a switch file that
+ *  could not be written) was uncaught: either ended the process. Both are now a line in the log. */
+export function onUdp(msg, from, out) {
+  try {
+    const text = msg.toString('utf8');
+    const id = text.trim().split('/').pop();
+    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
+    const m = mode();
+    // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
+    if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);
+    else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
+    // TriggerAction ids starting zz are ours and never reach the brain
+    const up = upstream();
+    if (up) { out.send(msg, 3201, up, (e) => { if (e) log(`udp to ${up}:3201 failed: ${e.message}`); }); return; }
+    if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
+    if (!standalone()) out.send(msg, 3201, REAL_BRAIN, (e) => { if (e) log(`udp to ${REAL_BRAIN}:3201 failed: ${e.message}`); });
+  } catch (e) { log(`udp ${from?.address} failed: ${e.message}`); }
+}
+
 export function startBrain() {
   const srv = http.createServer(handle);
   // as the brain's nginx: an idle connection stays open 75 s (Node's 5 s would drop it between the remote's polls)
@@ -754,20 +774,8 @@ export function startBrain() {
 
   const udp = dgram.createSocket('udp4');
   const out = dgram.createSocket('udp4');
-  udp.on('message', (msg, from) => {
-    const text = msg.toString('utf8');
-    const id = text.trim().split('/').pop();
-    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
-    const m = mode();
-    // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
-    if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);
-    else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
-    // TriggerAction ids starting zz are ours and never reach the brain
-    const up = upstream();
-    if (up) { out.send(msg, 3201, up); return; }
-    if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
-    if (!standalone()) out.send(msg, 3201, REAL_BRAIN);
-  });
+  udp.on('message', (msg, from) => onUdp(msg, from, out));
+  out.on('error', (e) => log(`udp send failed: ${e.message}`));
   udp.on('error', (e) => console.warn('[brain] :3201', e.message));
   udp.bind(3201, '0.0.0.0', () => console.log(`[brain] udp :3201${standalone() ? ' (standalone)' : ` -> ${REAL_BRAIN}:3201`}`));
 }
