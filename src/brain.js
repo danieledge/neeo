@@ -524,9 +524,13 @@ export function guidataGzip(body, acceptEncoding) {
   return gz.length < body.length ? gz : null;
 }
 const IDLE_LOG_EVERY = 60, idleLog = { skipped: 0, cur: null };
-// 21 Dec: how long the event loop was held up since the last poll line (perf_hooks): p99 and the worst, in ms
-const loopDelay = monitorEventLoopDelay({ resolution: 10 }); loopDelay.enable();
-const loopNote = () => { const r = ` loop p99 ${Math.round(loopDelay.percentile(99) / 1e6)} max ${Math.round(loopDelay.max / 1e6)}ms`; loopDelay.reset(); return r; };
+// 21 Dec: how long the event loop was held up since the last poll line (perf_hooks): p99 and the worst, in ms.
+// monitorEventLoopDelay samples with a timer every LOOP_RES ms and records how late it fired PLUS that resolution (an
+// idle loop reads about 10 ms), so the resolution is taken off (floor 0): the numbers are the real delay.
+const LOOP_RES = 10;
+const loopDelay = monitorEventLoopDelay({ resolution: LOOP_RES }); loopDelay.enable();
+const loopMs = (ns) => Math.max(0, Math.round(ns / 1e6) - LOOP_RES);
+const loopNote = () => { const r = ` loop p99 ${loopMs(loopDelay.percentile(99))} max ${loopMs(loopDelay.max)}ms`; loopDelay.reset(); return r; };
 // 21 Dec (reliability review): in standalone there is no brain interface to fall back on, so a failure while building
 // our answer used to be a 404: at a boot the remote had no interface, and a guidata whose content failed left layouts
 // counted as sent that never left. Now: the last gui_xml that built is served again (kept in
