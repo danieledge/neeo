@@ -47,8 +47,24 @@ export function dither565(data, w, h, bpp) {
   }
 }
 
-/** Raw RGB(A) pixels (changed in place) -> a whole 4ZL file. */
+/** Item 3 (21 Dec): RGB pixels (3 a pixel, changed in place) -> 2-byte RGB565 little-endian, the firmware's format 2 (the
+ *  remote's own screen format). Each value is the 8-bit one cut to 5/6/5 bits, as the remote cuts a 3- or 4-byte
+ *  picture when it draws it (0x081200DA: r >> 3, g >> 2, b >> 3), so the screen shows the same pixels. */
+export function to565(data, w, h, { dither = false } = {}) {
+  if (dither) dither565(data, w, h, 3);
+  const out = Buffer.alloc(w * h * 2);
+  for (let i = 0, o = 0; o < out.length; i += 3, o += 2) out.writeUInt16LE(((data[i] >> 3) << 11) | ((data[i + 1] >> 2) << 5) | (data[i + 2] >> 3), o);
+  return out;
+}
+/** Raw RGB(A) pixels (changed in place) -> a whole 4ZL file. bpp 2: RGB in (3 a pixel), RGB565 out (format 2). */
 export function pack4zl(data, w, h, bpp, { dither = false, rgb565 = false } = {}) {
+  if (bpp === 2) {
+    const px = to565(data, w, h, { dither });
+    const head = Buffer.alloc(16);
+    head.write('4ZL\0', 0, 'latin1'); head.writeUInt16LE(w, 4); head.writeUInt16LE(h, 6); head.writeUInt32LE(px.length, 8);
+    head[12] = 1; head[13] = 2;
+    return Buffer.concat([head, lz4Block(px, w * 2)]);
+  }
   for (let i = 0; i < data.length; i += bpp) { const r = data[i]; data[i] = data[i + 2]; data[i + 2] = r; } // RGB(A) -> BGR(A)
   if (dither) dither565(data, w, h, bpp);
   else if (rgb565) for (let i = 0; i < data.length; i += bpp) { data[i] &= 0xf8; data[i + 1] &= 0xfc; data[i + 2] &= 0xf8; }

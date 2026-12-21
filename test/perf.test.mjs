@@ -148,11 +148,23 @@ test('H: Cameras opens at once with the last snapshot, the new one set in place;
   assert.deepEqual({ ...r, firstPic: undefined }, { firstPic: undefined, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
 });
 
-test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
-  const r = perf(['hero3']).results.hero3;
+test('L: Home\'s hero goes at 3 bytes a pixel (with no565), the same pixels as at 4', () => {
+  const r = perf(['hero3'], { options: NATIVE + ' no565' }).results.hero3;
   console.log('# hero3', JSON.stringify(r));
   assert.deepEqual({ hero: r.hero, q: r.q, diff: r.diff, alpha: r.alpha }, { hero: true, q: '3', diff: 0, alpha: 0 });
   assert.ok(r.bytes3 < r.bytes4);
+});
+
+test('3: opaque page cards without a photo go as RGB565: the same screen pixels as at 3 and 4 bytes, per kind', () => {
+  for (const options of [NATIVE, NATIVE.replace(' dither', '')]) {
+    const r = perf(['cards565'], { options }).results.cards565;
+    console.log('# cards565', options.includes('dither') ? 'dither' : 'no dither', JSON.stringify(r));
+    for (const kind of ['hero', 'logo']) assert.ok(r[kind], `${kind}: a q '2' card`);
+    for (const [kind, x] of Object.entries(r)) {
+      assert.equal(x.fmt, 2, kind); assert.equal(x.decoded, true, kind);
+      assert.equal(x.q3, 0, `${kind}: same pixels as the 3-byte card`); assert.equal(x.q4, 0, `${kind}: same pixels as the 4-byte card`);
+    }
+  }
 });
 
 test('16 / 6: guidata answers over 16 kB are gzipped when the request takes gzip; smaller ones go plain', () => {

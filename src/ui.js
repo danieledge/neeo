@@ -370,7 +370,12 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   // 21 Dec: a page card is opaque (the page is drawn in under it), so with `rgb3` it goes at 3 bytes a pixel like the
   // photo cards: Home's hero (448 x 132) 236 544 -> 177 408 B decoded, and fewer to send. Same pixels (nothing in it
   // is see-through); its own ops, not the photo cards' (no rounded background added)
-  const fmt = q ?? (page && uiOptions().has('rgb3') ? '3' : undefined);
+  // Item 3 (21 Dec): a page card with no photo (Home's hero) at 2 bytes a pixel, RGB565, the remote's own screen format:
+  // its pixels are opaque, and the remote cuts every picture to 5/6/5 bits when it draws it, so the screen shows the
+  // same (test/perf.test.mjs). Hero 448 x 132: 177 408 -> 118 272 B decoded, the 139 000 slot class instead of 300 000;
+  // also the Library and list grids with no cover in them, and About's logo. `no565` in ui-options: as before. Cards
+  // with a photo (p) and JPEGs are as they were.
+  const fmt = q ?? (page && !p && !uiOptions().has('no565') ? '2' : page && uiOptions().has('rgb3') ? '3' : undefined);
   const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(fmt ? { q: fmt } : {}) });
   prewarm(url);
   // now = shown at once, without the preload-then-switch of an in-place update (see syncVars): the place shows its

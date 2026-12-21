@@ -39,7 +39,7 @@ const PHOTO_BYTES = 120_000;
 const SLOTS = [16, 512, 4096, 32768, 65536, 139000, 300000, 720000, 1200000];
 export const slotFor = (w, h, bpp = 4) => SLOTS.find((s) => w * h * bpp <= s) ?? null;
 /** Bytes a pixel of a card once the remote has decoded it: 3 for a JPEG (uJPEG's output) and for a 3-byte 4ZL. */
-export const specBpp = (c) => (c?.q ? 3 : 4);
+export const specBpp = (c) => (c?.q === '2' ? 2 : c?.q ? 3 : 4); // item 3: q '2' = RGB565
 /** The decoded size of a card on the remote, which decides its image slot class. */
 export const specBytes = (c) => c.w * c.h * specBpp(c);
 let clog = () => {};
@@ -138,7 +138,7 @@ export function render(hash) {
         note('jpeg', j);
         return { z: j };
       }
-      const bpp = c.q === '3' ? 3 : 4;
+      const bpp = c.q === '2' ? 2 : c.q === '3' ? 3 : 4;
       let z = await to4zl(px, c.w, c.h, { rgb565: !!c.p, bpp, raw });
       // a busy photo can pass the budget (STYLE 9.2: 120 kB a photo, 200 kB at most): soften it a little (LZ4 gains a
       // lot from that) rather than send a slow picture
@@ -162,7 +162,7 @@ export function render(hash) {
         if (next && z0 * BLUR_GAIN[b] > (c.p && next < 1 ? PHOTO_BYTES : 200_000)) continue;
         z = await to4zl(await sharp(px, { raw }).blur(b).png(P0).toBuffer(), c.w, c.h, { rgb565: !!c.p, bpp });
       }
-      if (bpp === 3) note('4zl3', z);
+      if (bpp === 3) note('4zl3', z); else if (bpp === 2) note('4zl2', z);
       return { z };
     })();
     p.catch(() => out.delete(hash));

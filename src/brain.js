@@ -649,7 +649,7 @@ async function serveOurs(req, res, url) {
     else { if (!local(req)) closeLag.track('picture', res, out.z.length); send(res, 'application/x-lzip', out.z); }
     // c<port>#<n>: which connection, and its how-manyeth request (shows whether the remote reuses connections)
     const sk = req.socket; sk.zzn = (sk.zzn ?? 0) + 1;
-    log(`ours ${who} ${req.method} ${req.url} -> ${out ? `${picKind(out.z) === 'jpeg' ? 'jpeg' : out.z[13] === 1 ? '4zl3' : '4zl'} ${out.z.length}B` : '404'} ${Date.now() - t0}ms c${sk.remotePort}#${sk.zzn}`);
+    log(`ours ${who} ${req.method} ${req.url} -> ${out ? `${picKind(out.z) === 'jpeg' ? 'jpeg' : out.z[13] === 1 ? '4zl3' : out.z[13] === 2 ? '4zl2' : '4zl'} ${out.z.length}B` : '404'} ${Date.now() - t0}ms c${sk.remotePort}#${sk.zzn}`);
     return true;
   }
   const su = url.pathname.match(/^\/shorturl\/(zz.*)$/);

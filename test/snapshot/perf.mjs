@@ -309,6 +309,32 @@ const checks = {
     return { firstPic, placeholder, asked: asked > 0, swapped, relayout, ring: ring.length === 1 };
   },
   // L: page cards (Home's hero) at 3 bytes a pixel, same pixels as at 4
+  // item 3: every opaque page card without a photo goes as RGB565 (format 2); per kind (Home's hero, the Library grid,
+  // About's logo) the remote's screen shows the same pixels as from the 3- and 4-byte versions (each cut to 5/6/5 bits
+  // as the firmware cuts a picture when it draws it), and its decoded size is w x h x 2
+  async cards565() {
+    const cards = await H.mod('cards.js'), { decodePic } = await H.mod('fourzl.js');
+    const cut = (d) => { const o = []; for (let i = 0; i < d.length; i += 4) o.push((d[i] >> 3) << 11 | (d[i + 1] >> 2) << 5 | (d[i + 2] >> 3)); return o; };
+    const peeks = ['home', 'lib'].map((n) => ui.uiGuidata({ peek: n })).join('') + ui.uiAboutXml('<doc></doc>');
+    const urls = [...new Set([...peeks.matchAll(/neeo\/c\/([0-9a-f]{16})/g)].map((m) => m[1]))];
+    const out = {};
+    for (const h of urls) {
+      const spec = cards.cardSpec(h);
+      if (spec?.q !== '2') continue;
+      const kind = spec.w === 448 && spec.h <= 140 ? 'hero' : spec.w === 160 && spec.h === 152 ? 'logo' : `${spec.w}x${spec.h}`;
+      if (out[kind]) continue;
+      const z2 = (await cards.render(h)).z;
+      const res = { fmt: z2[13], decoded: cards.specBytes(spec) === spec.w * spec.h * 2, bytes2: z2.length };
+      for (const [name, q] of [['q3', '3'], ['q4', undefined]]) {
+        const other = cards.card({ ...spec, q }).split('/').pop(), zo = (await cards.render(other)).z;
+        const a = cut((await decodePic(z2)).data), b = cut((await decodePic(zo)).data);
+        let diff = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff++;
+        res[name] = diff; res[`bytes${name.slice(1)}`] = zo.length;
+      }
+      out[kind] = res;
+    }
+    return out;
+  },
   async hero3() {
     const cards = await H.mod('cards.js'), { decodePic } = await H.mod('fourzl.js');
     const urls = [...ui.uiGuidata({ peek: 'home' }).matchAll(/neeo\/c\/([0-9a-f]{16})/g)].map((m) => m[1]);

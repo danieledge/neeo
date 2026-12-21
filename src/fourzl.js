@@ -29,11 +29,12 @@ export function ditherOn() {
 }
 // 21 Dec: `raw` ({ width, height, channels }) when input is raw pixels (cards.js no longer makes a PNG of a card)
 export async function to4zl(input, w, h, { rgb565 = false, bpp = 4, raw } = {}) {
-  if (bpp !== 3 && bpp !== 4) throw new Error(`4ZL: ${bpp} bytes a pixel is not supported`);
+  if (bpp !== 2 && bpp !== 3 && bpp !== 4) throw new Error(`4ZL: ${bpp} bytes a pixel is not supported`);
   let img = sharp(input, raw ? { raw } : undefined).resize(w, h, { fit: 'cover' }).toColourspace('srgb');
-  img = bpp === 3 ? img.flatten({ background: '#000000' }).removeAlpha() : img.ensureAlpha();
+  const ch = bpp === 4 ? 4 : 3; // bpp 2 (RGB565, item 3): made from RGB in pack4zl
+  img = ch === 3 ? img.flatten({ background: '#000000' }).removeAlpha() : img.ensureAlpha();
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
-  if (info.channels !== bpp || data.length !== w * h * bpp) throw new Error(`4ZL: got ${info.channels} channels, ${data.length} B for ${w}x${h}x${bpp}`);
+  if (info.channels !== ch || data.length !== w * h * ch) throw new Error(`4ZL: got ${info.channels} channels, ${data.length} B for ${w}x${h}x${bpp}`);
   return packOff(data, w, h, bpp, { dither: ditherOn(), rgb565 });
 }
 
@@ -114,7 +115,7 @@ export function jpegInfo(buf) {
 export function from4zl(buf) {
   if (buf.toString('latin1', 0, 4) !== '4ZL\0') throw new Error('not 4ZL');
   const w = buf.readUInt16LE(4), h = buf.readUInt16LE(6), n = buf.readUInt32LE(8), frames = buf[12], fmt = buf[13];
-  const bpp = fmt === 0 ? 4 : fmt === 1 ? 3 : 0;
+  const bpp = fmt === 0 ? 4 : fmt === 1 ? 3 : fmt === 2 ? 2 : 0;
   if (!bpp) throw new Error(`4ZL format ${fmt} not supported`);
   if (frames !== 1) throw new Error(`4ZL with ${frames} frames not supported`);
   if (n !== w * h * bpp) throw new Error(`4ZL raw size ${n} != ${w}x${h}x${bpp}`);
@@ -133,6 +134,11 @@ export function from4zl(buf) {
   }
   if (o !== n) throw new Error(`4ZL size ${o} != ${n}`);
   if (bpp === 4) { for (let k = 0; k < n; k += 4) { const b = out[k]; out[k] = out[k + 2]; out[k + 2] = b; } return { w, h, data: out, bpp, raw: n }; }
+  if (bpp === 2) { // RGB565 back to 8 bits a channel by bit replication (the firmware's 0x081200DA case 2 -> 0 does the same)
+    const rgba = Buffer.alloc(w * h * 4);
+    for (let k = 0, q = 0; k < n; k += 2, q += 4) { const v = out.readUInt16LE(k), r = v >> 11, g = (v >> 5) & 63, b = v & 31; rgba[q] = (r << 3) | (r >> 2); rgba[q + 1] = (g << 2) | (g >> 4); rgba[q + 2] = (b << 3) | (b >> 2); rgba[q + 3] = 255; }
+    return { w, h, data: rgba, bpp, raw: n };
+  }
   const rgba = Buffer.alloc(w * h * 4);
   for (let k = 0, q = 0; k < n; k += 3, q += 4) { rgba[q] = out[k + 2]; rgba[q + 1] = out[k + 1]; rgba[q + 2] = out[k]; rgba[q + 3] = 255; }
   return { w, h, data: rgba, bpp, raw: n };
