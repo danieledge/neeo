@@ -52,6 +52,24 @@ const checks = {
     globalThis.fetch = real;
     return { url: seen[0] };
   },
+  // 12: a card made from our own /img picture (Apple TV art) gets the bytes in-process, not over HTTP from itself
+  async ownimg() {
+    const sharp = createRequire(`${H.ROOT}/package.json`)('sharp');
+    const red = await sharp({ create: { width: 64, height: 36, channels: 3, background: '#ff0000' } }).jpeg().toBuffer();
+    const { img } = await H.mod('images.js'), cards = await H.mod('cards.js'), { from4zl } = await H.mod('fourzl.js');
+    const seen = [], real = globalThis.fetch;
+    globalThis.fetch = async (u) => {
+      seen.push(String(u));
+      if (String(u).endsWith('/state')) return new Response(JSON.stringify({ playing: { art: 'abc' } }));
+      if (String(u).endsWith('/artwork')) return new Response(red);
+      throw new Error('offline');
+    };
+    const u = cards.card({ w: 40, h: 40, ops: [{ o: 'im', u: img.atv('abc', 40), x: 0, y: 0, w: 40, h: 40 }] });
+    const out = await cards.render(u.split('/').pop());
+    globalThis.fetch = real;
+    const px = from4zl(out.z).data;
+    return { viaHttp: seen.some((x) => x.includes('/img/')), bridge: seen.filter((x) => /\/(state|artwork)$/.test(x)).length, rgb: [px[0], px[1], px[2]] };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

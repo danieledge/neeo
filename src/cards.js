@@ -30,6 +30,7 @@ import { readFileSync, writeFile } from 'node:fs';
 import { ICONS } from './icons.js';
 import { cameraStill } from './providers/ha.js';
 import { maUrl } from './ma.js';
+import { imageSource } from './images.js';
 import { to4zl, toJpeg, ditherOn } from './fourzl.js';
 import { CAMERAS, DOORBELL, PORT, PUBLIC_HOST } from './config.js';
 
@@ -181,6 +182,9 @@ function source(u) {
       return readFileSync(new URL(`../assets/${name}.png`, import.meta.url));
     }
     if (!allowed(u)) throw new Error('source not allowed');
+    // 21 Dec: our own /img pictures (Apple TV art, a media player's art, app icons) in-process, not over HTTP
+    const own = await imageSource(u);
+    if (own) return own;
     const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(`source ${r.status}`);
     return Buffer.from(await r.arrayBuffer());

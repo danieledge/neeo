@@ -64,6 +64,38 @@ function tileSvg(text, bg, w, h, accent, ink) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${esc(bg)}"/><rect x="${Math.round(w * 0.3)}" y="${h - 14}" width="${Math.round(w * 0.4)}" height="5" rx="2.5" fill="${esc(accent)}"/>${t}</svg>`);
 }
 
+/** 21 Dec: the original bytes behind one of our own /img URLs (kinds ma, atv, ent), for cards.js. A card used to fetch
+ *  its picture from this very server over HTTP, which fetched the source, resized it and wrote a PNG (level 6, ~9 ms
+ *  for 448 px), which the card decoded and resized again. Now the card gets the source bytes in-process and resizes
+ *  once. The same checks as handleImage (key, allowed hosts, the bridge's artwork id). null = not one of these. */
+export async function imageSource(u) {
+  if (!String(u).startsWith(base + '/')) return null;
+  const url = new URL(u), parts = url.pathname.split('/'), kind = parts[3], p = url.searchParams;
+  if (parts[2] !== key) return null;
+  if (kind === 'ma') {
+    const src = p.get('u') ?? '';
+    const okHost = (() => { try { const h = new URL(src); return h.protocol === 'https:' && /(^|\.)(mzstatic\.com|scdn\.co|spotifycdn\.com|nflxso\.net)$/.test(h.hostname); } catch { return false; } })();
+    if (!(maUrl && src.startsWith(maUrl + '/')) && !okHost) throw new Error('bad source');
+    return cached(`maraw|${src}`, TTL.ma, async () => {
+      const r = await fetch(src, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error(`image ${r.status}`);
+      return Buffer.from(await r.arrayBuffer());
+    });
+  }
+  if (kind === 'atv') {
+    const v = p.get('v');
+    return cached(`atvraw|${v}`, TTL.ma, async () => { const raw = await artworkFor(v); if (!raw) throw new Error('artwork changed'); return raw; });
+  }
+  if (kind === 'ent') {
+    const entity = parts[4] ?? '';
+    if (!/^media_player\.[a-z0-9_]+$/.test(entity)) throw new Error('bad entity');
+    const pic = ha.attr(entity, 'entity_picture');
+    if (!pic) throw new Error('no picture');
+    return cached(`entraw|${pic}`, TTL.ent, () => ha.fetchBuffer(pic));
+  }
+  return null;
+}
+
 /** Handle /img/<key>/... ; returns true when it answered. */
 export async function handleImage(req, res, url) {
   const parts = url.pathname.split('/'); // ['', 'img', key, kind, ...]

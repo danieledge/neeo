@@ -57,6 +57,13 @@ test('11: camera stills are asked for 896 px wide', () => {
   assert.match(results.camwidth.url, /\/api\/camera_proxy\/camera\.example\?width=896$/);
 });
 
+test('12: a card from our own /img picture gets its bytes in-process', () => {
+  const { results } = perf(['ownimg']);
+  assert.equal(results.ownimg.viaHttp, false, 'the card fetched /img over HTTP');
+  assert.equal(results.ownimg.bridge, 3, 'state, artwork, state from the bridge');
+  assert.ok(results.ownimg.rgb[0] > 240 && results.ownimg.rgb[1] < 20 && results.ownimg.rgb[2] < 20, `not the red picture: ${results.ownimg.rgb}`);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
