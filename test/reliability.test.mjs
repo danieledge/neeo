@@ -63,3 +63,79 @@ test('writeAtomic / writeAtomicAsync replace a file whole and leave no temp file
     assert.equal(n, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ── firmware auto-install: fail closed (findings 2 and 3) ──
+import { createFwAuto } from '../src/fwauto.js';
+import { fwPatchOffer, fwPatchWhich } from '../src/fwpatch.js';
+
+test('fw-patch: only a build word or `stock` offers an install; missing, off, empty or a typo offer nothing', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-fwp-'));
+  try {
+    const f = path.join(dir, 'fw-patch');
+    assert.equal(fwPatchOffer(f), null, 'no file');
+    for (const [txt, want] of [['off', null], ['', null], ['v1O', null], ['V10', null], ['stock\n', { build: null }], ['v10\n', { build: 'v10' }], ['on', { build: 'poc' }]]) {
+      writeFileSync(f, txt);
+      assert.deepEqual(fwPatchOffer(f), want, JSON.stringify(txt));
+    }
+    writeFileSync(f, 'off');
+    assert.equal(fwPatchWhich(f), null, 'what is SERVED when asked is still stock');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** A remote that started with version v from IP and then sat on its dock polling every 30 s for 4 minutes. */
+function dockedRemote(v, opts = {}) {
+  let t = 1e12;
+  const a = createFwAuto({ now: () => t, ...opts });
+  a.started(v, '192.0.2.50', 'SERIAL', t);
+  for (let i = 0; i < 8; i++) { t += 30_000; a.poll('192.0.2.50', t); }
+  t += 1000;
+  return { a, t: () => t };
+}
+
+test('fwauto: nothing offered (want null) never starts an install, even on the dock', () => {
+  const { a } = dockedRemote('0.54.10');
+  assert.equal(a.tr2version('stock', null, '192.0.2.50'), '0.54.10');
+  assert.equal(a.state().armed, false);
+  assert.equal(a.manifestVersion(null, '192.0.2.50'), '0.54.10');
+});
+
+test('fwauto: an install starts only once the offered build can be served', () => {
+  let why = 'checking the firmware files';
+  const { a } = dockedRemote('0.53.8', { servable: () => why });
+  assert.equal(a.tr2version('v10', '0.54.10', '192.0.2.50'), '0.53.8', 'files not checked yet: no trigger');
+  assert.equal(a.state().armed, false);
+  assert.match(a.blocked('0.54.10', undefined, 'v10'), /checking/);
+  why = null;
+  assert.equal(a.tr2version('v10', '0.54.10', '192.0.2.50'), '0.54.10', 'files pass: the trigger');
+  assert.equal(a.state().armed, true);
+});
+
+test('fwauto: state lost (fw-auto.json gone) takes the running version from fw-running, not 0.53.8', () => {
+  const lost = createFwAuto({ fallbackRunning: () => '0.54.10' });
+  assert.equal(lost.tr2version('v10', '0.54.10', '192.0.2.50'), '0.54.10');
+  assert.equal(lost.manifestVersion('0.54.10', '192.0.2.50'), '0.54.10');
+  assert.equal(createFwAuto({ fallbackRunning: () => 'nonsense' }).running(), '0.53.8');
+  // a version the remote reports wins over the fallback
+  const known = createFwAuto({ fallbackRunning: () => '0.54.10' });
+  known.started('0.53.8', '192.0.2.50', 'S');
+  assert.equal(known.running(), '0.53.8');
+});
+
+test('fwauto: its state file is written whole (no temp file left)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-fwa-'));
+  try {
+    const file = path.join(dir, 'fw-auto.json');
+    createFwAuto({ file }).started('0.54.10', '192.0.2.50', 'S');
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).running, '0.54.10');
+    assert.deepEqual(readdirSync(dir), ['fw-auto.json']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('fwauto in the server: a build whose files are missing is never offered (standalone)', () => {
+  const r = relCase('fw-no-files');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.equal(r.first, '0.53.8');
+  assert.equal(r.second, '0.53.8');
+  assert.equal(r.armed, false);
+  assert.match(r.why, /do not pass the checks/);
+});

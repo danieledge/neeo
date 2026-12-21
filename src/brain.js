@@ -19,7 +19,7 @@ import { render, setCardLog } from './cards.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL, BRAIN } from './config.js';
-import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
+import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
@@ -253,12 +253,43 @@ function checkGuidata(xml) {
 const FW_AUTO_SWITCH = new URL('../data/brain/fw-auto', import.meta.url);
 export const fwAuto = createFwAuto({
   file: new URL('../data/brain/fw-auto.json', import.meta.url), log: (l) => log(l),
-  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } }
+  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } },
+  servable: (build) => fwServable(build),
+  // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
+  fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } }
 });
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
-/** The offered build (data/brain/fw-patch; null = stock) and the version it carries. */
-const offered = () => { const build = fwPatchWhich(); return { build, want: buildVersion(build) }; };
+/** The build offered for an install by itself (data/brain/fw-patch: a build word, or `stock` = build null) and the version
+ *  it carries; want null when fw-patch names neither (missing, `off`, a typo): nothing is offered (fwpatch.js fwPatchOffer). */
+const offered = () => { const o = fwPatchOffer(); return o ? { build: o.build, want: buildVersion(o.build) } : { build: null, want: null }; };
+// 21 Dec (reliability review): an install is started only for a build whose files pass the same checks the firmware
+// paths make, so the remote is never sent into an update that then gets a refused (404) manifest. Checked in the
+// background when an install would otherwise start (the remote asleep on its dock), kept 10 minutes.
+let servable = { build: undefined, at: 0, ok: null, why: '', busy: false };
+function fwServable(build) {
+  if (build === 'stock') build = null; // fwauto names stock so
+  if (servable.build === build && servable.ok !== null && Date.now() - servable.at < 600_000) return servable.ok ? null : servable.why;
+  if (!servable.busy) {
+    servable.busy = true;
+    fwCheckServable(build).then(() => ({ ok: true, why: '' }), (e) => ({ ok: false, why: `its firmware files do not pass the checks (${e.message})` }))
+      .then((r) => { servable = { build, at: Date.now(), busy: false, ...r }; log(`firmware: ${build ?? 'stock'} ${r.ok ? 'can be served: an install may start' : r.why}`); });
+  }
+  return 'checking the firmware files';
+}
+async function fwCheckServable(build) {
+  if (!standalone()) {
+    // with a brain, its files are checked when the remote asks (serveFw); here only that the build is ours and verified
+    if (build && loadPatched(build).verify?.passed !== true) throw new Error('the offline verification has not passed');
+    return;
+  }
+  const stock = readFileSync(new URL('neeo.xml', STOCK_DIR), 'latin1');
+  const folder = /<f>\/([0-9a-f]{40})\//.exec(stock)?.[1];
+  if (!folder) throw new Error('no stock manifest');
+  if (build) { await fwGate({ get: localFw, manifestPath: `/${folder}/neeo.xml`, ...loadPatched(build) }); return; }
+  parseManifest(stock);
+  for (const [f, kind] of [['neeo_release.bin', 'app'], ['recovery_release.bin', 'recovery'], ['bootloader_release.bin', 'bootloader']]) checkStockFile(kind, await localFw(`/${folder}/${f}`));
+}
 /** A manifest (Buffer) with the <v> the remote should see now (fwauto: the offered one only in an install window). */
 function manifestNow(buf, want, ip) {
   const v = fwAuto.manifestVersion(want, ip);
@@ -561,7 +592,7 @@ async function serveFw(req, res, url, build) {
   let gate;
   try { gate = await fwState(url.pathname.slice(0, 41), build); }
   catch (e) {
-    log(`FW-PATCH REFUSED (${kind}, asked by ${who}): ${e instanceof FwRefused ? e.message : `check failed: ${e.message}`}. RELAYING THE BRAIN'S STOCK FIRMWARE UNTOUCHED. Set data/brain/fw-patch to off until this is understood.`);
+    log(`FW-PATCH REFUSED (${kind}, asked by ${who}): ${e instanceof FwRefused ? e.message : `check failed: ${e.message}`}. RELAYING THE BRAIN'S STOCK FIRMWARE UNTOUCHED. Until this is understood, empty data/brain/fw-patch (the remote then keeps the build it runs; the word stock would install stock) or set data/brain/fw-auto to off.`);
     return false;
   }
   log(`FW-PATCH ${kind} for ${who} [build ${build}]: checks passed (version ${gate.paths.v}, rcrc ${gate.paths.rcrc} and bcrc ${gate.paths.bcrc} stock, recovery and bootloader bytes stock) -> ${kind === 'neeo.xml' ? `manifest with crc ${gate.crc} (the brain's has ${gate.paths.crc})` : kind === 'neeo_release.bin' ? `PATCHED app image, crc ${gate.crc}` : 'the brain\'s stock file, compared byte for byte'}`);

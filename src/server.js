@@ -19,7 +19,7 @@ import { handleImage } from './images.js';
 import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions } from './ui.js';
-import { fwPatchWhich, buildVersion } from './fwpatch.js';
+import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 
@@ -53,13 +53,14 @@ const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PA
  *  running one. `auto`: whether it installs by itself (its version differs from the running one), and if not yet, why. */
 function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
   const running = readText(join(BRAIN_DIR, 'fw-running'));
-  const offeredBuild = fwPatchWhich(), offered = offeredBuild ?? 'stock', want = buildVersion(offeredBuild);
+  // fw-patch naming no build and not `stock` (missing, off, a typo) offers nothing: shown as `none`, never installs
+  const offer = fwPatchOffer(), offered = offer ? offer.build ?? 'stock' : 'none', want = offer ? buildVersion(offer.build) : null;
   const st = fwAuto.state();
-  const canAuto = want !== st.running;
+  const canAuto = !!offer && want !== st.running;
   return { offered, offeredVersion: want, running, runningVersion: st.running,
     served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') },
-    pending: offered !== running ? offered : null,
-    auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
+    pending: offer && offered !== running ? offered : null,
+    auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
 }
 const admin = createAdmin({
   token: process.env.NEEO_ADMIN_TOKEN ?? '',

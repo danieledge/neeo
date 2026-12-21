@@ -13,7 +13,8 @@
 //    at every other time, so a remote that reconnects off the dock is never sent into an update.
 //  - At most one try per 30 minutes and 3 a day per version; a start reporting the offered version ends the window.
 //  - While a window is open the two restarts of an install are not a crash loop (brain.js crash guard).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { writeAtomic } from './safefile.js';
 import { createHash } from 'node:crypto';
 import { goodVersion } from './fwpatch.js';
 
@@ -24,12 +25,19 @@ export const WINDOW = 10 * 60_000;    // the manifest says the offered version t
 export const RETRY = 30 * 60_000;     // one try per this long
 export const PER_DAY = 3;
 
-export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true } = {}) {
+// 21 Dec (reliability review):
+//  - `servable(build)`: null when this server can serve that build now (its files pass the checks), else why not. Asked
+//    only when everything else would start an install, so an install is never started for files that would then be
+//    refused (a 404 manifest in the middle of an update).
+//  - `fallbackRunning()`: the version the remote runs when fw-auto.json does not know it (lost, torn, restored from an
+//    older copy): brain.js reads it from data/brain/fw-running. Assuming 0.53.8 there told a v10 remote 0.53.8 in every
+//    guidata answer, which starts NEEO's update path at every poll, on the dock or not.
+export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null } = {}) {
   let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
   let lastAction = 0;
-  const save = () => { if (file) try { writeFileSync(file, JSON.stringify(st)); } catch { /* read-only */ } };
+  const save = () => { if (file) try { writeAtomic(file, JSON.stringify(st)); } catch { /* read-only */ } };
   // Only the remote counts: the address of its last start (gui_xml with serial and appversion), and only a start with
   // the serial first seen (kept as a sha256) may move it. Polls, triggers and the manifest window from any other host
   // are ignored (fails closed: no address, no remote), so nothing else on the network can start an install window.
@@ -38,7 +46,11 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
   const isRemote = (ip) => !!st.ip && norm(ip) === st.ip;
   const hash = (s) => createHash('sha256').update(String(s)).digest('hex');
 
-  const running = () => (goodVersion(st.running) ? st.running : '0.53.8');   // every build before v10 says 0.53.8
+  const running = () => {
+    if (goodVersion(st.running)) return st.running;
+    const f = fallbackRunning();
+    return goodVersion(f) ? f : '0.53.8';                                    // every build before v10 says 0.53.8
+  };
   const armed = (t = now()) => !!st.armedFor && t - st.armedAt < WINDOW;
 
   function docked(t = now()) {
@@ -51,7 +63,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
   }
 
   /** Why an install would not start now, or null when it would (the offered build `build`, version `want`). */
-  function blocked(want, t = now()) {
+  function blocked(want, t = now(), build) {
     if (!enabled()) return 'switched off (data/brain/fw-auto)';
     if (!goodVersion(want)) return 'no offered version';
     if (want === running()) return 'the remote already runs this version';
@@ -61,6 +73,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     if (mine.length >= PER_DAY) return `tried ${PER_DAY} times today`;
     if (mine.length && t - mine[mine.length - 1].at < RETRY) return 'tried less than 30 minutes ago';
     if (!docked(t)) return 'waiting for the remote to sit on its dock';
+    if (build !== undefined) { const no = servable(build); if (no) return no; }
     return null;
   }
 
@@ -92,7 +105,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
     tr2version(build, want, ip, t = now()) {
-      if (!isRemote(ip) || blocked(want, t)) return running();
+      if (!isRemote(ip) || blocked(want, t, build ?? null)) return running();
       st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock';
       st.tries.push({ v: want, at: t });
       save();

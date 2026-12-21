@@ -4,7 +4,7 @@
 import http from 'node:http';
 import net from 'node:net';
 
-const { mod, ui, ROOT } = await import('./fake-house.mjs');
+const { mod, ui, ROOT, advance } = await import('./fake-house.mjs');
 import dgram from 'node:dgram';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -63,5 +63,18 @@ if (CASE === 'proto-ids') {
     ui.uiAction(id); ui.uiGuidata(); seen.push(ui.uiCurrent());
   }
   out({ ok: true, seen });
+}
+if (CASE === 'fw-no-files') {
+  // standalone, fw-patch names v10, but this server has no firmware files: the docked remote is never sent into an update
+  writeFileSync(brainFile('standalone'), 'on\n');
+  writeFileSync(brainFile('fw-patch'), 'v10\n');
+  const brain = await mod('brain.js');
+  brain.fwAuto.started('0.53.8', '192.0.2.50', 'SERIAL');
+  for (let i = 0; i < 8; i++) { advance(30_000); brain.fwAuto.poll('192.0.2.50'); }
+  advance(1000);
+  const first = brain.fwAuto.tr2version('v10', '0.54.10', '192.0.2.50');
+  await wait(300);
+  const second = brain.fwAuto.tr2version('v10', '0.54.10', '192.0.2.50');
+  out({ ok: true, first, second, armed: brain.fwAuto.state().armed, why: brain.fwAuto.blocked('0.54.10', undefined, 'v10') });
 }
 out({ ok: false, error: `unknown case ${CASE}` });
