@@ -1891,7 +1891,9 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   const open = /^<screen[^>]*>/.exec(orig)?.[0] ?? '<screen type="Custom" id="systeminfo">';
   const keys = (orig.match(/<key\b[^>]*\/>/g) ?? []).join('');
   const region = /text="WIFI REGION: "[^>]*\/>\s*<textView[^>]*text="([^"]*)"/.exec(orig)?.[1] ?? '';
-  let fw = 'Stock'; try { const b = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8')).build; if (b && b !== 'stock') fw = `Patched ${b}`; } catch { /* none served */ }
+  // 21 Dec (Daniel: About said "Patched v12" while the remote ran v10): the build the remote RUNS (data/brain/fw-running,
+  // kept by fwauto from its reported version), not the last one served (fw-served.json, which a failed install changes)
+  let fw = 'Stock'; try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); if (b && b !== 'stock') fw = `Patched ${b}`; } catch { /* not known yet */ }
   const when = lf(STARTED_AT, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const page = A(c.gradTop);
   const lab = (y, t) => tx(P, y, 448, 22, t.toUpperCase(), fs, c.ink2).replace('<textView ', `<textView backgroundColor="${page}" `);
