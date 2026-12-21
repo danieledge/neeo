@@ -103,6 +103,24 @@ test('fwauto: a remote on v11 (0.54.11) offered v10 (0.54.10) installs it on the
   assert.equal(x.a.running(), '0.54.10');
 });
 
+// v12 (docs/FIRMWARE-V12.md): going back is fw-patch v11, which a remote running 0.54.12 installs by itself on its dock
+test('fwauto: a remote on v12 (0.54.12) offered v11 (0.54.11) installs it on the dock, and only there', () => {
+  const x = make(); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v12', '0.54.12', IP), '0.54.12', 'v12 offered: the trigger');
+  x.go(2 * M); assert.equal(x.a.started('0.54.12', IP, SER), 'v12');
+  polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v12', '0.54.12', IP), '0.54.12'); assert.equal(x.a.armed(), false, 'runs what is offered: nothing to do');
+  x.go(RETRY);
+  x.a.action(); polls(x, 60 * S);
+  assert.equal(x.a.tr2version('v11', '0.54.11', IP), '0.54.12', 'in the hand: v11 is not offered yet');
+  assert.equal(x.a.manifestVersion('0.54.11', IP), '0.54.12');
+  polls(x, QUIET + 30 * S);
+  assert.equal(x.a.tr2version('v11', '0.54.11', IP), '0.54.11', 'on the dock: the trigger for v11');
+  assert.equal(x.a.manifestVersion('0.54.11', IP), '0.54.11');
+  assert.equal(x.a.started('0.54.11', IP, SER), 'v11');
+  assert.equal(x.a.running(), '0.54.11');
+});
+
 test('withTr2version: only the tr2version attribute changes', () => {
   const g = '<update><version tr2version="0.53.8" projectId="p" brainHostname="h"></version><screenContent id="active"/></update>';
   assert.equal(withTr2version(g, '0.54.10'), g.replace('0.53.8', '0.54.10'));
