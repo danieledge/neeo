@@ -66,6 +66,38 @@ Each build that should install itself carries its own version (v10 = 0.54.10, la
 | What fw-patch offers (21 Dec) | a build word (`on`, `v2` … `v10`) or the word **`stock`**. Anything else (no file, unreadable, empty, `off`, a typo) offers **nothing**: the remote keeps the build it runs. Before, those meant stock, so a v10 remote on its dock installed stock by itself |
 | Files checked first (21 Dec) | an install starts only for a build whose files pass the same checks as the firmware paths (standalone: data/firmware/stock + the build, `fwGate`); until then the setup page says "checking the firmware files" or why they fail |
 | Running version unknown (21 Dec) | fw-auto.json lost or torn: the version of the build data/brain/fw-running names (v10 = 0.54.10), not 0.53.8, which would start the update path at every poll. fw-auto.json is written whole (temp file + rename) |
+| Failure (21 Dec) | a second whole app fetch in one window, or the remote's "Out of memory" log: the window closes at once, the build waits 24 h (FAIL_HOLD), and the next guidata pushes **ReloadGUI()** once: `Upgrade` leaves the remote on NEEO's startup interface ("Hi! Nice to meet you"), not ours. The remote uploads its error log 2 to 5 minutes later; up to 20 minutes after the window it is kept with the failure (`remote`), or makes one |
+
+### 2.1 Boot install (21 Dec evening; after v11 and v12 ran out of memory, FIRMWARE-V12.md §7)
+
+At a genuine boot nothing of the interface is loaded, so the four Generic300k slots the app download needs are free.
+
+- **What a boot looks like** (remote.log 09:29 and 16:47): a gui_xml **without** a query (the connect probe), then
+  checkAirkey and the manifest, then within seconds a gui_xml **with** `?serial=…&appversion=…` and no guidata poll in
+  between. A reconnect has the probe and the manifest but no serial fetch; ReloadGUI and Settings > Reload have the
+  serial fetch but polls before it. `bootStart`: serial fetch, a probe less than 90 s before, no poll since.
+- **What happens then:** the install window opens at that serial fetch, which is answered with a **small gui_xml**
+  (the brain's keys, header, config, fonts and popups, its loading screen and a root screen "0" saying "Installing
+  firmware"; about 13 kB, plain, no pictures, well under the 300 kB class). The first guidata carries the trigger
+  (`tr2version` = offered); the manifest says the offered version for the window; no warm-up, layouts, pictures or gzip
+  meanwhile. Done = the start that reports the new version; the remote then fetches our full gui_xml by itself. A window
+  that ends without an install, or a failure, pushes ReloadGUI() once.
+  (The connect-time manifest comes before the serial fetch, so the boot is only known after it: the trigger is the
+  guidata one, with the small interface loaded instead of ours.)
+- **Dock.** The remote does not report charging (its boot query has serial, versions and hwversion only), and a boot
+  ends any run of polls, so the dock rule cannot be checked at a boot. Two ways in:
+  - **automatic:** the remote was seen docked (`docked()`) less than 5 minutes before the boot's probe: a crash or a
+    power cut where it sat. All the usual limits apply (switch, 30-minute retries, 3 a day, 24 h after a failure).
+  - **by hand:** `data/brain/fw-boot` holds the offered build's word (e.g. `v12`), written less than 30 minutes before.
+    The person restarts the remote **on its dock**. It lifts the retry limits and the 24 h failure hold for that one
+    boot (the switch `fw-auto`, the versions and the file checks still apply); writing the file again allows one more.
+- **Restart on the dock:** hold POWER, choose "Turn off the remote", then press POWER (or lift it and set it back) so it
+  starts while on the dock.
+- **Log lines:** `firmware: BOOT INSTALL: the remote booted (runs …, armed by data/brain/fw-boot | seen on its dock
+  before the boot); offering …`, `-> the small install gui_xml (boot install, …)`, `firmware: boot install: the first
+  guidata carries tr2version …`, then the manifest and the three `FW local …` lines, the restart, and `firmware: the
+  remote started with …: the install of … is done`. Or `firmware: the remote booted (runs …); no install at this boot:
+  <why>`, `FIRMWARE INSTALL FAILED: …`, `firmware: ReloadGUI() sent to the remote …`.
 
 The setup page shows offered and running build with their versions, whether the next build installs by itself and,
 if it waits, why ("waiting for the remote to sit on its dock"). Switch: "Install firmware by itself".

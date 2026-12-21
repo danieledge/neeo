@@ -266,26 +266,51 @@ P27 puts `b.w 0x0815B3CC` over the first two instructions of `0x08108ECC`. The r
   - the switch word `v12` (`v13`, `V12` and `v11 v12` stay off);
   - fwauto: a remote on 0.54.12 offered v11 installs it on the dock, and only there.
 
-## 7. Note for a later build: how the image download buffers (Inferred; not changed in v12)
+## 7. How the image download buffers (Verified in the decompile, stock 0.53.8; corrected 21 Dec evening)
 
-v11 failed to install with "Failed to append http chunk!" / "Giving up: Out of memory". From the decompile:
+The first version of this section said the image grows in the heap and needs about 1 MB of contiguous memory. That
+was wrong: the download goes into a chain of fixed slots.
 
-- **ReadResponse** (`0x0810033C`):
-  - It reads the body in 1460-byte chunks (`0x5B4`) into a 1464-byte stack buffer (`0x08110214`).
-  - It appends each chunk to a caller-supplied buffer object through its vtable `+0x34`. That append failing is
-    "Failed to append http chunk!" (`0x08100658`).
-  - Nothing in ReadResponse reserves the Content-Length first. So the whole 1 065 468-byte image grows in the heap by
-    appends, and each growth may need the old and the new block at once.
-- **With gzip** (Content-Encoding gzip), it first allocates a 0x19013-byte (≈100 KB) decompress buffer through GUILib
-  `+0x4c`, on top of that.
-- **DownloadBinaries** (`0x080F6548`) fetches the app, recovery and bootloader images this way one after another
-  ("Failed to download NEEO image" is the first).
+- **ReadResponse** (`0x0810033C`) reads the body in 1460-byte chunks (`0x5B4`) into a stack buffer. Before the body
+  loop, with no gzip, it allocates the holder once: `alloc(Content-Length + 0x13, split)`, where `split` is the
+  holder's flag byte (`(char)holder[1]`). Each chunk is then appended through the holder's vtable `+0x34`; a short
+  append is "Failed to append http chunk!" (`0x08100658`), which the log reports as "Giving up: Out of memory".
+- **The allocator is GenericSlotFactory** (`0x080FF4E0`). Boot (`BootStageRendering`, table at `0x080F22B8`) copies
+  0x58 bytes of callbacks to `0x20002298`; the word at `+0x4c` is `0x080FF4E1`. With `split` set it divides the size by
+  4 (`param_1 >> 2`), then takes the smallest slot class that fits (no fall-back to a bigger class).
+- **The update path sets `split`.** `Upgrade` (`0x080F6B80`) sets the flag bytes of its three holders to 1
+  (`local_ac`, `local_a4`, `local_9c`), which `DownloadBinaries` (`0x080F6548`) passes through `0x080F06B8` and
+  `0x080F05F4` to ReadResponse.
+- **Appends chain more slots of the same class.** The Generic300k vtable (`0x08169A2C`) has `+0x34` = `0x080FA1E0`, a
+  `b.w` to `0x0811724E` (the chained append), and `+0x44` = `0x080FC5F4` (grow). Grow returns NULL unless the holder's
+  split byte (`+0x493EC`) is set; otherwise it takes one more slot of its class, after up to 5 tries to evict unused
+  pictures (`0x0811C260`). Each class has its own grow (the 1200k one is `0x080FC41C`, flag `+0x124F8C`). No realloc.
+- **What an install holds at once, until the restart:**
 
-So the install needs about 1 MB of contiguous heap, plus growth slack. That matches the server-side fix (no gzip, no
-pictures or other heap users during an install). A firmware fix, for example streaming each chunk to flash or
-reserving the buffer from Content-Length, would be a separate build.
+| File | Size | First request | Class | Slots |
+|---|---|---|---|---|
+| App | 1 065 468 B | (1 065 468 + 19) / 4 = 266 371 B | Generic300k (16 slots) | 4 |
+| Recovery | 415 616 B | 103 908 B | Generic139k (40) | 3 |
+| Bootloader | 253 952 B | 63 492 B | Generic64k (160) | 4 |
 
-v12's image is exactly v11's size, so it needs the same memory to install.
+  Without `split` the app would need one Generic1200k slab (3 exist); that path is not taken. The "Generic700k /
+  Generic1200k" lines in the remote's log are its slab report (`logSlabInfo`, at boot), not this download.
+- **With gzip** a 0x19013-byte buffer is allocated first (Generic139k); the server never gzips firmware.
+- **What failed on 21 Dec.** Every v11 and v12 attempt (10 + 12 + 2) ended 1.4 to 1.8 s after the app request, where a
+  whole download takes about 3.8 s (v10, 09:27): the remote got one or two of the four Generic300k slots. Something it
+  could not evict held the others. The server counted only 4 of its pictures there, the same as before v10's good
+  install, so the holder is not known (a gui_xml response of 220 to 257 kB takes a Generic300k slot too; whether the
+  firmware keeps it is not known). `Upgrade` also cleans the image cache and replaces the interface with
+  `/rom/gui/startup.xml.gz` first (`0x080F2BAC`), so pictures on our screens are not the explanation either.
+
+What follows from it:
+- **Server** (`src/fwauto.js`, 21 Dec evening): an install is also offered at a genuine boot, before the interface or
+  any picture is loaded, with a small gui_xml (no pictures, under the 300 kB class) (FIRMWARE-V10.md §2).
+- **A later build** could stream each chunk to `/flash` (most robust), allocate from Content-Length with the plain heap,
+  or raise the Generic300k count from 16 to 24 (data only; the P8 sites in FIRMWARE-V3.md). Any such build still has to
+  install through today's path the first time.
+
+v12's image is exactly v11's size, so it needs the same slots to install.
 
 ## 8. Install and revert (not done; for the owner)
 
@@ -293,8 +318,8 @@ Install, the v11 way:
 1. Deploy this code to prod (the NAS). A server that does not know `v12` treats the word as nothing to offer.
 2. Copy `data/firmware/v12` to the NAS.
 3. `echo v12 > data/brain/fw-patch` there.
-4. Leave the remote on its dock. It installs by itself (src/fwauto.js). Mind §7: the v11 install ran out of memory, so
-   wait for the server's install-path fix first.
+4. Leave the remote on its dock. It installs by itself (src/fwauto.js). Mind §7: the v11 install and the first v12
+   try ran out of memory; the boot install (FIRMWARE-V10.md §2) is the way to try again.
 5. The setup page shows Running `v12 (0.54.12)`.
 6. Drop the About row "Wi-Fi signal (dBm)" on v12 (§4).
 
