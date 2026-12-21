@@ -10,7 +10,7 @@
 // answered here; firmware comes from data/firmware/stock (+ the patched build), through the same pinned checks.
 import http from 'node:http';
 import dgram from 'node:dgram';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
@@ -612,12 +612,30 @@ function localFw(path) {
   if (m[1] !== folder) return Promise.reject(new Error(`firmware folder ${m[1]} is not the stock one`));
   return Promise.resolve(readFileSync(new URL(m[2], STOCK_DIR)));
 }
+// 21 Dec: the remote asks for the manifest on every wake, just before its first poll, and each request ran the whole
+// gate (reading ~3 MB, a cksum of the 1 MB image in JS, sha256s): 15 to 20 ms on the dev box, on the event loop. The
+// gate's answer is now kept while none of the files it read has changed (size and mtime of each, checked on every
+// request: a few stat calls). A refused gate is never kept, so a refusal is checked again every time.
+let fwLocalCache = null; // { key, gate }
+function fwLocalKey(folder, build) {
+  const sig = (u) => { try { const st = statSync(u); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } };
+  const dir = new URL(`../data/firmware/${build}/`, import.meta.url);
+  return [folder, build, ...['neeo.xml', 'neeo_release.bin', 'recovery_release.bin', 'bootloader_release.bin'].map((f) => sig(new URL(f, STOCK_DIR))),
+    sig(new URL('neeo_release.bin', dir)), sig(new URL('verify.json', dir))].join('|');
+}
+async function fwLocalGate(folder, build) {
+  const key = fwLocalKey(folder, build);
+  if (fwLocalCache?.key === key) return fwLocalCache.gate;
+  const gate = await fwGate({ get: localFw, manifestPath: `${folder}/neeo.xml`, ...loadPatched(build) });
+  fwLocalCache = { key, gate };
+  return gate;
+}
 async function serveFwLocal(req, res, url, build) {
   const kind = FW_PATH.exec(url.pathname)[1], who = req.socket.remoteAddress, folder = url.pathname.slice(0, 41);
   let want, crc = null;
   try {
     if (build) {
-      const gate = await fwGate({ get: localFw, manifestPath: `${folder}/neeo.xml`, ...loadPatched(build) });
+      const gate = await fwLocalGate(folder, build);
       want = kind === 'neeo.xml' ? gate.manifest : kind === 'neeo_release.bin' ? gate.image : kind === 'recovery_release.bin' ? gate.recovery : gate.bootloader;
       crc = gate.crc;
     } else {
