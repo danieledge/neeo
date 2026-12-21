@@ -1,4 +1,11 @@
-# NEEO, revived
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-readme-dark.png">
+    <img src="assets/logo-readme-light.png" alt="NEEO Reborn" width="220">
+  </picture>
+</p>
+
+# NEEO Reborn
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/danedge)
 
@@ -120,3 +127,7 @@ The simulator and its action API (`/sim/`, `/api/action`) have no login; keep th
 - NEEO is a trademark of its owners; this project is not affiliated with them. App names and logos belong to their owners.
 
 If this helped you bring a NEEO back to life, you can [buy me a coffee](https://buymeacoffee.com/danedge).
+
+## License
+
+MIT, see [LICENSE](LICENSE). It covers this repo's own code and docs only: NEEO's firmware and files are not part of it and are never published here.
