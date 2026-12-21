@@ -52,7 +52,11 @@ function phase1Config(file, dir) {
   writeFileSync(out, stringify(c));
   return out;
 }
-const show = (rows) => rows.map((r) => `${r.input} -> ${r.error ? `ERROR ${r.error}` : JSON.stringify(r.calls)}`).join('\n');
+// 21 Dec: a scene's lights set to 0 % now go out in one light.turn_off (a list of lights): counted here as one call a
+// light, and as the scene's chains run side by side (runPlan) its calls are compared in any order. The order inside a
+// chain is tested in perf.test.mjs (B) and below (samsung's IR steps).
+const oneEach = (calls) => calls.flatMap((c) => (c.service === 'light.turn_off' && Array.isArray(c.target?.entity_id) && c.target.entity_id.length > 1 ? c.target.entity_id.map((id) => ({ ...c, target: { entity_id: id } })) : [c])).map((c) => JSON.stringify(c)).sort().map((c) => JSON.parse(c));
+const show = (rows) => rows.map((r) => `${r.input} -> ${r.error ? `ERROR ${r.error}` : JSON.stringify(r.input.startsWith('hscene:') ? oneEach(r.calls) : r.calls)}`).join('\n');
 
 const old = oldSrc();
 const HOUSES = [
