@@ -35,6 +35,19 @@ const checks = {
     const x = brain.buildOursGui(BRAIN_GUI);
     return { regulatory: x.includes('id="regulatory"'), grid0: x.includes('id="grid0"'), settings: x.includes('id="settings"'), systeminfo: x.includes('id="systeminfo"') };
   },
+  // item 5: after a reload the open screen's layout goes with its pictures; while those are not fetched, no warm-up
+  // layout for another screen goes (without the gate the Rooms layout went 4.5 s after Home's, 6th poll); once
+  // fetched, the warm-up's layouts follow
+  openfirst() {
+    ui.uiReset('reload');
+    let first = null, before = 0, after = 0;
+    const seq = [];
+    const others = (x) => [...x.matchAll(/<screenContent id="z([a-z]+)_live/g)].filter((m) => m[1] !== ui.uiCurrent()).length;
+    for (let i = 0; i < 7; i++) { advance(900); const x = ui.uiGuidata(); seq.push(`${ui.uiCurrent()}:${[...x.matchAll(/<screenContent id="([^"]+)"/g)].map((m) => m[1]).join('+')}`); first ??= /<screenContent id="zhome_live"/.test(x) ? [...x.matchAll(/(neeo\/c\/[0-9a-f]{16})/g)].map((m) => m[1]) : null; before += others(x); }
+    for (const u of first ?? []) { ui.uiFetchStart(u); ui.uiFetched(u, 5); }
+    for (let j = 0; j < 30; j++) { advance(900); after += others(ui.uiGuidata()); }
+    return { pics: (first?.length ?? 0) > 0, before, after: after > 0, ...(before ? { seq } : {}) };
+  },
   // F1: while a firmware install is due or under way (setUiHold) no warm-up layouts or pictures go; uiHeavyAt follows
   hold() {
     ui.uiAction('zzon.home.0'); advance(1000); ui.uiGuidata();

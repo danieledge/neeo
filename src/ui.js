@@ -2503,6 +2503,18 @@ function syncBuiltNow(name, t, parts, budget, max) {
   }
   return waiting;
 }
+/** Item 5 (21 Dec): a picture of the open screen is still to come (set or preloaded within the last 8 s, not on the
+ *  remote yet per uiFetched). Layouts for other screens (warm-up, prebuild) wait for it: a layout's build takes the
+ *  remote's time and its fetches would queue behind or in front of the open screen's. Pictures alone may still go. */
+function openPending(t) {
+  const pre = `k.z${S.cur}_live`;
+  for (const [k, st] of S.vars) {
+    if (!k.startsWith(pre)) continue;
+    if (st.pend) return true;
+    if (typeof st.v === 'string' && /^https?:.*\/neeo\/c\/|^neeo\/c\//.test(st.v) && !S.has.has(st.v) && t - st.at < 8000) return true;
+  }
+  return false;
+}
 function ahead(t, parts) { return withPriority(1, () => aheadNow(t, parts)); }
 function aheadNow(t, parts) {
   const o = uiOptions(), budget = { n: 0, max: 3 };
@@ -2524,7 +2536,7 @@ function aheadNow(t, parts) {
       } else if (o.has('warmup')) {
         // round 11: with `warmup` the layouts and pictures of unbuilt screens are warmStep's (one at a time, inside the
         // slot limits); `prebuild` and `prefetch` are not read
-      } else if (o.has('prebuild') && !size && tpl.length + vars.length * 70 < 8000) {
+      } else if (o.has('prebuild') && !size && tpl.length + vars.length * 70 < 8000 && !openPending(t)) {
         S.sent.set(id, { h, at: t });
         const r = syncVars(id, vars, t, { fresh: true });
         size += tpl.length + r.out.join('').length; parts.push(...r.out, tpl);
@@ -2786,7 +2798,7 @@ function warmStep(w, t, parts) {
   // pictures never come three at a time. Either way a layout whose missing pictures would pass a slot limit waits
   // for its first visit.
   const layoutStep = (name) => {
-    if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item)) return false;
+    if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item) || openPending(t)) return false;
     let areas = []; try { areas = runParts(w, name, t); } catch { return false; }
     for (const [id, xml] of areas) {
       if (w.triedL.has(id) || id.endsWith('_liveh')) continue; // the header's area goes with the screen's first one

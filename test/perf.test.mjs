@@ -245,3 +245,9 @@ test('Q8: our gui_xml is gzipped once per text (the last two kept)', () => {
 test('4: focus rings: progressBars at value 100 carry no backgroundColor / frameColor (drawn over at 100 %)', () => {
   assert.deepEqual(perf(['rings'], { options: NATIVE }).results.rings, { rings: true, withBg: 0 });
 });
+
+test('5: no warm-up layout for another screen while the open screen\'s pictures are still to come', () => {
+  const r = perf(['openfirst'], { options: NATIVE + ' warmup' }).results.openfirst;
+  console.log('# openfirst', JSON.stringify(r));
+  assert.deepEqual(r, { pics: true, before: 0, after: true });
+});
