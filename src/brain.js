@@ -299,6 +299,36 @@ export function buildOursGui(brainXml, { keepTheme = false } = {}) {
   for (const m of xml.matchAll(/source="([^"]+)"/g)) if (!ids.includes(m[1]) || xml.indexOf(`id="${m[1]}"`) > m.index) throw new Error(`Clone before its source ${m[1]}`);
   return xml;
 }
+// 21 Dec (boot install, src/fwauto.js bootStart): while a boot install's window is open the remote gets this small
+// gui_xml instead of ours: the brain's own top-level parts (keys, header, config, fonts, popups: what the firmware
+// needs), its loading screen and a root screen "0" that says what is going on. No pictures, no layouts, and well under
+// the Generic300k slot class (a plain response needs Content-Length + 19 B in one slot; 139 000 B is the class below),
+// so the app image's four Generic300k slots stay free. Throws if anything is off (brain.js then serves ours).
+export const INSTALL_GUI_MAX = 139_000 - 19 - 1;
+export function buildInstallGui(brainXml) {
+  const items = topLevel(brainXml);
+  const startId = /startScreenId="([^"]+)"/.exec(items.find((it) => it.name === 'guiConfig')?.xml ?? '')?.[1];
+  if (!startId) throw new Error('brain gui_xml: no startScreenId');
+  for (const n of ['keypadMapping', 'header', 'guiConfig', 'appConfig', 'font-styles']) if (items.filter((it) => it.name === n).length !== 1) throw new Error(`brain gui_xml: no single <${n}>`);
+  const kept = items.filter((it) => it.name !== 'screen' || it.id === 'loading').map((it) => {
+    let x = it.xml.split(`'${startId}'`).join(`'0'`);
+    if (it.name === 'guiConfig') x = x.replace(/startScreenId="[^"]*"/, 'startScreenId="0"');
+    // the same radio and dock settings as our interface (buildOursGui), so the install changes neither
+    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockAwake() ? (+n | 1) : (+n & ~1)}"`);
+    if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
+    return x;
+  });
+  const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
+    + '<textView x="0" y="300" width="480" height="40" font="normallight" alignment="Center" textColor="#FFFFFFFF" text="Installing firmware"/>'
+    + '<textView x="0" y="350" width="480" height="30" font="normal" alignment="Center" textColor="#FF8A8780" text="Leave the remote on its dock"/>'
+    + '<screen id="active" type="Custom" x="0" y="0" width="480" height="250" layer="1"></screen></screen>';
+  const xml = `<doc>${kept.join('')}\n${root}</doc>`;
+  const ids = [...xml.matchAll(/<screen\b[^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
+  for (const m of xml.matchAll(/ChangeScreen\('([^']+)'/g)) if (!ids.includes(m[1])) throw new Error(`install gui_xml: ChangeScreen to unknown screen ${m[1]}`);
+  if (/\simage="neeo\//.test(xml)) throw new Error('install gui_xml: a picture');
+  if (Buffer.byteLength(xml) > INSTALL_GUI_MAX) throw new Error(`install gui_xml: ${Buffer.byteLength(xml)} B, over ${INSTALL_GUI_MAX}`);
+  return xml;
+}
 /** The same rules for a guidata answer. */
 function checkGuidata(xml) {
   for (const m of xml.matchAll(/<button\b[^>]*\simage=[^>]*>/g)) if (!/\splaceholderText="[^"]+"/.test(m[0]) || !/\splaceholderTextColor="/.test(m[0])) throw new Error('image button without placeholderText');
@@ -315,7 +345,9 @@ export const fwAuto = createFwAuto({
   // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
   fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } },
   // 21 Dec (v11 ran out of memory): an install starts only after a minute with no layout and no picture to the remote
-  busy: (t) => (t - uiHeavyAt() < 60_000 ? 'waiting for a minute without layouts or pictures (the remote\'s memory at rest)' : null)
+  busy: (t) => (t - uiHeavyAt() < 60_000 ? 'waiting for a minute without layouts or pictures (the remote\'s memory at rest)' : null),
+  // 21 Dec: data/brain/fw-boot = a build word (e.g. v12): install it at the remote's next genuine boot (fwauto bootStart)
+  bootWord: () => { try { const f = new URL('../data/brain/fw-boot', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
 });
 // while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
 setUiHold(() => fwAuto.hold(offered().want));
@@ -586,10 +618,18 @@ async function serveOurs(req, res, url) {
     // 20 Dec (black corners round the Home banner at dusk): a reconnect does not make the remote apply a new layout,
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
-    const xml = buildGuiOrLast(brainXml, { keepTheme: reconnect });
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); } } // the remote's fresh GUI starts on Home with empty live areas
-    sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
-    log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
+    let xml = buildGuiOrLast(brainXml, { keepTheme: reconnect }), what = 'our gui_xml', plain = false;
+    // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
+    if (!local(req) && !url.search) fwAuto.probe(who);
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); const o = offered(); fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
+    // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
+    if (!local(req) && fwAuto.bootInstall()) {
+      try { xml = buildInstallGui(brainXml); what = 'the small install gui_xml (boot install, not gzipped: no 100 kB inflate buffer)'; plain = true; }
+      catch (e) { log(`firmware: the small install gui_xml did not build (${e.message}); serving ours`); }
+    }
+    if (plain) sendRemote(res, 'text/xml; charset=utf-8', Buffer.from(xml));
+    else sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    log(`ours ${who} ${req.method} ${req.url} -> ${what} ${xml.length}B ${Date.now() - t0}ms`);
     return true;
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
@@ -608,8 +648,11 @@ async function serveOurs(req, res, url) {
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
     const asked = !local(req) && existsSync(RELOAD_NOW);
     if (asked) { try { unlinkSync(RELOAD_NOW); } catch { /* gone */ } log('reload-now: ReloadGUI() sent to the remote'); }
-    const reload = asked || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
-    if (reload) { reloadPending = false; log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
+    // 21 Dec: after a failed firmware install (or a boot install that ended without one) the remote sits on NEEO's
+    // startup interface or the small install one: once, a ReloadGUI() brings ours back (fwauto takeReload)
+    const fwReload = !local(req) && fwAuto.takeReload();
+    const reload = asked || fwReload || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
+    if (reload) { reloadPending = false; if (!fwReload) log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
     let body; ({ body, ours } = guidataBody(brain, reload, ours));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });

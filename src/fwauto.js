@@ -51,11 +51,37 @@ export const PER_DAY = 3;
 //  - `hold()`: true while an install is under way or due (docked, versions differ): brain.js and ui.js then send no
 //    gzip, no warm-up, predict or ahead pictures and layouts, so the remote's memory is as free as it can be.
 export const FAIL_HOLD = 24 * 3600_000;
-export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null } = {}) {
-  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0 };
+// 21 Dec (v12 failed like v11; review in docs/FIRMWARE-V12.md §7): the app download chains four Generic300k slots, and
+// at 20:31 the remote could get only one or two of them after hours of use. At a genuine boot nothing of the interface
+// is loaded yet, so an install is now also offered there (`bootStart`):
+//  - A genuine boot is told by its order (remote.log, 21 Dec 09:29 and 16:47): a gui_xml WITHOUT a query (the connect
+//    probe), checkAirkey and the manifest, then within seconds a gui_xml WITH ?serial=…&appversion=… and NO guidata
+//    poll in between. A reconnect (wake, Wi-Fi back) has the probe and the manifest but no serial fetch; ReloadGUI and
+//    Settings > Reload have the serial fetch but polls before it. So: serial fetch, a probe less than BOOT_SPAN before,
+//    no poll since.
+//  - At that boot brain.js serves a small gui_xml (no pictures, well under the 300 kB slot class) and the first guidata
+//    carries the trigger (tr2version = offered); the manifest window works as before; no warm-up, layouts or pictures
+//    while it is open (hold).
+//  - Dock: the remote does not tell us whether it is charging (the boot's query has serial, versions and hwversion
+//    only), and a boot ends any run of polls, so `docked()` cannot hold at a boot. Two ways in:
+//      automatic: the remote was seen docked (docked() true) less than BOOT_DOCKED before the boot's probe, so it was
+//        restarted where it sat (a crash or a power cut on the dock). All the usual limits apply (switch, retries,
+//        3 a day, FAIL_HOLD after a failure).
+//      armed by hand: data/brain/fw-boot holds the offered build's word (e.g. `v12`), written less than BOOT_ARM ago and
+//        not used yet: the person restarts the remote on its dock. This lifts the retry limits and FAIL_HOLD for that
+//        one boot (the switch, the versions and the file checks still apply). One boot per writing of the file.
+//  - After a failure (`fail`) or a boot window that ended without an install, the remote is left on NEEO's own
+//    startup interface ("Hi! Nice to meet you") or on the small one: `takeReload()` asks brain.js to push ReloadGUI()
+//    once, so it fetches our full interface again.
+export const BOOT_SPAN = 90_000;
+export const BOOT_DOCKED = 5 * 60_000;
+export const BOOT_ARM = 30 * 60_000;
+export const LATE_LOG = 20 * 60_000;   // the remote's error log arrives minutes after the window closed (2 to 5 seen)
+export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null, bootWord = () => null } = {}) {
+  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, boot: false, bootTrigger: false, bootUsed: 0, reloadDue: false };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
-  let lastAction = 0;
+  let lastAction = 0, probeAt = 0, pollsSinceProbe = 0, dockedSeen = 0;
   const save = () => { if (file) try { writeAtomic(file, JSON.stringify(st)); } catch { /* read-only */ } };
   // Only the remote counts: the address of its last start (gui_xml with serial and appversion), and only a start with
   // the serial first seen (kept as a sha256) may move it. Polls, triggers and the manifest window from any other host
@@ -82,19 +108,23 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
   }
 
   /** Why an install would not start now, or null when it would (the offered build `build`, version `want`). */
-  function blocked(want, t = now(), build) {
+  function blocked(want, t = now(), build, { boot = false, byHand = false } = {}) {
     if (!enabled()) return 'switched off (data/brain/fw-auto)';
     if (!goodVersion(want)) return 'no offered version';
     if (want === running()) return 'the remote already runs this version';
     if (armed(t)) return 'an install is under way';
+    if (byHand) { if (build !== undefined) { const no = servable(build); if (no) return no; } return null; }
     st.tries = st.tries.filter((x) => t - x.at < 86_400_000);
     const mine = st.tries.filter((x) => x.v === want);
     if (mine.length >= PER_DAY) return `tried ${PER_DAY} times today`;
     if (mine.length && t - mine[mine.length - 1].at < RETRY) return 'tried less than 30 minutes ago';
     const bad = (st.failed ?? []).find((x) => x.v === want && t - x.at < FAIL_HOLD);
     if (bad) return `its last install failed (${bad.why}): not offered by itself again before ${new Date(bad.at + FAIL_HOLD).toISOString()}`;
-    if (!docked(t)) return 'waiting for the remote to sit on its dock';
-    const b = busy(t); if (b) return b;
+    if (boot) { if (!dockedSeen || t - dockedSeen > BOOT_DOCKED) return 'a boot not seen on the dock (write the build word to data/brain/fw-boot to install at the next boot)'; }
+    else {
+      if (!docked(t)) return 'waiting for the remote to sit on its dock';
+      const b = busy(t); if (b) return b;
+    }
     if (build !== undefined) { const no = servable(build); if (no) return no; }
     return null;
   }
@@ -105,7 +135,46 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     armed,
     blocked,
     /** A guidata poll from the remote. */
-    poll(ip, t = now()) { if (!isRemote(ip)) return; polls.push(t); while (polls.length && t - polls[0] > 10 * 60_000) polls.shift(); },
+    poll(ip, t = now()) {
+      if (!isRemote(ip)) return;
+      polls.push(t); pollsSinceProbe++;
+      while (polls.length && t - polls[0] > 10 * 60_000) polls.shift();
+      if (docked(t)) dockedSeen = t;
+    },
+    /** A gui_xml without a query from the remote's address: the connect probe of a boot or a reconnect. */
+    probe(ip, t = now()) { if (!isRemote(ip)) return; probeAt = t; pollsSinceProbe = 0; },
+    /** A gui_xml with ?serial (after `started`): when it is a genuine boot and an install is wanted, open the install
+     *  window now (true: brain.js serves the small gui_xml and the first guidata carries the trigger). */
+    bootStart(build, want, ip, t = now()) {
+      if (!isRemote(ip)) return false;
+      const genuine = probeAt && t - probeAt < BOOT_SPAN && pollsSinceProbe === 0;
+      probeAt = 0;
+      if (!genuine || !goodVersion(want) || want === running()) return false;
+      const w = bootWord();
+      const byHand = !!w && w.word === build && t - w.at < BOOT_ARM && w.at !== st.bootUsed;
+      if (w && w.word && !byHand && w.at !== st.bootUsed) log(`firmware: a boot, but data/brain/fw-boot (${w.word}) ${w.word !== build ? `does not name the offered build ${build}` : t - w.at >= BOOT_ARM ? 'is older than 30 minutes' : 'was used'}`);
+      const why = blocked(want, t, build, { boot: true, byHand });
+      if (why) { log(`firmware: the remote booted (runs ${running()}); no install at this boot: ${why}`); return false; }
+      if (byHand) st.bootUsed = w.at;
+      st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock'; st.appGets = 0; st.boot = true; st.bootTrigger = true; st.reloadDue = false;
+      st.tries.push({ v: want, at: t, build: st.armedBuild, boot: true });
+      save();
+      log(`firmware: BOOT INSTALL: the remote booted (runs ${running()}, ${byHand ? 'armed by data/brain/fw-boot' : 'seen on its dock before the boot'}); offering ${st.armedBuild} (${want}) before its interface: a small gui_xml, the trigger in the first guidata, nothing else until it is done`);
+      return true;
+    },
+    /** True while a boot install's window is open: brain.js serves the small gui_xml. */
+    bootInstall(t = now()) { return armed(t) && !!st.boot; },
+    /** Once after a failed install or a boot window that ended without one: push ReloadGUI() (brain.js). */
+    takeReload(t = now()) {
+      if (st.armedFor && st.boot && !armed(t)) {
+        log(`firmware: the boot install window for ${st.armedBuild} (${st.armedFor}) ended without an install (no download seen to its end): asking the remote to reload our interface`);
+        st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.appGets = 0; st.boot = false; st.bootTrigger = false; st.reloadDue = true;
+      }
+      if (!st.reloadDue) return false;
+      st.reloadDue = false; save();
+      log('firmware: ReloadGUI() sent to the remote (it leaves NEEO\'s startup screens and fetches our interface)');
+      return true;
+    },
     /** A key press or touch on the remote (any action it sends). */
     action(t = now()) { lastAction = t; },
     /** The remote started its app and says which version it runs. Returns the build it now runs, when it finished
@@ -120,16 +189,21 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       if (st.armedFor && v === st.armedFor && t - st.armedAt < WINDOW + 20 * 60_000) {
         finished = st.armedBuild;
         log(`firmware: the remote started with ${v}: the install of ${st.armedBuild} is done`);
-        st.done = { build: st.armedBuild, v, at: t }; st.armedFor = null; st.armedBuild = null; st.armedAt = 0;
+        st.done = { build: st.armedBuild, v, at: t }; st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.boot = false; st.bootTrigger = false;
       } else if (was !== v) log(`firmware: the remote reports app version ${v} (was ${was ?? 'not known'})`);
       save();
       return finished;
     },
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
     tr2version(build, want, ip, t = now()) {
+      if (isRemote(ip) && st.bootTrigger && armed(t) && st.armedFor === want) {
+        st.bootTrigger = false; save();
+        log(`firmware: boot install: the first guidata carries tr2version ${want}`);
+        return want;
+      }
       if (!isRemote(ip) || blocked(want, t, build ?? null)) return running();
-      st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock'; st.appGets = 0;
-      st.tries.push({ v: want, at: t });
+      st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock'; st.appGets = 0; st.boot = false; st.bootTrigger = false;
+      st.tries.push({ v: want, at: t, build: st.armedBuild });
       save();
       log(`firmware: the remote is on its dock and runs ${running()}; offering ${st.armedBuild} (${want}) for an install by itself`);
       return want;
@@ -138,8 +212,9 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     fail(why, t = now()) {
       if (!st.armedFor) return false;
       log(`FIRMWARE INSTALL FAILED: ${st.armedBuild} (${st.armedFor}): ${why}. The install window is closed (the manifest says ${running()} again) and ${st.armedBuild} is not offered by itself again for ${FAIL_HOLD / 3600_000} h. Delete "failed" in data/brain/fw-auto.json to try sooner.`);
-      st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: st.armedFor, build: st.armedBuild, why, at: t }];
-      st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.appGets = 0;
+      st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: st.armedFor, build: st.armedBuild, why, at: t, ...(st.boot ? { boot: true } : {}) }];
+      st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.appGets = 0; st.boot = false; st.bootTrigger = false;
+      st.reloadDue = true; // the remote sits on NEEO's startup interface (Upgrade loads it): ReloadGUI on the next guidata
       save();
       return true;
     },
@@ -151,9 +226,19 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The remote's own log upload (guilogger), while a window is open: its download failures end the window. */
     remoteLog(text, ip, t = now()) {
-      if (!isRemote(ip) || !armed(t)) return;
-      const m = /Giving up: Out of memory|Failed to append (gzip )?http chunk|Could not allocate memory for response|Failed to download NEEO image|wifi_memoryErr=[1-9]\d*/.exec(String(text));
-      if (m) this.fail(`the remote says "${m[0]}"`, t);
+      if (!isRemote(ip)) return;
+      const m = /Giving up: Out of memory|Failed to append (gzip )?http chunk|Could not allocate memory for response|Failed to download (NEEO|recovery|bootloader) image|wifi_memoryErr=[1-9]\d*/.exec(String(text));
+      if (!m) return;
+      if (armed(t)) { this.fail(`the remote says "${m[0]}"`, t); return; }
+      // 21 Dec: the remote uploads its log minutes after the window closed (19:12 for 19:09, 20:35 for 20:31): its
+      // reason is kept with the failure, or makes one if the window ran out without a verdict
+      const last = st.tries[st.tries.length - 1];
+      if (!last || t - last.at > WINDOW + LATE_LOG) return;
+      const f = [...(st.failed ?? [])].reverse().find((x) => x.v === last.v && x.at >= last.at);
+      if (f) { if (!f.remote) { f.remote = m[0]; save(); log(`firmware: the remote's own log confirms the failed install of ${f.build} (${f.v}): "${m[0]}"`); } return; }
+      st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: last.v, build: last.build ?? last.v, why: `the remote says "${m[0]}" (its log came after the window)`, remote: m[0], at: t }];
+      save();
+      log(`FIRMWARE INSTALL FAILED: ${last.v}: the remote's log, uploaded after the window, says "${m[0]}". Not offered by itself again for ${FAIL_HOLD / 3600_000} h.`);
     },
     /** True while an install is under way or would start but for the remote's memory being busy (see hold above). */
     hold(want, t = now()) {
@@ -164,7 +249,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     manifestVersion(want, ip, t = now()) { return isRemote(ip) && armed(t) && st.armedFor === want ? want : running(); },
     /** True while an install may be restarting the remote (the crash guard waits). */
     installing(t = now()) { return !!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000; },
-    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
+    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), boot: armed(t) && !!st.boot, armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
   };
 }
 

@@ -116,4 +116,45 @@ if (CASE === 'action-fails') {
   await wait(300);
   out({ ok: true, np: ui.uiGuidata({ peek: 'np' }) });
 }
+if (CASE === 'boot-install') {
+  // 21 Dec: a boot install's window open (fw-auto.json as fwauto writes it): the remote's serial gui_xml gets the small
+  // install gui_xml, plain; after a failure (reloadDue) the next guidata carries ReloadGUI(), once
+  const { networkInterfaces } = await import('node:os');
+  const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal)?.address;
+  if (!lan) out({ ok: true, skipped: 'no LAN address to send from' });
+  const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
+    + '<appConfig powerSaveTimeout="30"/><font-styles></font-styles>'
+    + '<popupStyle id="PowerOffConfirm"><button onClick="ChangeScreen(\'100\',1)"/></popupStyle><popupStyle id="charging_screen"></popupStyle>'
+    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen><screen id="100"><button image="neeo/c/0123456789abcdef" placeholderText="x" placeholderTextColor="#FF000000"/></screen></doc>';
+  writeFileSync(brainFile('standalone'), 'on\n');
+  writeFileSync(brainFile('mode'), 'ours\n');
+  writeFileSync(brainFile('upstream'), 'no-such-host.invalid\n');
+  writeFileSync(brainFile('last-brain-gui.xml'), BRAIN);
+  writeFileSync(brainFile('last-brain-guidata.xml'), '<update><screenContent id="active"></screenContent><version tr2version="0.54.10"/></update>');
+  const st = { running: '0.54.10', ip: lan, serial: null, tries: [{ v: '0.54.12', at: Date.now(), build: 'v12', boot: true }], armedAt: Date.now(), armedFor: '0.54.12', armedBuild: 'v12', done: null, failed: [], appGets: 0, boot: true, bootTrigger: false, bootUsed: 0, reloadDue: false };
+  writeFileSync(brainFile('fw-auto.json'), JSON.stringify(st));
+  const brain = await mod('brain.js');
+  const direct = brain.buildInstallGui(BRAIN);
+  const srv = http.createServer(brain.handle);
+  await new Promise((r) => srv.listen(0, lan, r));
+  const get = (p) => new Promise((resolve) => http.get({ host: lan, port: srv.address().port, path: p, headers: { 'accept-encoding': 'gzip' } }, (r) => {
+    const parts = []; r.on('data', (d) => parts.push(d)); r.on('end', () => resolve({ status: r.statusCode, enc: r.headers['content-encoding'] ?? null, body: Buffer.concat(parts).toString('utf8') }));
+  }).on('error', (e) => resolve({ status: 0, body: e.message })));
+  const gui = await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.10&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  brain.fwAuto.fail('test failure');
+  const g1 = await get('/projects/home/tr2/guidata_xml');
+  const g2 = await get('/projects/home/tr2/guidata_xml');
+  const full = await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.10&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  srv.close();
+  out({ ok: true, direct, gui, reload1: /ReloadGUI\(\)/.test(g1.body), reload2: /ReloadGUI\(\)/.test(g2.body), fullEnc: full.enc, fullStatus: full.status });
+}
+if (CASE === 'pickup-unknown-idle') {
+  // 21 Dec: after a server start nothing says how long the remote was left alone: a wake jumps nowhere
+  const lines = []; ui.setUiLog((l) => lines.push(l));
+  const first = ui.pickupJump(Date.now());
+  ui.uiAction('zzon.home.0'); ui.uiGuidata();
+  advance(3 * 60_000);
+  ui.pickupJump(Date.now());
+  out({ ok: true, first, lines });
+}
 out({ ok: false, error: `unknown case ${CASE}` });

@@ -140,6 +140,32 @@ test('fwauto in the server: a build whose files are missing is never offered (st
   assert.match(r.why, /do not pass the checks/);
 });
 
+test('boot install: the small install gui_xml (no pictures, plain, root screen 0) while its window is open; ReloadGUI once after a failure', () => {
+  const r = relCase('boot-install');
+  assert.equal(r.crashed, undefined, r.crashed);
+  if (r.skipped) return;
+  assert.ok(r.direct.length < 139_000 - 19, 'out of the Generic300k slot class');
+  assert.doesNotMatch(r.direct, /neeo\/c\//, 'no pictures');
+  assert.match(r.direct, /startScreenId="0"/);
+  assert.match(r.direct, /ChangeScreen\('0',1\)/, 'what pointed at the brain\'s start screen goes to 0');
+  assert.match(r.direct, /popupStyle id="PowerOffConfirm"/);
+  assert.match(r.direct, /Installing firmware/);
+  assert.equal(r.gui.status, 200);
+  assert.equal(r.gui.enc, null, 'not gzipped');
+  assert.equal(r.gui.body, r.direct, 'the remote got the small one');
+  assert.ok(r.reload1, 'the first guidata after the failure: ReloadGUI()');
+  assert.ok(!r.reload2, 'only once');
+  assert.equal(r.fullStatus, 200); assert.equal(r.fullEnc, 'gzip', 'after the window: our gui_xml again');
+});
+
+test('pickup: with no key or touch since the server started the idle time is unknown: no jump (was "idle 1797885095 s")', () => {
+  const r = relCase('pickup-unknown-idle', { options: 'native pickup' });
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.equal(r.first, null);
+  assert.ok(r.lines.some((l) => /^pickup: no key or touch seen since this server started/.test(l)), r.lines.join('\n'));
+  assert.ok(r.lines.some((l) => /^pickup: idle 180 s/.test(l)), 'once a key is seen, the idle time counts again');
+});
+
 test('standalone fallbacks: a gui_xml that does not build serves the last good one; a guidata part the checks refuse is left out', () => {
   const r = relCase('fallbacks');
   assert.equal(r.crashed, undefined, r.crashed);

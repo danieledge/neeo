@@ -2723,6 +2723,9 @@ function pickupTarget() {
 const dockedNow = (t) => t - S.lastUser >= 120_000 && S.lastGap > 0 && S.lastGap < 5000;
 export function pickupJump(t = Date.now()) {
   if (!pickupOn()) return null;
+  // 21 Dec (20:31:34, "idle 1797885095 s ... jump to atv" during a failed firmware install): no key, touch or gui_xml
+  // since this server started means the idle time is not known, not endless: no jump
+  if (!S.lastUser) { logger(`pickup: no key or touch seen since this server started: stays on ${S.cur}`); return null; }
   const idle = t - S.lastUser;
   if (idle < PICKUP_IDLE) { logger(`pickup: idle ${Math.round(idle / 1000)} s, under ${PICKUP_IDLE / 1000} s: stays on ${S.cur}`); return null; }
   if (!SCREENS[S.cur] || S.cur === 'door' || doorActive() || S.backPush) return null;

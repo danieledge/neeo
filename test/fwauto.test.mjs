@@ -1,15 +1,22 @@
 // node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD } from '../src/fwauto.js';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG } from '../src/fwauto.js';
 
 const S = 1000, M = 60 * S, IP = '10.0.0.5', SER = 'made-up-serial';
 /** A fresh state machine with a clock we move; `on` = the switch. */
-function make(t0 = 1_000_000_000, { on = true, busy = () => null } = {}) {
-  let t = t0; const lines = [];
-  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on, busy });
-  a.started('0.53.8', IP, SER);
-  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; } };
+function make(t0 = 1_000_000_000, { on = true, busy = () => null, start = '0.53.8' } = {}) {
+  let t = t0, word = null; const lines = [];
+  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on, busy, bootWord: () => word });
+  a.started(start, IP, SER);
+  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; }, arm: (w) => { word = w ? { word: w, at: t } : null; } };
+}
+/** A genuine boot as the remote does it (21 Dec 09:29): probe gui_xml, checkAirkey + manifest, then the serial fetch
+ *  with no poll in between. Returns bootStart's answer. */
+function boot(x, build, want, runs = '0.54.10') {
+  x.go(20 * S); x.a.probe(IP); x.go(12 * S);
+  x.a.started(runs, IP, SER);
+  return x.a.bootStart(build, want, IP);
 }
 /** The remote polls every `gap` ms for `ms` (asleep on the dock: 30 s). */
 function polls(x, ms, gap = 30 * S) { for (let s = 0; s < ms; s += gap) { x.go(gap); x.a.poll(IP); } }
@@ -188,4 +195,89 @@ test('fwauto: an install waits for the remote\'s memory to be at rest (busy) and
   assert.equal(x.a.hold('0.54.11'), true, 'armed: hold');
   assert.equal(x.a.hold('0.53.8'), true, 'armed: hold whatever is asked');
   const y = make(); assert.equal(y.a.hold('0.54.11'), false, 'not docked: no hold');
+});
+
+// 21 Dec, after v12's failure: an install offered at a genuine boot, before the interface is loaded
+test('fwauto: a boot after being docked opens the window at once; the first guidata carries the trigger, once', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' }); polls(x, 4 * M);
+  assert.equal(x.a.docked(), true);
+  assert.equal(boot(x, 'v12', '0.54.12'), true);
+  assert.equal(x.a.bootInstall(), true); assert.equal(x.a.hold('0.54.12'), true);
+  assert.equal(x.a.manifestVersion('0.54.12', IP), '0.54.12', 'the manifest offers it in the window');
+  assert.equal(x.a.tr2version('v12', '0.54.12', IP), '0.54.12', 'the first guidata: the trigger');
+  assert.equal(x.a.tr2version('v12', '0.54.12', IP), '0.54.10', 'then the running version');
+  assert.ok(x.lines.some((l) => /^firmware: BOOT INSTALL: .*seen on its dock/.test(l)), x.lines.join('\n'));
+  x.go(3 * M);
+  assert.equal(x.a.started('0.54.12', IP, SER), 'v12', 'the new build starts: done');
+  assert.equal(x.a.bootInstall(), false); assert.equal(x.a.takeReload(), false, 'no reload after a good install (it fetches our gui_xml itself)');
+});
+
+test('fwauto: not a boot: a reload (polls before the serial fetch), a reconnect (no serial fetch), a late serial fetch', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' }); polls(x, 4 * M);
+  x.a.probe(IP); x.go(5 * S); x.a.poll(IP); x.go(5 * S);
+  assert.equal(x.a.bootStart('v12', '0.54.12', IP), false, 'a poll between: the interface was there (reload)');
+  x.go(S);
+  assert.equal(x.a.bootStart('v12', '0.54.12', IP), false, 'a serial fetch with no probe before (ReloadGUI)');
+  x.a.probe(IP); x.go(2 * M);
+  assert.equal(x.a.bootStart('v12', '0.54.12', IP), false, 'the probe too long ago');
+  assert.equal(x.a.armed(), false);
+  x.a.probe('10.9.9.9'); x.go(S);
+  assert.equal(x.a.bootStart('v12', '0.54.12', '10.9.9.9'), false, 'another host never');
+});
+
+test('fwauto: a boot not seen on the dock installs nothing unless data/brain/fw-boot names the build (one boot per writing)', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  assert.equal(boot(x, 'v12', '0.54.12'), false);
+  assert.ok(x.lines.some((l) => /no install at this boot: a boot not seen on the dock/.test(l)), x.lines.join('\n'));
+  x.arm('v11'); assert.equal(boot(x, 'v12', '0.54.12'), false, 'the word names another build');
+  x.arm('v12'); x.go(BOOT_ARM + S); assert.equal(boot(x, 'v12', '0.54.12'), false, 'written too long ago');
+  x.arm('v12');
+  assert.equal(boot(x, 'v12', '0.54.12'), true, 'armed by hand');
+  assert.ok(x.lines.some((l) => /BOOT INSTALL: .*armed by data\/brain\/fw-boot/.test(l)));
+  x.a.appFetched(IP); x.a.appFetched(IP);
+  assert.equal(x.a.armed(), false, 'a second app fetch: failed');
+  assert.equal(x.a.takeReload(), true, 'ReloadGUI once after the failure'); assert.equal(x.a.takeReload(), false);
+  assert.equal(boot(x, 'v12', '0.54.12'), false, 'the same writing of fw-boot is used up');
+  x.arm('v12');
+  assert.equal(boot(x, 'v12', '0.54.12'), true, 'written again: one more boot, despite the failure and the retry limit');
+  x.on = false; x.a.fail('test'); x.arm('v12');
+  assert.equal(boot(x, 'v12', '0.54.12'), false, 'the switch still stops it');
+});
+
+test('fwauto: after a failure the automatic boot install waits FAIL_HOLD; a boot window with no download ends with a reload', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' }); polls(x, 4 * M);
+  assert.equal(boot(x, 'v12', '0.54.12'), true);
+  x.a.fail('the remote says "Out of memory"');
+  x.go(RETRY + M); polls(x, 4 * M);
+  assert.equal(boot(x, 'v12', '0.54.12'), false);
+  assert.ok(x.lines.some((l) => /no install at this boot: its last install failed/.test(l)));
+  x.go(FAIL_HOLD); polls(x, 4 * M);
+  assert.equal(boot(x, 'v12', '0.54.12'), true);
+  x.go(WINDOW + S);
+  assert.equal(x.a.takeReload(), true, 'the window ran out: back to our interface');
+  assert.equal(x.a.armed(), false); assert.equal(x.a.takeReload(), false);
+  assert.ok(x.lines.some((l) => /boot install window for v12 .*ended without an install/.test(l)));
+});
+
+test('fwauto: the remote\'s error log after the window closed is kept with the failure, or makes one', () => {
+  const x = make(); polls(x, 3 * M);
+  x.a.tr2version('v12', '0.54.12', IP);
+  x.a.appFetched(IP); x.a.appFetched(IP);
+  assert.equal(x.a.takeReload(), true, 'a failure asks for ReloadGUI');
+  x.go(4 * M);
+  x.a.remoteLog('ReadResponse: Failed to append http chunk!', IP);
+  assert.equal(x.a.state().failed.length, 1);
+  assert.equal(x.a.state().failed[0].remote, 'Failed to append http chunk');
+  const y = make(); polls(y, 3 * M);
+  y.a.tr2version('v12', '0.54.12', IP);
+  y.go(WINDOW + 4 * M);
+  y.a.remoteLog('LogHttpResult: Giving up: Out of memory', IP);
+  assert.equal(y.a.state().failed.length, 1, 'no verdict in the window: the late log makes the failure');
+  y.go(RETRY); polls(y, 3 * M);
+  assert.match(y.a.blocked('0.54.12'), /its last install failed/);
+  const z = make(); polls(z, 3 * M);
+  z.a.tr2version('v12', '0.54.12', IP);
+  z.go(WINDOW + LATE_LOG + M);
+  z.a.remoteLog('LogHttpResult: Giving up: Out of memory', IP);
+  assert.equal(z.a.state().failed.length, 0, 'too late to belong to that try');
 });
