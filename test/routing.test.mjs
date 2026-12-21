@@ -132,7 +132,10 @@ test('routing samsung/tv-on: every key goes where tv.routes sends it', () => {
     ha('light.turn_off', {}, 'light.den_ceiling'), ha('light.turn_on', { brightness_pct: 100 }, 'light.den_lamp'),
     ...bar('power_on'), { via: 'http', method: 'GET', url: BRAIN }, { via: 'http', method: 'GET', url: `${BRAIN}/rooms/1001/recipes/4001/execute` }]);
   const night = calls('hscene:night');
-  assert.deepEqual(night.slice(-3), [ha('remote.turn_off', {}, 'remote.den_samsung'), ...bar('power_off'), ha('light.turn_off', {}, ['light.den_ceiling'])]);
+  // (21 Dec: the scene's chains run side by side, so the lights may go before or after the TV; the TV's own steps in order)
+  const tvOff = [ha('remote.turn_off', {}, 'remote.den_samsung'), ...bar('power_off')], key = (c) => JSON.stringify(c);
+  assert.deepEqual(night.filter((c) => tvOff.some((x) => key(x) === key(c))), tvOff);
+  assert.ok(night.some((c) => key(c) === key(ha('light.turn_off', {}, ['light.den_ceiling']))));
   // the rest is plain Home Assistant
   assert.deepEqual(calls('light:light.den_ceiling:50'), [ha('light.turn_on', { brightness_pct: 50 }, 'light.den_ceiling')]);
   assert.deepEqual(calls('scene:scene.den_cinema'), [ha('scene.turn_on', {}, 'scene.den_cinema')]);

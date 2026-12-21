@@ -13,10 +13,24 @@ import { bridgePost } from '../atv.js';
 import { recorder } from './record.js';
 export { recorder, describe } from './record.js';
 
+// 21 Dec: keys for one target leave one at a time, in the order pressed: two quick different keys (right then OK) were
+// two requests side by side, and the second could reach the Apple TV first. Each waits for the one before it at most
+// ORDER_WAIT_MS (a request that hangs must not hold the keys after it for its whole 10 s timeout).
+const ORDER_WAIT_MS = 1500, chains = new Map();
+export function inOrder(key, fn) {
+  const before = chains.get(key) ?? Promise.resolve();
+  const p = Promise.race([before, new Promise((r) => setTimeout(r, ORDER_WAIT_MS).unref?.())]).then(fn);
+  const settled = p.then(() => {}, () => {});
+  chains.set(key, settled);
+  settled.then(() => { if (chains.get(key) === settled) chains.delete(key); });
+  return p;
+}
+const entityOf = (target) => [target?.entity_id].flat().join(',');
 const real = {
-  ha: (domain, service, data = {}, target) => ha.call(domain, service, data, target),
+  // the Apple TV's keys through Home Assistant (remote.send_command) in order per remote; other actions as they come
+  ha: (domain, service, data = {}, target) => (domain === 'remote' ? inOrder(`ha:${entityOf(target)}`, () => ha.call(domain, service, data, target)) : ha.call(domain, service, data, target)),
   ma: (command, args = {}, timeoutMs) => maCall(command, args, timeoutMs),
-  bridge: (path, body) => bridgePost(path, body),
+  bridge: (path, body) => inOrder('bridge', () => bridgePost(path, body)),
   http: async (method, url, { timeoutMs = 10_000 } = {}) => {
     const r = await fetch(url, { method, signal: AbortSignal.timeout(timeoutMs) });
     const text = await r.text();
