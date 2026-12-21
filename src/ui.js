@@ -2909,7 +2909,10 @@ export function uiGuidata({ peek } = {}) {
   // 21 Dec: the pick-up jump's answer: not the screen being left, but the values of the one the remote is sent to
   const pick = S.backPush?.pickup && S.backPush.from === S.cur ? S.backPush.pickup : null;
   if (pick) { try { if (syncBuilt(pick, t, parts, { n: 0, max: 2 })) waiting = true; } catch (e) { logger(`pickup values failed: ${e.message}`); } }
-  if (SCREENS[S.cur] && !pick) {
+  // Q3 (21 Dec): the remote is passing through the usual parent on its way to a corrective BACK jump: nothing of the
+  // parent's (layout, values, pictures) goes, nor anything for other screens; the jump comes in this answer or the next
+  const transit = !!(S.backPush?.okOn && S.backPush.via === S.cur && S.backPush.to !== S.cur);
+  if (SCREENS[S.cur] && !pick && !transit) {
     let areas = [], size = 0;
     const flat = uiOptions().has('noinplace'); // the old way: the whole content on every change
     try { areas = liveParts(S.cur); } catch (e) { logger(`content ${S.cur} failed: ${e.message}`); }
@@ -2958,7 +2961,7 @@ export function uiGuidata({ peek } = {}) {
   // Round 11, `warmup` in ui-options: after a reload every main screen's layout and pictures are sent ahead (warmStep),
   // one thing an answer, only once the remote has been left alone for 5 s. While a run is on and the remote idle it
   // takes the place of ahead(); within 5 s of a key ahead() works as before, unless a warm-up picture is on its way.
-  const quiet = !held && !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
+  const quiet = !held && !transit && !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
   const w = warmRun(t), checking = S.wake && !S.wake.said;
   let pdid = false;
   if (PREDICT() && quiet && !checking && !w?.curs?.length) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
@@ -3004,13 +3007,18 @@ export function uiGuidata({ peek } = {}) {
   const vbUp = VOLBAR && !VB.hidden && t - (lastAt.get('pwlong') ?? 0) > 5000;
   const hp = vbUp ? 'HidePopup();' : '';
   if (VOLBAR && !VB.hidden && !vbUp) VB.hidden = true;
-  if (S.backPush && bp.back && bp.tries && (bp.tries >= 3 || Date.now() - bp.servedAt < 2500)) {
+  // Q2 (21 Dec): a corrective jump served within ~135 ms of the key was lost: the remote was still sliding to the usual
+  // parent, whose onLoad came after. It now waits for that onLoad (S.cur === via) or 250 ms; one served before the
+  // parent's onLoad is served again in the first answer after it, not 2.5 s later.
+  const early = !!(S.backPush && bp.okOn && !bp.tries && S.cur !== bp.via && Date.now() - bp.at < 250);
+  const reParent = !!(S.backPush && bp.okOn && bp.tries && bp.tries < 3 && !bp.reParent && bp.servedOn !== bp.via && S.cur === bp.via);
+  if (S.backPush && bp.back && (early || (bp.tries && !reParent && (bp.tries >= 3 || Date.now() - bp.servedAt < 2500)))) {
     // served and not yet confirmed: wait (the poke below keeps the remote polling)
     if (!o.has('nopoke')) { if (Date.now() - S.pokeAt >= 2000) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); } parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`); }
   } else if (S.backPush) {
     parts.push(`<pushAction actionID="${++S.pokeId + Math.floor(Date.now() / 1000)}" callback="${hp}ChangeScreen('${bp.id}',${bp.dir ?? (bp.fwd ? 1 : -1)})"/>`);
     if (hp) VB.hidden = true;
-    if (bp.back) { bp.tries++; bp.servedAt = Date.now(); logger(`back: ${bp.okOn ? 'corrective ' : ''}jump to ${bp.id} served ${Date.now() - (bp.first ?? bp.at)} ms after the key${bp.tries > 1 ? ` (again, ${bp.tries}x)` : ''}`); }
+    if (bp.back) { bp.tries++; bp.servedAt = Date.now(); if (reParent) bp.reParent = true; bp.servedOn = S.cur; logger(`back: ${bp.okOn ? 'corrective ' : ''}jump to ${bp.id} served ${Date.now() - (bp.first ?? bp.at)} ms after the key${bp.okOn ? ` on ${S.cur}` : ''}${bp.tries > 1 ? ` (again, ${bp.tries}x${reParent ? `: the first went before ${bp.via}'s onLoad` : ''})` : ''}`); }
     else S.backPush = null;
   } else if (ixTo) {
     parts.push(`<pushAction actionID="${++S.pokeId + Math.floor(Date.now() / 1000)}" callback="${hp}ChangeScreen('${ixTo}',0)"/>`);
@@ -3163,7 +3171,9 @@ export function uiAction(id) {
     S.back = { at: t0, from: verb, to: to.name, local: true };
     if (to.name !== usual) {
       st.pop(); S.backFix = { via: usual, to: to.name, until: t0 + 10_000 };
-      S.backPush = { id: vidV(to.name, k, INSTANT ? viaWanted(to.name) : null), at: t0, back: true, okOn: [verb, usual], to: to.name, tries: 0 };
+      // Q3 (21 Dec): direction 0 (the slide from the usual parent to the real way back is not a step back); `via`: the
+      // usual parent the remote passes through on its own (Q2: the jump waits for its onLoad, see below)
+      S.backPush = { id: vidV(to.name, k, INSTANT ? viaWanted(to.name) : null), at: t0, back: true, okOn: [verb, usual], via: usual, dir: 0, to: to.name, tries: 0 };
     }
     // 16 Dec: no same-screen row correction any more. The stack's row for Home is often stale (k 0), so it pulled
     // focus from the Library row back up to the hero, twice (the retry), and BACK felt like it needed more taps.

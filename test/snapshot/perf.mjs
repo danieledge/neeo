@@ -54,6 +54,25 @@ const checks = {
     const b = a.replace('font="brico28"', 'font="geist22"');
     return { same: ui.uiAreaDiff(a, a), diff: ui.uiAreaDiff(a, b), added: ui.uiAreaDiff(a, a.replace('</screenContent>', '<button x="1"/></screenContent>')) };
   },
+  // Q2 / Q3: BACK on Now playing reached from the Library: the remote goes to the usual parent (Home) by itself; the
+  // corrective jump to the Library waits for Home's onLoad (or 250 ms), goes with direction 0, and Home's content is
+  // not sent meanwhile; a jump served before Home's onLoad is served again in the first answer after it
+  backfix() {
+    const go = (a) => { ui.uiAction(a); advance(300); return ui.uiGuidata(); };
+    go('zzon.home.0'); advance(3000); ui.uiGuidata(); go('zzon.lib.0'); advance(3000); ui.uiGuidata(); go('zzon.np.0'); advance(3000); ui.uiGuidata();
+    ui.uiAction('zzbl.np'); advance(100);
+    const at100 = ui.uiGuidata();                      // 100 ms after the key, Home's onLoad not in yet
+    ui.uiAction('zzon.home.0'); advance(50);
+    const onHome = ui.uiGuidata();                     // Home's onLoad came: the jump now
+    // the other case: no poll before 250 ms, the jump served on np, then Home's onLoad: served again at once
+    go('zzon.lib.0'); advance(3000); ui.uiGuidata(); go('zzon.np.0'); advance(3000); ui.uiGuidata();
+    ui.uiAction('zzbl.np'); advance(300);
+    const late = ui.uiGuidata();                       // 300 ms, still on np: served
+    ui.uiAction('zzon.home.0'); advance(100);
+    const again = ui.uiGuidata();
+    const jump = (x) => /ChangeScreen\('zlib[^']*',0\)/.test(x);
+    return { early: jump(at100), onHome: jump(onHome), homeContent: /zhome_live/.test(onHome), late: jump(late), again: jump(again), againContent: /zhome_live/.test(again) };
+  },
   // F1: while a firmware install is due or under way (setUiHold) no warm-up layouts or pictures go; uiHeavyAt follows
   hold() {
     ui.uiAction('zzon.home.0'); advance(1000); ui.uiGuidata();

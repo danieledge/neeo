@@ -258,3 +258,9 @@ test('Q5: a rebuilt area says which element differs (and which attributes)', () 
   assert.match(r.diff, /^element 2 of 4\/4 textView#h1 -> textView#h1 \[font: brico28 -> geist22\]/);
   assert.match(r.added, /^element 4 of 4\/5 \/screenContent -> button/);
 });
+
+test('Q2 / Q3: a corrective BACK jump waits for the usual parent\'s onLoad, slides 0, skips the parent\'s content', () => {
+  const r = perf(['backfix']).results.backfix;
+  console.log('# backfix', JSON.stringify(r));
+  assert.deepEqual(r, { early: false, onHome: true, homeContent: false, late: true, again: true, againContent: false });
+});
