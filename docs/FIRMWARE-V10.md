@@ -63,6 +63,9 @@ Each build that should install itself carries its own version (v10 = 0.54.10, la
 | Crash guard | for 20 minutes after a trigger, query-less gui_xml fetches are not counted as boots (an install restarts twice) |
 | Done | a start that reports the offered version ends the window; from then on the remote is offered what it runs |
 | Going back | offer an older build (fw-patch) whose version differs, e.g. stock (0.53.8): it installs the same way, on the dock |
+| What fw-patch offers (21 Dec) | a build word (`on`, `v2` … `v10`) or the word **`stock`**. Anything else (no file, unreadable, empty, `off`, a typo) offers **nothing**: the remote keeps the build it runs. Before, those meant stock, so a v10 remote on its dock installed stock by itself |
+| Files checked first (21 Dec) | an install starts only for a build whose files pass the same checks as the firmware paths (standalone: data/firmware/stock + the build, `fwGate`); until then the setup page says "checking the firmware files" or why they fail |
+| Running version unknown (21 Dec) | fw-auto.json lost or torn: the version of the build data/brain/fw-running names (v10 = 0.54.10), not 0.53.8, which would start the update path at every poll. fw-auto.json is written whole (temp file + rename) |
 
 The setup page shows offered and running build with their versions, whether the next build installs by itself and,
 if it waits, why ("waiting for the remote to sit on its dock"). Switch: "Install firmware by itself".
@@ -88,6 +91,11 @@ recorded v10 as running, after which guidata and the manifest both said 0.54.10.
   so there anything relayed by prod counts as the remote: keep that switch for short dev sessions.
 
 ## 4. Use
+
+data/brain/fw-patch words: `v10` (or another build) = offer that build; `stock` = offer stock (going back); anything
+else, `off` included, = offer nothing (what is served if the remote asks by itself is still stock). data/brain/fw-auto
+`off` stops installs by themselves altogether.
+
 
 1. Copy `data/firmware/v10` to the NAS; `echo v10 > data/brain/fw-patch` there.
 2. Leave the remote on its dock. Within a few minutes of it going to sleep it downloads v10, restarts and installs.

@@ -14,6 +14,7 @@
 import { lf } from './timefmt.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeAtomic } from './safefile.js';
 import { execFile } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import { ha } from './ha.js';
@@ -108,7 +109,15 @@ function exec(a) {
   }
   if (isDry()) { logger(`dry-run ${a}`); dryHook?.(a); return Promise.resolve(); }
   logger(`run ${a}`);
-  return run(a).catch((e) => { logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); });
+  return run(a).catch((e) => { logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
+}
+/** 21 Dec (reliability review): a failed action used to show nothing on the remote; now a short line says so. */
+function failedText(a) {
+  if (/^(music|play|playfrom|queue|room\.|spotify|all\.pause)/.test(a)) return 'Music did not respond';
+  if (/^(atv|tv\.)/.test(a)) return 'The TV did not respond';
+  if (/^(light|lights|scene|hscene)/.test(a)) return 'The lights did not respond';
+  if (/^door/.test(a)) return 'The doorbell did not respond';
+  return 'That did not work';
 }
 setRunner(exec); // Now Playing's transport and volume go the same way
 /** Round 17, `instant`: an action failed, so no optimistic state may stand (the twin's overlay and the live area then
@@ -273,7 +282,7 @@ let searchRecent = (() => { try { return JSON.parse(readFileSync(RECENT_FILE, 'u
 function searchPicked(it) {
   const keep = { uri: it.uri, name: it.name, sub: it.sub, type: it.type, image: it.image, from: it.from };
   searchRecent = [keep, ...searchRecent.filter((x) => x.uri !== it.uri)].slice(0, 12);
-  try { writeFileSync(RECENT_FILE, JSON.stringify(searchRecent)); } catch { /* read-only: kept in memory */ }
+  try { writeAtomic(RECENT_FILE, JSON.stringify(searchRecent)); } catch { /* read-only: kept in memory */ }
 }
 function searchIdle() {
   const seen = new Set(), out = [];
@@ -1677,6 +1686,9 @@ const SCREENS = {
     }
   }
 };
+// 21 Dec (reliability review): no prototype, so an action naming `constructor` or `toString` (anyone on the LAN can
+// send one over UDP) is not taken for a screen; SCREENS[verb] is the only check the actions make
+Object.setPrototypeOf(SCREENS, null);
 // Phase 3: the Rooms screen, for a house with several rooms (config `rooms`). A row a room; OK makes it the remote's
 // room and goes back to Home. Home's row `rooms` opens it; with `home.ch: rooms` CH+ / CH- move between rooms on Home.
 const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);
@@ -1797,13 +1809,13 @@ const RADIO = new URL('../data/brain/radio', import.meta.url);
 const DOCK = new URL('../data/brain/dock-awake', import.meta.url);
 export const dockAwake = () => { try { return readFileSync(DOCK, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function dockSet(on) {
-  writeFileSync(DOCK, on ? 'on\n' : 'off\n');
+  writeAtomic(DOCK, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
 }
 export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
 export function radioSet(on) {
-  writeFileSync(RADIO, on ? 'on\n' : 'off\n');
+  writeAtomic(RADIO, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
 }
@@ -2037,7 +2049,7 @@ function instantBack(t) {
 export function uiGuiXml({ keepTheme = false } = {}) {
   // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
   // 20 Dec: also on a reconnect (brain.js): the remote keeps the page it has, so the pictures keep matching it
-  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeFileSync(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
+  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeAtomic(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
   const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
   INSTANT_ACTS.clear();
   for (const [name, d] of Object.entries(SCREENS)) {
@@ -2346,7 +2358,10 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
 }
 const urlIn = (xml) => (xml ? / image="(neeo\/c\/[0-9a-f]{16})"/.exec(xml)?.[1] ?? null : null);
 /** May this picture be sent ahead of need? Not one the remote has or was offered in the last ten minutes. */
-const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); return true; };
+const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t); return true; };
+// 21 Dec (reliability review): S.offered was emptied only by a reload, and a remote can go weeks without one; an entry
+// older than 10 minutes no longer holds anything back, so those go once there are many
+function pruneOffered(t) { for (const [u, at] of S.offered) if (t - at >= 600_000) S.offered.delete(u); }
 /** The pictures the next press of PLAY/PAUSE or NEXT will show, most wanted first (three go out an answer):
  *  the other face of the amber circle; on Home the hero card in the other play state, and for the next queue item the
  *  hero card and the Music tile ("N up next"); Now playing's cover of the next item (sharp: the radio is idle now).
@@ -2602,7 +2617,7 @@ function predictStep(t, parts) {
     if (S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || isCamPic(u)) continue;
     const c = picClass(u);
     if (!c || hasCount(c) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
-    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t);
+    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
     parts.push(`<element key="kn0" type="image">${u}</element>`);
     logger(`predict: ${PF.name}.${PF.k} rested ${t - PF.at} ms: picture ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
     return true;
@@ -2662,7 +2677,7 @@ function warmStep(w, t, parts) {
       const c = picClass(u);
       if (!c) continue;
       if (w.full.has(c) || hasCount(c) >= WARM_CAP[c]) { w.capped++; continue; }
-      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t);
+      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
       parts.push(`<element key="kn0" type="image">${u}</element>`);
       logger(`warmup picture ${name} ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
       return true;

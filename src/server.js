@@ -8,7 +8,8 @@
 import { ICONS } from './icons.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { flushAll, writeAtomic } from './safefile.js';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
@@ -18,7 +19,7 @@ import { handleImage } from './images.js';
 import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions } from './ui.js';
-import { fwPatchWhich, buildVersion } from './fwpatch.js';
+import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 
@@ -52,13 +53,14 @@ const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PA
  *  running one. `auto`: whether it installs by itself (its version differs from the running one), and if not yet, why. */
 function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
   const running = readText(join(BRAIN_DIR, 'fw-running'));
-  const offeredBuild = fwPatchWhich(), offered = offeredBuild ?? 'stock', want = buildVersion(offeredBuild);
+  // fw-patch naming no build and not `stock` (missing, off, a typo) offers nothing: shown as `none`, never installs
+  const offer = fwPatchOffer(), offered = offer ? offer.build ?? 'stock' : 'none', want = offer ? buildVersion(offer.build) : null;
   const st = fwAuto.state();
-  const canAuto = want !== st.running;
+  const canAuto = !!offer && want !== st.running;
   return { offered, offeredVersion: want, running, runningVersion: st.running,
     served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') },
-    pending: offered !== running ? offered : null,
-    auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
+    pending: offer && offered !== running ? offered : null,
+    auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
 }
 const admin = createAdmin({
   token: process.env.NEEO_ADMIN_TOKEN ?? '',
@@ -80,7 +82,7 @@ const admin = createAdmin({
   fwInstalled: () => {
     const { pending } = fwStatus();
     if (!pending || !/^(stock|on|v\d+w?)$/.test(pending)) return null;
-    writeFileSync(join(BRAIN_DIR, 'fw-running'), `${pending}\n`);
+    writeAtomic(join(BRAIN_DIR, 'fw-running'), `${pending}\n`);
     return pending;
   },
   haStates: () => (ha.connected ? [...ha.states.values()] : null),
@@ -94,7 +96,9 @@ const admin = createAdmin({
 });
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  // a request target new URL() can't read (`//[`) used to throw here, outside the try, and end the process
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { return json(res, 400, { error: 'bad request' }); }
   try {
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin.handle(req, res, url);
     if (await handleImage(req, res, url)) return;
@@ -138,6 +142,16 @@ const server = http.createServer(async (req, res) => {
     json(res, 500, { error: e.message });
   }
 });
+
+// 21 Dec (reliability review): a stray rejection (a background job's promise nobody waits for) is logged and the
+// server goes on; Node 22 would otherwise end the process. An uncaught exception may have left state half-changed,
+// so it ends the process after the log line, and the supervisor (compose restart) starts it again.
+process.on('unhandledRejection', (e) => console.error('[neeo] unhandled rejection (kept running):', e));
+process.on('uncaughtException', (e) => { console.error('[neeo] uncaught exception, exiting for a restart:', e); process.exit(1); });
+// Stopping (docker stop, compose up, Ctrl-C): debounced saves are written first (card-specs.json), then a clean exit.
+// Node as PID 1 ignored SIGTERM, so every stop waited 10 s for a SIGKILL that could cut a write in half.
+process.on('exit', flushAll);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { console.log(`[neeo] ${sig}: stopping`); process.exit(0); });
 
 startHa();
 startBrain();

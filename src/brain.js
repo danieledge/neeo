@@ -12,6 +12,7 @@ import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
@@ -20,7 +21,7 @@ import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN } from './config.js';
-import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
+import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
 export { lz4Block, to4zl } from './fourzl.js';
@@ -66,7 +67,7 @@ function switchText(file) {
   switchCache.set(file.href, { at: now, text });
   return text;
 }
-function switchWrite(file, text) { switchCache.delete(file.href); writeFileSync(file, text); }
+function switchWrite(file, text) { switchCache.delete(file.href); writeAtomic(file, text); }
 const STANDALONE = new URL('../data/brain/standalone', import.meta.url);
 export const standalone = () => {
   if (process.env.NEEO_STANDALONE === '1') return true;
@@ -84,12 +85,13 @@ function keepGuilog(req) {
 
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
 const seenHeaders = new Set();
-function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}) {
+function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback = null) {
   const t0 = Date.now();
   if (host === REAL_BRAIN) keepGuilog(req);
   const sig = `${req.httpVersion} ${JSON.stringify(req.headers)}`;
-  if (!seenHeaders.has(sig)) { seenHeaders.add(sig); log(`req headers ${req.socket.remoteAddress} HTTP/${sig}`); }
-  const up = http.request({ host, port: 3000, method: req.method, path: req.url, headers: { ...req.headers, host: `${host}:3000`, ...extra }, timeout: 20_000 }, (r) => {
+  // (capped: a Range or a Content-Length makes each request's set of headers a new one)
+  if (!seenHeaders.has(sig)) { if (seenHeaders.size >= 200) seenHeaders.clear(); seenHeaders.add(sig); log(`req headers ${req.socket.remoteAddress} HTTP/${sig}`); }
+  const up = http.request({ host, port: 3000, method: req.method, path: req.url, headers: { ...req.headers, host: `${host}:3000`, ...extra }, timeout: fallback ? 8000 : 20_000 }, (r) => {
     const parts = [];
     r.on('data', (c) => parts.push(c));
     r.on('end', () => {
@@ -123,6 +125,7 @@ function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}) {
   up.on('error', (e) => {
     log(`http ${req.socket.remoteAddress} ${req.method} ${req.url} -> relay error ${e.message}`);
     if (res.headersSent) { res.destroy(); return; }
+    if (fallback && req.method === 'GET') { fallback(e); return; } // the dev box is away: answered here (handle)
     // the brain is away: the boot steps we can answer ourselves are answered (not firmware: that has its own path)
     if (!transform && host === REAL_BRAIN && localAnswer(req, res, new URL(req.url, 'http://x'))) { log(`  answered locally instead`); return; }
     res.writeHead(502).end();
@@ -287,12 +290,43 @@ function checkGuidata(xml) {
 const FW_AUTO_SWITCH = new URL('../data/brain/fw-auto', import.meta.url);
 export const fwAuto = createFwAuto({
   file: new URL('../data/brain/fw-auto.json', import.meta.url), log: (l) => log(l),
-  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } }
+  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } },
+  servable: (build) => fwServable(build),
+  // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
+  fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } }
 });
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
-export function fwAutoSet(on) { writeFileSync(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
-/** The offered build (data/brain/fw-patch; null = stock) and the version it carries. */
-const offered = () => { const build = fwPatchWhich(); return { build, want: buildVersion(build) }; };
+export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
+/** The build offered for an install by itself (data/brain/fw-patch: a build word, or `stock` = build null) and the version
+ *  it carries; want null when fw-patch names neither (missing, `off`, a typo): nothing is offered (fwpatch.js fwPatchOffer). */
+const offered = () => { const o = fwPatchOffer(); return o ? { build: o.build, want: buildVersion(o.build) } : { build: null, want: null }; };
+// 21 Dec (reliability review): an install is started only for a build whose files pass the same checks the firmware
+// paths make, so the remote is never sent into an update that then gets a refused (404) manifest. Checked in the
+// background when an install would otherwise start (the remote asleep on its dock), kept 10 minutes.
+let servable = { build: undefined, at: 0, ok: null, why: '', busy: false };
+function fwServable(build) {
+  if (build === 'stock') build = null; // fwauto names stock so
+  if (servable.build === build && servable.ok !== null && Date.now() - servable.at < 600_000) return servable.ok ? null : servable.why;
+  if (!servable.busy) {
+    servable.busy = true;
+    fwCheckServable(build).then(() => ({ ok: true, why: '' }), (e) => ({ ok: false, why: `its firmware files do not pass the checks (${e.message})` }))
+      .then((r) => { servable = { build, at: Date.now(), busy: false, ...r }; log(`firmware: ${build ?? 'stock'} ${r.ok ? 'can be served: an install may start' : r.why}`); });
+  }
+  return 'checking the firmware files';
+}
+async function fwCheckServable(build) {
+  if (!standalone()) {
+    // with a brain, its files are checked when the remote asks (serveFw); here only that the build is ours and verified
+    if (build && loadPatched(build).verify?.passed !== true) throw new Error('the offline verification has not passed');
+    return;
+  }
+  const stock = readFileSync(new URL('neeo.xml', STOCK_DIR), 'latin1');
+  const folder = /<f>\/([0-9a-f]{40})\//.exec(stock)?.[1];
+  if (!folder) throw new Error('no stock manifest');
+  if (build) { await fwGate({ get: localFw, manifestPath: `/${folder}/neeo.xml`, ...loadPatched(build) }); return; }
+  parseManifest(stock);
+  for (const [f, kind] of [['neeo_release.bin', 'app'], ['recovery_release.bin', 'recovery'], ['bootloader_release.bin', 'bootloader']]) checkStockFile(kind, await localFw(`/${folder}/${f}`));
+}
 /** A manifest (Buffer) with the <v> the remote should see now (fwauto: the offered one only in an install window). */
 function manifestNow(buf, want, ip) {
   const v = fwAuto.manifestVersion(want, ip);
@@ -366,7 +400,7 @@ let seenWritten = 0;
 function seenSave(force = false) {
   if (!force && Date.now() - seenWritten < 60_000) return;
   seenWritten = Date.now();
-  try { writeFileSync(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
+  try { writeAtomic(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
 }
 /** The remote started its app (a gui_xml with its serial and versions): kept for the setup page.
  *  21 Dec: a start after a download does NOT mean the download runs. A same-version image only lands in /flash; the
@@ -382,7 +416,7 @@ function remoteBooted(url) {
   if (build) try {
     const file = new URL('../data/brain/fw-running', import.meta.url);
     let was = ''; try { was = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
-    if (was !== build) { writeFileSync(file, `${build}\n`); log(`firmware: the remote runs ${build} (app version ${v}; was ${was || 'not known'})`); }
+    if (was !== build) { writeAtomic(file, `${build}\n`); log(`firmware: the remote runs ${build} (app version ${v}; was ${was || 'not known'})`); }
   } catch { /* read-only */ }
 }
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
@@ -413,7 +447,7 @@ function oursAction(id) {
 // server while the brain is away. (Not the captured stock files: their projectId may be an older one.)
 const LAST_GUI = new URL('../data/brain/last-brain-gui.xml', import.meta.url), LAST_DATA = new URL('../data/brain/last-brain-guidata.xml', import.meta.url);
 const readLast = (f) => { try { return readFileSync(f, 'utf8') || null; } catch { return null; } };
-const writeLast = (f, x) => { try { writeFileSync(f, x, { mode: 0o600 }); } catch { /* only a fallback */ } };
+const writeLast = (f, x) => { try { writeAtomic(f, x, { mode: 0o600 }); } catch { /* only a fallback */ } };
 let brainData = readLast(LAST_DATA), brainDataAt = 0, brainDataPending = null;
 async function brainGuidata(path) {
   if (standalone()) { if (!brainData) throw new Error('standalone, but no data/brain/last-brain-guidata.xml'); return brainData; }
@@ -453,6 +487,35 @@ const IDLE_LOG_EVERY = 60, idleLog = { skipped: 0, cur: null };
 // 21 Dec: how long the event loop was held up since the last poll line (perf_hooks): p99 and the worst, in ms
 const loopDelay = monitorEventLoopDelay({ resolution: 10 }); loopDelay.enable();
 const loopNote = () => { const r = ` loop p99 ${Math.round(loopDelay.percentile(99) / 1e6)} max ${Math.round(loopDelay.max / 1e6)}ms`; loopDelay.reset(); return r; };
+// 21 Dec (reliability review): in standalone there is no brain interface to fall back on, so a failure while building
+// our answer used to be a 404: at a boot the remote had no interface, and a guidata whose content failed left layouts
+// counted as sent that never left. Now: the last gui_xml that built is served again (kept in
+// data/brain/last-good-gui.xml, mode 600: it holds the brain's file), and a guidata answer goes out without our part
+// (which is then sent again: uiLost), with a log line at most once a minute.
+const LAST_GOOD_GUI = new URL('../data/brain/last-good-gui.xml', import.meta.url);
+let lastGoodGui = readLast(LAST_GOOD_GUI), oursFailedAt = 0;
+export function buildGuiOrLast(brainXml, opts) {
+  try {
+    const xml = buildOursGui(brainXml, opts);
+    if (xml !== lastGoodGui) { lastGoodGui = xml; writeAtomicAsync(LAST_GOOD_GUI, xml, { mode: 0o600 }).catch(() => {}); }
+    return xml;
+  } catch (e) {
+    if (!lastGoodGui) throw e;
+    log(`OUR GUI_XML DID NOT BUILD (${e.message}): serving the last one that did (data/brain/last-good-gui.xml). Fix the cause.`);
+    return lastGoodGui;
+  }
+}
+function oursFailed(e) {
+  if (Date.now() - oursFailedAt > 60_000) { oursFailedAt = Date.now(); log(`OUR GUIDATA FAILED (${e.message}): answered without our content, which is sent again`); }
+  try { uiLost(); } catch { /* only a resend */ }
+  return '';
+}
+/** The guidata answer: the brain's, our part after its screenContent; if the checks refuse our part, without it. */
+export function guidataBody(brain, reload, ours) {
+  const at = (o) => Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + o + '</update>')));
+  try { return { body: at(ours), ours }; } catch (e) { if (!ours) throw e; oursFailed(e); return { body: at(''), ours: '' }; }
+}
+
 async function serveOurs(req, res, url) {
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
@@ -472,7 +535,7 @@ async function serveOurs(req, res, url) {
     // 20 Dec (black corners round the Home banner at dusk): a reconnect does not make the remote apply a new layout,
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
-    const xml = buildOursGui(brainXml, { keepTheme: reconnect });
+    const xml = buildGuiOrLast(brainXml, { keepTheme: reconnect });
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); } } // the remote's fresh GUI starts on Home with empty live areas
     send(res, 'text/xml; charset=utf-8', gzipSync(Buffer.from(xml)), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> our gui_xml ${xml.length}B ${Date.now() - t0}ms`);
@@ -485,14 +548,16 @@ async function serveOurs(req, res, url) {
     let brain = dropStalePush(await brainGuidata(url.pathname));
     if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want, req.socket.remoteAddress)); }
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
-    const ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : '';
+    let ours;
+    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : ''; }
+    catch (e) { ours = oursFailed(e); }
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
     const asked = !local(req) && existsSync(RELOAD_NOW);
     if (asked) { try { unlinkSync(RELOAD_NOW); } catch { /* gone */ } log('reload-now: ReloadGUI() sent to the remote'); }
     const reload = asked || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
     if (reload) { reloadPending = false; log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
-    const body = Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + ours + '</update>')));
+    let body; ({ body, ours } = guidataBody(brain, reload, ours));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
     send(res, 'text/xml; charset=utf-8', body);
@@ -609,7 +674,7 @@ async function serveFw(req, res, url, build) {
   let gate;
   try { gate = await fwState(url.pathname.slice(0, 41), build); }
   catch (e) {
-    log(`FW-PATCH REFUSED (${kind}, asked by ${who}): ${e instanceof FwRefused ? e.message : `check failed: ${e.message}`}. RELAYING THE BRAIN'S STOCK FIRMWARE UNTOUCHED. Set data/brain/fw-patch to off until this is understood.`);
+    log(`FW-PATCH REFUSED (${kind}, asked by ${who}): ${e instanceof FwRefused ? e.message : `check failed: ${e.message}`}. RELAYING THE BRAIN'S STOCK FIRMWARE UNTOUCHED. Until this is understood, empty data/brain/fw-patch (the remote then keeps the build it runs; the word stock would install stock) or set data/brain/fw-auto to off.`);
     return false;
   }
   log(`FW-PATCH ${kind} for ${who} [build ${build}]: checks passed (version ${gate.paths.v}, rcrc ${gate.paths.rcrc} and bcrc ${gate.paths.bcrc} stock, recovery and bootloader bytes stock) -> ${kind === 'neeo.xml' ? `manifest with crc ${gate.crc} (the brain's has ${gate.paths.crc})` : kind === 'neeo_release.bin' ? `PATCHED app image, crc ${gate.crc}` : 'the brain\'s stock file, compared byte for byte'}`);
@@ -723,14 +788,31 @@ export function brainStatus() {
 // :3201 untouched. tools/brain-switch flips it. A request that already came through a switch is never sent on again.
 const UPSTREAM = new URL('../data/brain/upstream', import.meta.url);
 export const upstream = () => switchText(UPSTREAM)?.trim().split(/\s/)[0] || null;
-let upLogged = null;
+let upLogged = null, upDownAt = 0;
+/** The upstream (dev box) failed less than a minute ago: serve the remote here meanwhile. */
+export const upstreamDown = () => Date.now() - upDownAt < 60_000;
 
-async function handle(req, res) {
-  const url = new URL(req.url, 'http://x');
+// 21 Dec (reliability review): a request target such as `//[` made new URL() throw outside any try, an unhandled
+// rejection that took the whole server down. Such a request is answered 400 and nothing else happens.
+export async function handle(req, res, noUpstream = false) {
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, 'Bad Request', ['Content-Length', '0']).end(); return; }
+  // the container's health check (deploy/compose.yml): this process answers on the remote's port
+  if (url.pathname === '/healthz') { res.writeHead(200, 'OK', ['Content-Type', 'text/plain', 'Content-Length', '2']).end('ok'); return; }
   if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
-  if (up && !local(req) && !req.headers['x-neeo-via']) { relayHttp(req, res, undefined, up, { 'x-neeo-via': '1' }); return; }
+  // 21 Dec (reliability review): with the dev box away (stopped, rebooting) every answer was a 502 and the remote was
+  // dead until someone ran brain-switch prod. A failed pass-on is answered here instead, and for a minute after one
+  // everything is served here (no wait on a host that is down); the remote's actions over UDP too.
+  if (up && !noUpstream && !upstreamDown() && !local(req) && !req.headers['x-neeo-via']) {
+    relayHttp(req, res, undefined, up, { 'x-neeo-via': '1' }, (e) => {
+      upDownAt = Date.now();
+      log(`upstream ${up} failed (${e.message}): served here, and everything for the next minute`);
+      handle(req, res, true).catch((err) => { log(`local answer after upstream failure: ${err.message}`); if (!res.headersSent) res.writeHead(502).end(); });
+    });
+    return;
+  }
   if (req.method === 'GET' && FW_PATH.test(url.pathname)) {
     // from this machine only: ?zzfwpatch=1 previews the first build (poc), ?zzfwpatch=v2 the v2 build, whatever the switch says
     const pv = local(req) ? url.searchParams.get('zzfwpatch') : null;
@@ -793,6 +875,26 @@ export function onDoorbell(p) {
   radioJump(DOOR_SCREEN).catch((e) => log(`radio jump failed: ${e.message}`));
 }
 
+/** One datagram from :3201. 21 Dec (reliability review): a failed send (an upstream name that does not resolve, an
+ *  unreachable host) used to be an 'error' event nobody listened to, and an action that threw here (a switch file that
+ *  could not be written) was uncaught: either ended the process. Both are now a line in the log. */
+export function onUdp(msg, from, out) {
+  try {
+    const text = msg.toString('utf8');
+    const id = text.trim().split('/').pop();
+    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
+    const m = mode();
+    // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
+    if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);
+    else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
+    // TriggerAction ids starting zz are ours and never reach the brain
+    const up = upstream();
+    if (up && !upstreamDown()) { out.send(msg, 3201, up, (e) => { if (e) log(`udp to ${up}:3201 failed: ${e.message}`); }); return; }
+    if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
+    if (!standalone()) out.send(msg, 3201, REAL_BRAIN, (e) => { if (e) log(`udp to ${REAL_BRAIN}:3201 failed: ${e.message}`); });
+  } catch (e) { log(`udp ${from?.address} failed: ${e.message}`); }
+}
+
 export function startBrain() {
   const srv = http.createServer(handle);
   // as the brain's nginx: an idle connection stays open 75 s (Node's 5 s would drop it between the remote's polls)
@@ -827,20 +929,8 @@ export function startBrain() {
 
   const udp = dgram.createSocket('udp4');
   const out = dgram.createSocket('udp4');
-  udp.on('message', (msg, from) => {
-    const text = msg.toString('utf8');
-    const id = text.trim().split('/').pop();
-    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
-    const m = mode();
-    // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
-    if (id !== 'zzpoke') log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`);
-    else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
-    // TriggerAction ids starting zz are ours and never reach the brain
-    const up = upstream();
-    if (up) { out.send(msg, 3201, up); return; }
-    if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
-    if (!standalone()) out.send(msg, 3201, REAL_BRAIN);
-  });
+  udp.on('message', (msg, from) => onUdp(msg, from, out));
+  out.on('error', (e) => log(`udp send failed: ${e.message}`));
   udp.on('error', (e) => console.warn('[brain] :3201', e.message));
   udp.bind(3201, '0.0.0.0', () => console.log(`[brain] udp :3201${standalone() ? ' (standalone)' : ` -> ${REAL_BRAIN}:3201`}`));
 }

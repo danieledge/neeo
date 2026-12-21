@@ -1,7 +1,8 @@
 // The room the remote is on, kept over a restart (Phase 4; left over from Phase 3): data/brain/room holds the room's
 // name (a name, not a number, so reordering `rooms:` in the config cannot land the remote in another room). A name the
 // config no longer has, or no file, is the first room.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { writeAtomic } from './safefile.js';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,7 +20,7 @@ export function savedRoom(names, file = ROOM_FILE) {
 export function saveRoom(name, file = ROOM_FILE) {
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${name}\n`);
+    writeAtomic(file, `${name}\n`);
     return true;
   } catch { return false; }
 }

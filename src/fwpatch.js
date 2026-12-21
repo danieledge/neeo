@@ -215,12 +215,23 @@ const DIR = new URL('../data/', import.meta.url);
  *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
  *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd), `v9` = data/firmware/v9 (v8 with the
  *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10). Anything
- *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
+ *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
+ *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
 export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
 export const fwPatchOn = (file) => fwPatchWhich(file) !== null;
+/** 21 Dec (reliability review): what fw-patch offers for an install by itself (fwauto.js). { build }: a build folder, or
+ *  build null for the explicit word `stock`. null when the file names neither: missing, unreadable, empty, `off` or a
+ *  word it does not know. null offers nothing, so the remote keeps the build it runs. Before, all of those meant stock,
+ *  and a remote on v10 left on its dock installed stock firmware by itself (blank icons, no dock or radio patches). */
+export function fwPatchOffer(file = new URL('brain/fw-patch', DIR)) {
+  let w;
+  try { w = readFileSync(file, 'utf8').trim(); } catch { return null; }
+  if (w === 'stock') return { build: null };
+  return Object.hasOwn(FW_BUILDS, w) ? { build: FW_BUILDS[w] } : null;
+}
 export function loadPatched(build = 'poc') {
   if (!Object.values(FW_BUILDS).includes(build)) refuse(`no such patched build: ${build}`);
   const dir = new URL(`firmware/${build}/`, DIR);

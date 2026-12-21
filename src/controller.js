@@ -129,6 +129,10 @@ export async function startMusic() {
 // ── library cache (lists are browsed page by page) ───────────────────
 const libCache = new Map(); // key -> { at, items }
 const itemIndex = new Map(); // uri -> item (from any list we've shown)
+// 21 Dec (reliability review): both grew for as long as the server ran (an entry per album or artist ever opened, every
+// item of every list): kept to the newest; a dropped one is asked of Music Assistant again when it is needed
+const LIB_MAX = 80, INDEX_MAX = 4000;
+const cap = (map, max) => { while (map.size > max) map.delete(map.keys().next().value); };
 export async function libList(kind) {
   const c = libCache.get(kind);
   if (c && Date.now() - c.at < 5 * 60_000) return c.items;
@@ -137,14 +141,15 @@ export async function libList(kind) {
   else if (kind === 'favourites') items = await ma.favourites(60);
   else items = await ma.library(kind, 240, kind === 'artists' || kind === 'albums' ? 'sort_name' : 'last_played');
   for (const i of items) itemIndex.set(i.uri, i);
-  libCache.set(kind, { at: Date.now(), items });
+  libCache.delete(kind); libCache.set(kind, { at: Date.now(), items });
+  cap(libCache, LIB_MAX); cap(itemIndex, INDEX_MAX);
   return items;
 }
 function dedupe(items) { const s = new Set(); return items.filter((i) => (s.has(i.uri) ? false : s.add(i.uri))); }
 export async function itemInfo(uri) {
   if (itemIndex.has(uri)) return itemIndex.get(uri);
   const i = await ma.getItem(uri);
-  itemIndex.set(uri, i);
+  itemIndex.set(uri, i); cap(itemIndex, INDEX_MAX);
   return i;
 }
 /** A single track or station in full (item_by_uri, read-only): its artists, album and length, which the lists' thin
@@ -192,7 +197,8 @@ export async function itemChildren(uri) {
     items = { tracks: await ma.children(item), albums: [] };
     for (const i of items.tracks) itemIndex.set(i.uri, i);
   }
-  libCache.set(k, { at: Date.now(), items });
+  libCache.delete(k); libCache.set(k, { at: Date.now(), items });
+  cap(libCache, LIB_MAX); cap(itemIndex, INDEX_MAX);
   return items;
 }
 

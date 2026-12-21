@@ -26,7 +26,8 @@
 // 720 k, 1.2 M bytes.
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFile } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { onExitFlush, writeAtomic, writeAtomicAsync } from './safefile.js';
 import { ICONS } from './icons.js';
 import { cameraStill } from './providers/ha.js';
 import { maUrl } from './ma.js';
@@ -55,8 +56,10 @@ const SPECS_FILE = new URL('../data/brain/card-specs.json', import.meta.url);
 try { for (const [h, c] of JSON.parse(readFileSync(SPECS_FILE, 'utf8'))) specs.set(h, c); } catch { /* none yet */ }
 let saveTimer = null;
 function saveSoon() {
-  saveTimer ??= setTimeout(() => { saveTimer = null; writeFile(SPECS_FILE, JSON.stringify([...specs]), { mode: 0o600 }, () => {}); }, 3000).unref();
+  saveTimer ??= setTimeout(() => { saveTimer = null; writeAtomicAsync(SPECS_FILE, JSON.stringify([...specs]), { mode: 0o600 }).catch(() => {}); }, 3000).unref();
 }
+// a save still waiting at exit is written then (a restart used to lose the hashes handed out in its last 3 s)
+onExitFlush(() => { if (!saveTimer) return; clearTimeout(saveTimer); saveTimer = null; writeAtomic(SPECS_FILE, JSON.stringify([...specs]), { mode: 0o600 }); });
 const out = new Map(); // hash -> Promise<{ png, z }>
 const sizes = new Map(); // hash -> bytes held in `out`
 const sources = new Map(); // source -> { at, buf: Promise<Buffer> }
