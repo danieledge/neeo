@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -617,6 +617,27 @@ test('v12 REFUSED: one cave byte changed, the hook undone, or a byte next to a s
   refused(() => checkPatchedImage(hook, app, fake(hook), v.codePatches), /before the ROMFS/);
   const next = reheader(flip(v.patchedImage, 0x7b3cc + 60));
   refused(() => checkPatchedImage(next, app, v.verify, v.codePatches), /before the ROMFS|verification/);
+});
+
+// v13 = v12 with a start-up logo for the 32k picture class (docs/FIRMWARE-V13.md): ROMFS only, plus "0.54.13" in P21
+test('v13: v12\'s pins with P21 carrying 0.54.13, the same code as v12 otherwise, passes the gate; FW_VERSIONS says 0.54.13', async () => {
+  const v = loadPatched('v13'), b = loadPatched('v12');
+  assert.equal(FW_BUILDS.v13, 'v13'); assert.equal(FW_VERSIONS.v13, '0.54.13'); assert.equal(buildVersion('v13'), '0.54.13');
+  assert.deepEqual(v.codePatches.filter((p) => p.at !== 0x853d4), b.codePatches.filter((p) => p.at !== 0x853d4));
+  assert.deepEqual(v.codePatches.filter((p) => p.at === 0x853d4).map((p) => p.new), ['302e35342e313300']);
+  const R = STOCK.romOff;
+  for (let i = 12; i < R; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(i >= 0x853d4 && i < 0x853dc, `code byte ${i} differs from v12`);
+  assert.ok(v.patchedImage.subarray(R + STOCK.romUsed).equals(b.patchedImage.subarray(R + STOCK.romUsed)), 'after the ROMFS: v12\'s');
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.13\0');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v13/build.json')).crc);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot), 'recovery and bootloader: the stock bytes, whatever app is offered');
+  const m = parseManifest(manifestWithVersion(g.manifest.toString('latin1'), '0.54.13'));
+  assert.equal(m.crc, g.crc); assert.equal(m.rcrc, STOCK.recovery.crc); assert.equal(m.bcrc, STOCK.bootloader.crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v12), /before the ROMFS/);   // v12's pins say 0.54.12
+  const logo = JSON.parse(rd('v13/build.json')).logo;
+  assert.ok(logo.decoded_bytes <= 32768 && logo.width * logo.height * 4 === logo.decoded_bytes, 'the logo decodes into the 32k class');
 });
 
 test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {

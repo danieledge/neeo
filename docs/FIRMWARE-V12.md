@@ -312,6 +312,8 @@ What follows from it:
 
 v12's image is exactly v11's size, so it needs the same slots to install.
 
+**Found later (21 Dec, 22:00, FIRMWARE-V13.md §1):** the slot held since v9 is the start-up logo. v9's 200 x 191 logo decodes into a Generic300k slot (the remote's slab report at boot: 3 held on v10, 2 on v7 and v8), shown during the download, so it cannot be evicted. v13 draws it at 90 x 86 (32k class) and is installed through recovery mode.
+
 ## 8. Install and revert (not done; for the owner)
 
 Install, the v11 way:

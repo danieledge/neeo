@@ -119,10 +119,16 @@ CODE_PATCHES.v12 = sorted([...CODE_PATCHES.v11.filter((p) => p.at !== 0x853d4),
     'P28 vsync wait: sleep 1 ms ticks until 2 ms before the vsync, then poll as stock (dead __aeabi_fadd body)'),
   P(0x853d4, '302e35332e380000', '302e35342e313200', 'P21 the app version string "0.53.8" -> "0.54.12" (8-byte slot)')
 ]);
+// v13 = v12 with a smaller start-up logo (docs/FIRMWARE-V13.md, tools/fw/build_v13.py): v9's logo at 90 x 86 decodes to
+// 30 960 bytes (the Generic32k class) instead of 152 800 (a Generic300k slot the start-up screens kept from boot, one of
+// the four the image download needs); ROMFS only, plus its own version "0.54.13". v12's P21 site carries other bytes.
+CODE_PATCHES.v13 = sorted([...CODE_PATCHES.v12.filter((p) => p.at !== 0x853d4),
+  P(0x853d4, '302e35332e380000', '302e35342e313300', 'P21 the app version string "0.53.8" -> "0.54.13" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -222,7 +228,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py or verify_v12.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py or verify_v13.py) has not passed for this exact file');
   return crc;
 }
 
@@ -250,10 +256,11 @@ const DIR = new URL('../data/', import.meta.url);
  *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10), `v11` = data/firmware/v11 (v10 with a 200 ms StateManager
  *  tick, the first poll after a key at once and a 150 ms idle dim, reporting 0.54.11), `v12` = data/firmware/v12 (v11 with
  *  quicker picture wake-ups, no per-tick Wi-Fi RSSI variable and a drawing thread that sleeps until 2 ms before the
- *  vsync, reporting 0.54.12). Anything
+ *  vsync, reporting 0.54.12), `v13` = data/firmware/v13 (v12 with a start-up logo small enough for the 32k picture
+ *  class, reporting 0.54.13). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
