@@ -1859,7 +1859,7 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   out += varRow(y, 'Version', '[[tr2.appversion]]'); y += RH;
   out += row(y, 'Firmware', fw); y += RH;
   out += varRow(y, 'Serial', '[[tr2.deviceserial]]'); y += RH;
-  out += varRow(y, 'Radio', '[[tr2.jn5168version]]'); y += RH;
+  out += varRow(y, 'Radio firmware', '[[tr2.jn5168version]]'); y += RH;
   out += varRow(y, 'Wi-Fi signal (dBm)', '[[tr2.wifi_rssi]]'); y += RH;
   out += tx(P, y, 190, RH, 'Uptime', f, c.ink1).replace('<textView ', `<textView backgroundColor="${page}" `)
     + `<guiClock x="${P + 190}" y="${y}" height="${RH}" width="258" font="${f}" alignment="Right" textColor="${A(c.ink0)}" backgroundColor="${page}" text=""/>`; y += 44;
