@@ -24,7 +24,7 @@ import { img } from './images.js';
 import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
-import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes } from './cards.js';
+import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
@@ -2230,7 +2230,8 @@ function template(id, xml) {
 /** Build every screen's content now, so its cards are rendered before the remote asks (brain.js calls this every
  *  20 s while the remote is about). Not the single-camera screens: they would fetch a snapshot each time. */
 export function uiWarm() {
-  for (const name of Object.keys(SCENES_WARM())) { try { liveParts(name); } catch { /* shown when the screen is opened */ } }
+  // 21 Dec: their cards wait behind any the remote needs sooner (cards.js withPriority)
+  withPriority(2, () => { for (const name of Object.keys(SCENES_WARM())) { try { liveParts(name); } catch { /* shown when the screen is opened */ } } });
 }
 const SCENES_WARM = () => Object.fromEntries(Object.entries(SCREENS).filter(([n]) => !['cam', 'door'].includes(n) && (n !== 'cams' || S.cur === 'cams')));
 // Screens one press away: their pictures are fetched by the remote ahead of time (a few per poll, while it is idle),
@@ -2379,7 +2380,8 @@ function aheadPics() {
 /** 21 Dec: the values (and up to budget.max pictures, preloaded) of one screen whose layout the remote already has,
  *  so it is current when it opens. For the pick-up's target (in the jump's own answer) and, docked, ahead of a
  *  pick-up. Returns true when a picture is on its way. */
-function syncBuilt(name, t, parts, budget, max = 3000) {
+function syncBuilt(name, t, parts, budget, max = 3000) { return withPriority(1, () => syncBuiltNow(name, t, parts, budget, max)); }
+function syncBuiltNow(name, t, parts, budget, max) {
   let waiting = false, size = 0;
   for (const [id, xml] of liveParts(name)) {
     const { tpl, vars } = template(id, xml);
@@ -2390,7 +2392,8 @@ function syncBuilt(name, t, parts, budget, max = 3000) {
   }
   return waiting;
 }
-function ahead(t, parts) {
+function ahead(t, parts) { return withPriority(1, () => aheadNow(t, parts)); }
+function aheadNow(t, parts) {
   const o = uiOptions(), budget = { n: 0, max: 3 };
   let waiting = false, size = 0, kn = 0;
   const pre = (u) => { if (budget.n < budget.max && offer(u, t)) { budget.n++; parts.push(`<element key="kn${kn++}" type="image">${u}</element>`); } };

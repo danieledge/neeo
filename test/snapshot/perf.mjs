@@ -117,6 +117,33 @@ const checks = {
     setSink(null);
     return out;
   },
+  // A: the 4ZL pixel work in a worker gives the same bytes as on the event loop, and holds the loop up far less
+  async worker() {
+    const { packOff } = await H.mod('fourzl.js'), { pack4zl } = await H.mod('pixels.js');
+    const { monitorEventLoopDelay } = await import('node:perf_hooks');
+    const w = 448, h = 392, img = Buffer.alloc(w * h * 4);
+    let x = 7; for (let i = 0; i < img.length; i++) img[i] = ((i >> 2) % w) / 2 + ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) >>> 27);
+    const same = [];
+    for (const opt of [{}, { dither: true }, { rgb565: true }]) {
+      const a = await packOff(Buffer.from(img), w, h, 4, opt), b = pack4zl(Buffer.from(img), w, h, 4, opt);
+      same.push(a.equals(b));
+    }
+    const stall = async (f) => { const m = monitorEventLoopDelay({ resolution: 1 }); m.enable(); for (let i = 0; i < 4; i++) { await f(); await new Promise((r) => setTimeout(r, 1)); } m.disable(); return m.max / 1e6; };
+    const inline = await stall(async () => pack4zl(Buffer.from(img), w, h, 4, {}));
+    const off = await stall(() => packOff(Buffer.from(img), w, h, 4, {}));
+    return { same, inlineMs: Math.round(inline), workerMs: Math.round(off) };
+  },
+  // A: background renders wait in a queue (at most 2 at a time); a card the remote asks for is drawn at once
+  async priority() {
+    const cards = await H.mod('cards.js');
+    const mk = (i) => cards.card({ w: 200, h: 200, ops: [{ o: 'r', x: 0, y: 0, w: 200, h: 200, c: `#${(0x100000 + i).toString(16)}` }] });
+    const warm = Array.from({ length: 12 }, (_, i) => mk(i));
+    cards.withPriority(2, () => warm.forEach((u) => cards.prewarm(u)));
+    const queued = cards.bgPending();
+    const t = performance.now(); await cards.render(mk(99).split('/').pop()); const askMs = performance.now() - t;
+    while (cards.bgPending()) await new Promise((r) => setTimeout(r, 5));
+    return { queued, askMs: Math.round(askMs) };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

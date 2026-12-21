@@ -16,7 +16,9 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
-import { bus, door } from './controller.js';
+import { bus, door, music } from './controller.js';
+import { ha } from './ha.js';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN } from './config.js';
 import { fwPatchWhich, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
@@ -448,6 +450,9 @@ export function dropStalePush(x, now = Date.now()) {
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
 const IDLE_LOG_EVERY = 60, idleLog = { skipped: 0, cur: null };
+// 21 Dec: how long the event loop was held up since the last poll line (perf_hooks): p99 and the worst, in ms
+const loopDelay = monitorEventLoopDelay({ resolution: 10 }); loopDelay.enable();
+const loopNote = () => { const r = ` loop p99 ${Math.round(loopDelay.percentile(99) / 1e6)} max ${Math.round(loopDelay.max / 1e6)}ms`; loopDelay.reset(); return r; };
 async function serveOurs(req, res, url) {
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
@@ -499,7 +504,7 @@ async function serveOurs(req, res, url) {
     const quiet = !local(req) && !content && !push && ms < 50 && body.length <= 2000 && cur === idleLog.cur;
     if (!quiet || ++idleLog.skipped >= IDLE_LOG_EVERY) {
       const was = quiet ? idleLog.skipped - 1 : idleLog.skipped;
-      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${was ? ` (after ${was} quiet polls not written)` : ''}`);
+      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
       if (!local(req)) { idleLog.skipped = 0; idleLog.cur = cur; }
     }
     return true;
@@ -794,6 +799,15 @@ export function startBrain() {
   srv.keepAliveTimeout = 75_000; srv.headersTimeout = 80_000;
   // our cards for every screen are rendered ahead, so the remote never waits for a render (only while it is about)
   setInterval(() => { if (mode() === 'ours' && oursLoaded && Date.now() - lastPoll < 600_000) uiWarm(); }, 20_000).unref();
+  // 21 Dec: and once at start, as soon as Home Assistant and the music have answered (at most a minute), so the first
+  // screens after a restart do not wait for their cards. At warm-up priority: a fetch from the remote goes first.
+  const t0 = Date.now(), first = setInterval(() => {
+    if (Date.now() - t0 > 60_000) return clearInterval(first);
+    if (mode() !== 'ours' || !ha.states?.size || !music.ok) return;
+    clearInterval(first);
+    try { uiWarm(); log('warm-up at start'); } catch (e) { log(`warm-up at start failed: ${e.message}`); }
+  }, 2000);
+  first.unref();
   // One-step revert: once the remote has run this build's interface for 3 minutes (loaded it and kept polling, no
   // crash guard), keep a copy of the source that produced it in data/brain/good-src/. To go back to it:
   //   cp data/brain/good-src/*.js src/   and restart.

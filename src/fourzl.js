@@ -4,44 +4,10 @@ import { readFileSync } from 'node:fs';
 // then one LZ4 block of the pixels. Compressed like the brain's own (its 100x80 icons are ~2 KB).
 // The remote also decodes baseline JPEG (toJpeg) and PNG; it tells them apart by their first bytes.
 import sharp from 'sharp';
-
-// stride (bytes in a row of pixels): the same place in the row above is tried as a second match candidate, and the
-// longer of the two wins. Rows that repeat (flat areas, pixel-doubled quick pictures) then cost a few bytes each;
-// the output is ordinary LZ4 either way.
-export function lz4Block(src, stride = 0) {
-  // 21 Dec: the output goes into one buffer sized for the worst case (all literals) instead of a JS array a byte at a
-  // time, and the 4-byte reads are inlined: 43 -> 15 ms on a noisy 448 x 392 photo, byte for byte the same output
-  // (test/perf.test.mjs keeps the old encoder to compare with). It runs on the event loop, so this is also how long a
-  // poll can wait behind a picture.
-  const n = src.length, out = Buffer.allocUnsafe(n + Math.ceil(n / 255) + 16), table = new Int32Array(1 << 16).fill(-1);
-  const LAST_LITERALS = 5, MF_LIMIT = 12;
-  const r32 = (i) => (src[i] | (src[i + 1] << 8) | (src[i + 2] << 16) | (src[i + 3] << 24)) >>> 0;
-  let o = 0;
-  const putLen = (len) => { while (len >= 255) { out[o++] = 255; len -= 255; } out[o++] = len; };
-  const mlen = (r, i, cur) => { if (r32(r) !== cur) return 0; let l = 4; while (i + l < n - LAST_LITERALS && src[r + l] === src[i + l]) l++; return l; };
-  let anchor = 0, i = 0;
-  while (i + MF_LIMIT < n) {
-    const cur = r32(i), h = (Math.imul(cur, 2654435761) >>> 16) & 0xffff;
-    let ref = table[h];
-    table[h] = i;
-    let len = ref >= 0 && i - ref <= 65535 ? mlen(ref, i, cur) : 0;
-    if (stride && stride <= 65535 && i >= stride) { const l2 = mlen(i - stride, i, cur); if (l2 > len) { len = l2; ref = i - stride; } }
-    if (len < 4) { i++; continue; }
-    const lit = i - anchor, m = len - 4;
-    out[o++] = ((lit >= 15 ? 15 : lit) << 4) | (m >= 15 ? 15 : m);
-    if (lit >= 15) putLen(lit - 15);
-    src.copy(out, o, anchor, i); o += lit;
-    const off = i - ref;
-    out[o++] = off & 255; out[o++] = off >> 8;
-    if (m >= 15) putLen(m - 15);
-    i += len; anchor = i;
-  }
-  const lit = n - anchor;
-  out[o++] = (lit >= 15 ? 15 : lit) << 4;
-  if (lit >= 15) putLen(lit - 15);
-  src.copy(out, o, anchor, n); o += lit;
-  return Buffer.from(out.subarray(0, o));
-}
+import { Worker } from 'node:worker_threads';
+import { availableParallelism } from 'node:os';
+import { dither565, lz4Block, pack4zl } from './pixels.js';
+export { dither565, lz4Block };
 
 // rgb565: keep only the 5/6/5 bits a 16-bit panel can show; photos then compress a good deal better.
 // bpp 3 (option word `rgb3`, round 12): header byte 13 = 1, the firmware's opaque 3-bytes-a-pixel format, B G R
@@ -52,7 +18,6 @@ export function lz4Block(src, stride = 0) {
 // backdrop) shows bands. A 4x4 ordered (Bayer) dither before the cut to 5/6/5 bits spreads each step over a fine
 // pattern instead. 4ZL only: dithering before JPEG made dark areas blotchy. The flag is part of every picture's URL hash (cards.js,
 // nowplaying.js), so the remote fetches the dithered pictures instead of keeping its cached ones.
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 let dith = { at: 0, on: false };
 export function ditherOn() {
   if (Date.now() - dith.at > 5000) {
@@ -62,13 +27,6 @@ export function ditherOn() {
   }
   return dith.on;
 }
-/** In place: ordered dither of 8-bit channels toward 5/6/5 (channel order does not matter: R and B both have 5 bits). */
-export function dither565(data, w, h, bpp) {
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const t = BAYER[(x & 3) + ((y & 3) << 2)] / 16, i = (y * w + x) * bpp;
-    data[i] = Math.min(255, data[i] + t * 8) & 0xf8; data[i + 1] = Math.min(255, data[i + 1] + t * 8) & 0xf8; /* 17 Dec: green on R/B's 5-bit steps too: its finer 6-bit steps fell out of step with them and tinted dark gradients green and magenta on the device */ data[i + 2] = Math.min(255, data[i + 2] + t * 8) & 0xf8;
-  }
-}
 // 21 Dec: `raw` ({ width, height, channels }) when input is raw pixels (cards.js no longer makes a PNG of a card)
 export async function to4zl(input, w, h, { rgb565 = false, bpp = 4, raw } = {}) {
   if (bpp !== 3 && bpp !== 4) throw new Error(`4ZL: ${bpp} bytes a pixel is not supported`);
@@ -76,13 +34,34 @@ export async function to4zl(input, w, h, { rgb565 = false, bpp = 4, raw } = {}) 
   img = bpp === 3 ? img.flatten({ background: '#000000' }).removeAlpha() : img.ensureAlpha();
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   if (info.channels !== bpp || data.length !== w * h * bpp) throw new Error(`4ZL: got ${info.channels} channels, ${data.length} B for ${w}x${h}x${bpp}`);
-  for (let i = 0; i < data.length; i += bpp) { const r = data[i]; data[i] = data[i + 2]; data[i + 2] = r; } // RGB(A) -> BGR(A)
-  if (ditherOn()) dither565(data, w, h, bpp);
-  else if (rgb565) for (let i = 0; i < data.length; i += bpp) { data[i] &= 0xf8; data[i + 1] &= 0xfc; data[i + 2] &= 0xf8; }
-  const head = Buffer.alloc(16);
-  head.write('4ZL\0', 0, 'latin1'); head.writeUInt16LE(w, 4); head.writeUInt16LE(h, 6); head.writeUInt32LE(data.length, 8);
-  head[12] = 1; head[13] = bpp === 3 ? 1 : 0;
-  return Buffer.concat([head, lz4Block(data, w * bpp)]);
+  return packOff(data, w, h, bpp, { dither: ditherOn(), rgb565 });
+}
+
+// 21 Dec: the pixel work (colour order, dither, LZ4: ~20 ms of plain JavaScript for a busy 448 x 392 photo) runs in a
+// small pool of worker threads, so a picture no longer stalls the polls and keys behind it. Small pictures (under
+// INLINE_PX pixels: the hand-off would cost more than the work) and a pool that fails stay on the event loop.
+const INLINE_PX = 20_000, POOL = Math.max(1, Math.min(2, availableParallelism() - 1));
+const pool = [];
+let poolBroken = !!process.env.NEEO_NO_PIXEL_WORKERS, jobs = 0;
+function worker() {
+  if (pool.length < POOL) {
+    const wk = new Worker(new URL('./pixel-worker.js', import.meta.url));
+    wk.unref(); wk.busy = 0; wk.waiting = new Map();
+    wk.on('message', ({ id, out, error }) => { const p = wk.waiting.get(id); wk.waiting.delete(id); wk.busy--; if (!wk.busy) wk.unref(); error ? p.reject(new Error(error)) : p.resolve(Buffer.from(out.buffer, out.byteOffset, out.byteLength)); });
+    wk.on('error', (e) => { poolBroken = true; for (const p of wk.waiting.values()) p.reject(e); wk.waiting.clear(); });
+    pool.push(wk);
+  }
+  return pool.reduce((a, b) => (b.busy < a.busy ? b : a));
+}
+export function packOff(data, w, h, bpp, opt) {
+  if (poolBroken || w * h < INLINE_PX) return Promise.resolve(pack4zl(data, w, h, bpp, opt));
+  const wk = worker(), id = ++jobs;
+  return new Promise((resolve, reject) => {
+    wk.waiting.set(id, { resolve, reject }); if (!wk.busy++) wk.ref();
+    // a copy of only these pixels is moved (sharp's buffer may share a bigger pool)
+    const ab = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+    wk.postMessage({ id, ab, w, h, bpp, opt }, [ab]);
+  }).catch((e) => { poolBroken = true; throw e; });
 }
 
 /** Baseline JPEG for the remote (option word `jpeg`, round 12; REMOTE-ASSETS 6). Its decoder is uJPEG (KeyJ's small

@@ -78,9 +78,35 @@ export const cardBytes = (url) => zbytes.get(String(url).split('/').pop());
 export const cardStats = () => ({ specs: specs.size, rendered: out.size, sources: sources.size });
 
 /** Render in the background so the picture is ready when the remote asks for it. */
-export function prewarm(url) { const h = url.split('/').pop(); if (specs.has(h) && !out.has(h)) render(h).catch(() => {}); }
+// 21 Dec: renders by priority. A card the remote asks for (brain.js) and a card of the screen being built for it are
+// drawn at once. Cards of the screens one press away (priority 1) and of the 20 s warm-up (priority 2) wait in a queue,
+// at most BG_MAX drawn at a time, the nearer first: a burst of warm-up renders had held a real fetch from 18 to 163 ms.
+const BG_MAX = 2, bgQueue = [[], [], []];
+let bgPri = 0, bgRunning = 0;
+/** Run fn with the cards it prewarms at background priority p (1 = next screens, 2 = warm-up). */
+export function withPriority(p, fn) { const o = bgPri; bgPri = p; try { return fn(); } finally { bgPri = o; } }
+function bgNext() {
+  while (bgRunning < BG_MAX) {
+    const h = bgQueue[1].shift() ?? bgQueue[2].shift();
+    if (h == null) return;
+    if (out.has(h) || !specs.has(h)) continue;
+    bgRunning++;
+    render(h).catch(() => {}).finally(() => { bgRunning--; bgNext(); });
+  }
+}
+export function prewarm(url) {
+  const h = url.split('/').pop();
+  if (!specs.has(h) || out.has(h)) return;
+  if (!bgPri) { render(h).catch(() => {}); return; }
+  if (bgQueue[1].includes(h) || bgQueue[2].includes(h)) return;
+  bgQueue[bgPri].push(h);
+  if (bgQueue[bgPri].length > 300) bgQueue[bgPri].shift();
+  bgNext();
+}
+export const bgPending = () => bgQueue[1].length + bgQueue[2].length + bgRunning;
 
 /** { png, z } for a hash we offered, or null. png = RGBA PNG (previews), z = 4ZL (the remote). */
+const BLUR_GAIN = { 0.6: 0.85, 1.1: 0.75, 1.8: 0.55, 2.6: 0.48 };
 export function render(hash) {
   const c = specs.get(hash);
   if (!c) return Promise.resolve(null);
@@ -122,8 +148,15 @@ export function render(hash) {
       // it small (the Front camera's went from ~150 to 290 kB)
       const camCard = c.ops.some((o) => o.o === 'im' && String(o.u).startsWith('cam:'));
       const halfCam = c.ops.some((o) => o.o === 'im' && String(o.u).startsWith('cam:') && o.sc > 1);
-      for (const b of halfCam ? [0] : camCard ? [0.6, 1.1, 0] : [0.6, 1.1, 1.8, 2.6, 0]) {
+      // 21 Dec: a level that cannot bring the picture under the next limit is not encoded at all (each try is a full
+      // blur and 4ZL encode, ~20-40 ms): BLUR_GAIN is the most each level saved on test photos (448 x 392, from
+      // smooth to grainy), so the level chosen is the one the old loop chose, with the hopeless rounds left out
+      const levels = halfCam ? [0] : camCard ? [0.6, 1.1, 0] : [0.6, 1.1, 1.8, 2.6, 0], z0 = z.length;
+      for (let i = 0; i < levels.length; i++) {
+        const b = levels[i];
         if (z.length <= (c.p && b > 0 && b < 1 ? PHOTO_BYTES : 200_000) || !b) break;
+        const next = levels[i + 1];
+        if (next && z0 * BLUR_GAIN[b] > (c.p && next < 1 ? PHOTO_BYTES : 200_000)) continue;
         z = await to4zl(await sharp(px, { raw }).blur(b).png(P0).toBuffer(), c.w, c.h, { rgb565: !!c.p, bpp });
       }
       if (bpp === 3) note('4zl3', z);

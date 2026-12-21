@@ -84,6 +84,19 @@ test('18: shuffle and play: shuffle asked for only when it is off, and always be
   assert.deepEqual(results.shuffleplay, { whenOff: ['player_queues/shuffle', 'player_queues/play_media'], whenOn: ['player_queues/play_media'] });
 });
 
+test('A: 4ZL pixel work in a worker: same bytes, the event loop held up less', () => {
+  const { results } = perf(['worker']);
+  assert.deepEqual(results.worker.same, [true, true, true]);
+  assert.ok(results.worker.workerMs < results.worker.inlineMs, JSON.stringify(results.worker));
+  console.log('# worker', JSON.stringify(results.worker));
+});
+
+test('A: warm-up renders wait in a queue, a card the remote asks for does not', () => {
+  const { results } = perf(['priority']);
+  assert.equal(results.priority.queued, 12); // 2 drawing, 10 waiting
+  console.log('# priority', JSON.stringify(results.priority));
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
