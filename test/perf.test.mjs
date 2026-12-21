@@ -119,6 +119,12 @@ test('B: scene steps run side by side, in order within a chain; lights at 0 % go
   assert.deepEqual(movie.filter((x) => x.startsWith('off:') || x.startsWith('light.')), ['off: light.lounge_ceiling, light.lounge_reading|light:light.lounge_ceiling,light.lounge_reading', 'light.lounge_lamps 20%|light:light.lounge_lamps']);
 });
 
+test('K: a warm-up run with its screens built once a run does the same work', () => {
+  const w = perf(['warmcost']).results.warmcost;
+  console.log('# warmcost', JSON.stringify(w));
+  assert.deepEqual({ done: w.done, layouts: w.layouts, had: w.had, tried: w.tried }, { done: true, layouts: 6, had: 12, tried: 12 }); // as before the change
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

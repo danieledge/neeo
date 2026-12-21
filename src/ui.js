@@ -2545,9 +2545,9 @@ function warmRun(t) {
   return w;
 }
 /** A screen's pictures as it is now, plus what Now playing's next key needs. */
-function warmPics(name) {
+function warmPics(name, areas = liveParts(name)) {
   const out = [];
-  for (const [id, xml] of liveParts(name)) for (const [, u, kind] of template(id, xml).vars) if (kind === 'i') out.push(u);
+  for (const [id, xml] of areas) for (const [, u, kind] of template(id, xml).vars) if (kind === 'i') out.push(u);
   if (name === 'np') {
     const np = npState(), nx = npNext();
     if (np.ok && !np.tv) { out.push(urlIn(roundBtn(0, 0, 104, np.playing ? 'play' : 'pause', TA('zzplay'), true, true))); if (nx) out.push(urlIn(npArtBtn({ ...np, ...nx, tv: false }, 0))); }
@@ -2610,6 +2610,20 @@ function predictStep(t, parts) {
   return false;
 }
 export const uiPredictStats = () => ({ offers: PF.offers, got: PF.got, had: PF.had, bytes: PF.bytes });
+// 21 Dec: a warm-up step built every warm-up screen again to find one untried layout or picture (~46 ms an answer on
+// the house, against ~7 ms for a plain poll). Now each screen's areas and picture list are built once and kept for
+// RUN_PARTS_MS within the run, then built again (so a change of track or page is still seen).
+const RUN_PARTS_MS = 10_000;
+function runParts(w, name, t) {
+  w.lp ??= new Map();
+  let e = w.lp.get(name);
+  if (!e || t - e.at > RUN_PARTS_MS) { e = { at: t, areas: liveParts(name), pics: null }; w.lp.set(name, e); }
+  return e.areas;
+}
+function runPics(w, name, t) {
+  const areas = runParts(w, name, t), e = w.lp.get(name);
+  return (e.pics ??= warmPics(name, areas));
+}
 /** One step of the run: appends at most one layout or one picture to `parts`. True while there is more to do. */
 function warmStep(w, t, parts) {
   for (const [u, at] of S.flying) if (t - at > 10_000) S.flying.delete(u);
@@ -2632,7 +2646,7 @@ function warmStep(w, t, parts) {
   // for its first visit.
   const layoutStep = (name) => {
     if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item)) return false;
-    let areas = []; try { areas = liveParts(name); } catch { return false; }
+    let areas = []; try { areas = runParts(w, name, t); } catch { return false; }
     for (const [id, xml] of areas) {
       if (w.triedL.has(id)) continue;
       const { tpl, vars } = template(id, xml), h = hash(tpl);
@@ -2654,7 +2668,7 @@ function warmStep(w, t, parts) {
   // One picture of a screen: each once a run, inside the slot limits, never a camera's
   const pictureStep = (name) => {
     if (w.offers >= WARM_OFFERS || (name === 'item' && !S.item)) return false;
-    let urls = []; try { urls = warmPics(name); } catch { return false; }
+    let urls = []; try { urls = runPics(w, name, t); } catch { return false; }
     for (const u of urls) {
       if (w.tried.has(u)) continue;
       w.tried.add(u);
