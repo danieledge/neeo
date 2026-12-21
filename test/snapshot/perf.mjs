@@ -265,7 +265,8 @@ const checks = {
     for (let i = 0; i < 40; i++) { const x = poll(); sizes.push(x.length); maxEls = Math.max(maxEls, (x.match(/<element key="k\.zhome/g) ?? []).length); }
     const clockInLayout = /<element key="kclock">/.test(first), clockIdle = sizes.length;
     advance(60_000); const minute = poll();
-    return { clockInLayout, resent: maxEls, idleMax: Math.max(...sizes), clockAfterMinute: /<element key="kclock">/.test(minute) };
+    ui.uiAction('zzon.home.3'); const copy = poll();       // a focus move to another copy of Home
+    return { clockInLayout, resent: maxEls, idleMax: Math.max(...sizes), clockAfterMinute: /<element key="kclock">/.test(minute), clockAfterMove: /<element key="kclock">/.test(copy) && /<element key="kdate">/.test(copy) };
   },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {

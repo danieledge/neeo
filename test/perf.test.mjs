@@ -162,6 +162,7 @@ test('8: values go on change only; a layout carries every header value', () => {
   assert.equal(r.clockInLayout, true);
   assert.equal(r.resent, 0, 'Home\'s values were sent again with nothing changed');
   assert.equal(r.clockAfterMinute, true);
+  assert.equal(r.clockAfterMove, true, 'the answer after a focus move must carry the header values (a new copy shows them empty until set)');
 });
 
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes

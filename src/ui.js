@@ -2979,6 +2979,11 @@ export function uiAction(id) {
     return true;
   }
   if (head === 'zzon') {
+    // 21 Dec: the answer after any screen or focus-copy change carries every header value again. A copy the remote
+    // builds on its first visit (each focus stop is its own copy, with its own header) shows its [[kclock]] / [[kdate]]
+    // textViews empty until an <element> sets them after it is built: the clock blinked once per copy (seen on the
+    // remote 21 Dec), and with values sent only on change it would stay empty until the minute turned.
+    S.hdr.clear();
     if (verb === 'sys') S.cur = 'sys'; // the brain's own settings screens: nothing of ours showing
     if (SCREENS[verb] && INSTANT) {
       // round 17: which parent copy (.v<parent>) and which twin (.x<tag>) the remote is on
