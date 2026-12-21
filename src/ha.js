@@ -13,6 +13,7 @@ class HA extends EventEmitter {
   #pending = new Map();
   #retry = 1000;
   #openedAt = 0;
+  #authedAt = 0;
 
   start() {
     // 21 Dec (reliability review): this used to throw, which stopped the server at start; without Home Assistant the
@@ -26,7 +27,7 @@ class HA extends EventEmitter {
       if (this.connected && ws) this.send({ type: 'ping' }, 10_000).catch(() => this.#drop(ws));
       // 19 Dec: a socket that never got to auth_ok (HA restarting, or a stalled open) left us "offline" for hours
       // with no retry: one still not connected 30 s after opening is dropped and opened again
-      else if (ws && !this.connected && Date.now() - this.#openedAt > 30_000) { console.warn('[ha] stuck before auth_ok: reconnecting'); this.#drop(ws); }
+      else if (ws && stuckBeforeReady({ connected: this.connected, openedAt: this.#openedAt, authedAt: this.#authedAt, now: Date.now() })) { console.warn('[ha] stuck before auth_ok: reconnecting'); this.#drop(ws); }
     }, 30_000).unref();
   }
 
@@ -34,6 +35,7 @@ class HA extends EventEmitter {
     const ws = new WebSocket(`${HA_URL.replace(/^http/, 'ws')}/api/websocket`);
     this.#ws = ws;
     this.#openedAt = Date.now();
+    this.#authedAt = 0;
     // #onMessage is async: a rejection there (socket closed between auth_ok and get_states, as when HA restarts)
     // was unhandled and took the whole process down. Treat it as a lost connection instead.
     ws.onmessage = (ev) => {
@@ -64,11 +66,12 @@ class HA extends EventEmitter {
     if (m.type === 'auth_required') { this.#ws.send(JSON.stringify({ type: 'auth', access_token: HA_TOKEN })); return; }
     if (m.type === 'auth_invalid') { console.error('[ha] auth invalid'); return; }
     if (m.type === 'auth_ok') {
-      this.#retry = 1000;
+      this.#authedAt = Date.now();
       const states = await this.send({ type: 'get_states' }, 60_000);
       this.states = new Map(states.map((s) => [s.entity_id, s]));
       await this.send({ type: 'subscribe_events', event_type: 'state_changed' });
       this.connected = true;
+      this.#retry = 1000; // (21 Dec: only now; reset at auth_ok, a get_states failing again and again retried every second)
       this.emit('status', true);
       this.emit('ready');
       return;
@@ -120,6 +123,13 @@ class HA extends EventEmitter {
     if (!r.ok) throw new Error(`HA ${path.split("?")[0]} -> ${r.status}`); // no query: media proxy URLs carry an access token
     return Buffer.from(await r.arrayBuffer());
   }
+}
+
+/** 21 Dec (reliability review): a socket is stuck when it has been open 30 s without reaching auth_ok. Once it has, its
+ *  get_states has a 60 s limit of its own: a slow HA (a big instance starting) used to be dropped in the middle of it
+ *  at 30 s, again and again, and never connected. */
+export function stuckBeforeReady({ connected, openedAt, authedAt, now }) { // authedAt: this socket's auth_ok, else 0
+  return !connected && !authedAt && now - openedAt > 30_000;
 }
 
 export const ha = new HA();

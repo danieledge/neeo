@@ -173,3 +173,11 @@ test('caches stay bounded: libCache, itemIndex, S.offered and seenHeaders have t
   assert.equal((src('ui.js').match(/if \(S\.offered\.size > 600\) pruneOffered\(t\)/g) ?? []).length, 3);
   assert.match(src('brain.js'), /if \(seenHeaders\.size >= 200\) seenHeaders\.clear\(\)/);
 });
+
+test('HA: a socket past auth_ok waiting on a slow get_states is not dropped as stuck', async () => {
+  const { stuckBeforeReady } = await import('../src/ha.js');
+  assert.equal(stuckBeforeReady({ connected: false, openedAt: 0, authedAt: 0, now: 31_000 }), true, 'no auth_ok after 30 s: stuck');
+  assert.equal(stuckBeforeReady({ connected: false, openedAt: 0, authedAt: 0, now: 29_000 }), false);
+  assert.equal(stuckBeforeReady({ connected: false, openedAt: 1, authedAt: 2_000, now: 45_000 }), false, 'authed: get_states has its own limit');
+  assert.equal(stuckBeforeReady({ connected: true, openedAt: 0, authedAt: 0, now: 99_000 }), false);
+});
