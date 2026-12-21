@@ -137,6 +137,13 @@ test('H: Cameras opens at once with the last snapshot, the new one set in place;
   assert.deepEqual(perf(['cams']).results.cams, { firstPic: true, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
 });
 
+test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
+  const r = perf(['hero3']).results.hero3;
+  console.log('# hero3', JSON.stringify(r));
+  assert.deepEqual({ hero: r.hero, q: r.q, diff: r.diff, alpha: r.alpha }, { hero: true, q: '3', diff: 0, alpha: 0 });
+  assert.ok(r.bytes3 < r.bytes4);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

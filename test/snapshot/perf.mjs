@@ -237,6 +237,18 @@ const checks = {
     ui.setShotFn(null);
     return { firstPic, placeholder, asked: asked > 0, swapped, relayout, ring: ring.length === 1 };
   },
+  // L: page cards (Home's hero) at 3 bytes a pixel, same pixels as at 4
+  async hero3() {
+    const cards = await H.mod('cards.js'), { decodePic } = await H.mod('fourzl.js');
+    const urls = [...ui.uiGuidata({ peek: 'home' }).matchAll(/neeo\/c\/([0-9a-f]{16})/g)].map((m) => m[1]);
+    const hero = urls.map((h) => [h, cards.cardSpec(h)]).find(([, c]) => c.w === 448 && c.h >= 120 && c.h <= 140);
+    if (!hero) return { hero: false };
+    const [h, spec] = hero, four = cards.card({ ...spec, q: undefined }).split('/').pop();
+    const a = await decodePic((await cards.render(h)).z), b = await decodePic((await cards.render(four)).z);
+    let diff = 0, alpha = 0;
+    for (let i = 0; i < a.data.length; i += 4) { for (let k = 0; k < 3; k++) diff = Math.max(diff, Math.abs(a.data[i + k] - b.data[i + k])); if (b.data[i + 3] !== 255) alpha++; }
+    return { hero: true, q: spec.q, diff, alpha, bytes3: (await cards.render(h)).z.length, bytes4: (await cards.render(four)).z.length };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

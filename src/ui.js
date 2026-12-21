@@ -357,7 +357,11 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   // see-through widgets, never did. So such a card carries the page behind it, as the opaque ones below do.
   if (page && !q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...ops];
   if (q) ops = [{ o: 'g', x: 0, y: 0, w, h, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + h) / 800) }, ...(bg && !flat ? [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }] : []), ...ops];
-  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(q ? { q } : {}) });
+  // 21 Dec: a page card is opaque (the page is drawn in under it), so with `rgb3` it goes at 3 bytes a pixel like the
+  // photo cards: Home's hero (448 x 132) 236 544 -> 177 408 B decoded, and fewer to send. Same pixels (nothing in it
+  // is see-through); its own ops, not the photo cards' (no rounded background added)
+  const fmt = q ?? (page && uiOptions().has('rgb3') ? '3' : undefined);
+  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(fmt ? { q: fmt } : {}) });
   prewarm(url);
   // now = shown at once, without the preload-then-switch of an in-place update (see syncVars): the place shows its
   // placeholder until the picture is there. For a picture whose old content would be wrong meanwhile (the cover of the
