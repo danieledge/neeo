@@ -270,11 +270,12 @@ const checks = {
   },
   // 16: big guidata answers gzipped when asked for gzip; small ones and requests without it plain
   async gzip() {
-    const { guidataGzip } = await H.mod('brain.js'), zlib = await import('node:zlib');
+    const { guidataGzip, GZIP_MIN } = await H.mod('brain.js'), zlib = await import('node:zlib');
     ui.uiAction('zzon.np.1');
-    const big = Buffer.from(ui.uiGuidata()), small = Buffer.from('<?xml version="1.0"?><update><element key="kclock">20:30</element></update>');
+    const mid = Buffer.from(ui.uiGuidata()), small = Buffer.from('<?xml version="1.0"?><update><element key="kclock">20:30</element></update>');
+    let big = mid; while (big.length <= GZIP_MIN) big = Buffer.concat([big, mid]);
     const gz = guidataGzip(big, 'gzip');
-    return { bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
+    return { min: GZIP_MIN, midSize: mid.length, mid: mid.length <= GZIP_MIN ? guidataGzip(mid, 'gzip') : 'over', bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
   },
   // 8 / P2: the header's values live in an area of their own (z<name>_liveh), Cloned by every copy: in the layout's
   // answer, then on change only; nothing for a focus move; kept current while another screen shows

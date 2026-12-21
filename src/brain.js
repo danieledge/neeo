@@ -497,7 +497,9 @@ export function dropStalePush(x, now = Date.now()) {
 }
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
-const GZIP_MIN = 1500;
+// 21 Dec (firmware review): a gzipped answer costs the remote a 102 419-byte buffer plus the unpacked copy and the
+// inflate time, for a few ms of air at most for answers under ~16 kB: only bigger ones go gzipped (gui_xml always)
+export const GZIP_MIN = 16_000;
 /** The gzipped answer, or null when it goes plain (small, not asked for, or no smaller). */
 export function guidataGzip(body, acceptEncoding) {
   if (body.length <= GZIP_MIN || !/\bgzip\b/i.test(acceptEncoding ?? '')) return null;
@@ -583,7 +585,7 @@ async function serveOurs(req, res, url) {
     let body; ({ body, ours } = guidataBody(brain, reload, ours));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
-    // 21 Dec: an answer over GZIP_MIN bytes goes gzipped when the request says it takes gzip (the remote's HTTP layer
+    // 21 Dec: an answer over GZIP_MIN bytes (16 kB) goes gzipped when the request says it takes gzip (the remote's HTTP layer
     // sends Accept-Encoding: gzip on every request, and takes our gzipped gui_xml), with the header names in the case
     // gui_xml has always had. The ~12 kB budget (ui.js) still counts the bytes before compression.
     const gz = !local(req) && fwAuto.hold(offered().want) ? null : guidataGzip(body, req.headers['accept-encoding']); // 21 Dec: none while an install is due or under way (a 102 419 B buffer on the remote each)

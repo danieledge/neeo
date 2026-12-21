@@ -155,10 +155,13 @@ test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
   assert.ok(r.bytes3 < r.bytes4);
 });
 
-test('16: guidata answers over 1.5 kB are gzipped when the request takes gzip', () => {
+test('16 / 6: guidata answers over 16 kB are gzipped when the request takes gzip; smaller ones go plain', () => {
   const r = perf(['gzip']).results.gzip;
   console.log('# gzip', JSON.stringify(r));
-  assert.ok(r.bigSize > 1500);
+  assert.equal(r.min, 16000);
+  assert.ok(r.midSize > 1500, 'a layout answer');
+  if (r.mid !== 'over') assert.equal(r.mid, null, 'a layout under 16 kB goes plain');
+  assert.ok(r.bigSize > 16000);
   assert.equal(r.gz, true);
   assert.ok(r.gzSize < r.bigSize / 2);
   assert.equal(r.noAsk, null);
