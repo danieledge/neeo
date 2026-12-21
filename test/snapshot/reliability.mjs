@@ -92,4 +92,21 @@ if (CASE === 'fallbacks') {
   try { brain.guidataBody(base.replace('</update>', '<button image="x"/></update>'), '', ''); } catch (e) { threw = e.message; }
   out({ ok: true, built: good.length > 1000, same: again === good, badBody: bad.body.toString(), badOurs: bad.ours, threw });
 }
+if (CASE === 'upstream-down') {
+  // prod passing the remote on to a dev box that is away (here: a name that does not resolve): answered here, not 502
+  const { networkInterfaces } = await import('node:os');
+  const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal)?.address;
+  if (!lan) out({ ok: true, skipped: 'no LAN address to send from' });
+  writeFileSync(brainFile('standalone'), 'on\n');
+  writeFileSync(brainFile('upstream'), 'no-such-host.invalid\n');
+  const brain = await mod('brain.js');
+  const srv = http.createServer(brain.handle);
+  await new Promise((r) => srv.listen(0, lan, r)); // only on this test's own port; a non-local sender, as the remote is
+  const ask = () => new Promise((resolve) => http.get({ host: lan, port: srv.address().port, path: '/projects/checkAirkey' }, (r) => {
+    let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => resolve(`${r.statusCode} ${b}`));
+  }).on('error', (e) => resolve(`error ${e.message}`)));
+  const first = await ask(), down = brain.upstreamDown(), second = await ask();
+  srv.close();
+  out({ ok: true, first, second, down });
+}
 out({ ok: false, error: `unknown case ${CASE}` });

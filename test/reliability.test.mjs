@@ -150,3 +150,12 @@ test('standalone fallbacks: a gui_xml that does not build serves the last good o
   assert.match(r.badBody, /tr2version/);
   assert.match(r.threw ?? '', /placeholderText/, 'a refused answer without our part still throws (the brain part is wrong)');
 });
+
+test('dev/prod switch: with the upstream away the remote is answered here (not 502), and for a minute after', () => {
+  const r = relCase('upstream-down');
+  assert.equal(r.crashed, undefined, r.crashed);
+  if (r.skipped) return;
+  assert.equal(r.first, '200 OK');
+  assert.equal(r.down, true);
+  assert.equal(r.second, '200 OK');
+});

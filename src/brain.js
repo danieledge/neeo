@@ -52,12 +52,12 @@ function keepGuilog(req) {
 
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
 const seenHeaders = new Set();
-function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}) {
+function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback = null) {
   const t0 = Date.now();
   if (host === REAL_BRAIN) keepGuilog(req);
   const sig = `${req.httpVersion} ${JSON.stringify(req.headers)}`;
   if (!seenHeaders.has(sig)) { seenHeaders.add(sig); log(`req headers ${req.socket.remoteAddress} HTTP/${sig}`); }
-  const up = http.request({ host, port: 3000, method: req.method, path: req.url, headers: { ...req.headers, host: `${host}:3000`, ...extra }, timeout: 20_000 }, (r) => {
+  const up = http.request({ host, port: 3000, method: req.method, path: req.url, headers: { ...req.headers, host: `${host}:3000`, ...extra }, timeout: fallback ? 8000 : 20_000 }, (r) => {
     const parts = [];
     r.on('data', (c) => parts.push(c));
     r.on('end', () => {
@@ -91,6 +91,7 @@ function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}) {
   up.on('error', (e) => {
     log(`http ${req.socket.remoteAddress} ${req.method} ${req.url} -> relay error ${e.message}`);
     if (res.headersSent) { res.destroy(); return; }
+    if (fallback && req.method === 'GET') { fallback(e); return; } // the dev box is away: answered here (handle)
     // the brain is away: the boot steps we can answer ourselves are answered (not firmware: that has its own path)
     if (!transform && host === REAL_BRAIN && localAnswer(req, res, new URL(req.url, 'http://x'))) { log(`  answered locally instead`); return; }
     res.writeHead(502).end();
@@ -719,11 +720,13 @@ export function brainStatus() {
 // :3201 untouched. tools/brain-switch flips it. A request that already came through a switch is never sent on again.
 const UPSTREAM = new URL('../data/brain/upstream', import.meta.url);
 export const upstream = () => { try { return readFileSync(UPSTREAM, 'utf8').trim().split(/\s/)[0] || null; } catch { return null; } };
-let upLogged = null;
+let upLogged = null, upDownAt = 0;
+/** The upstream (dev box) failed less than a minute ago: serve the remote here meanwhile. */
+export const upstreamDown = () => Date.now() - upDownAt < 60_000;
 
 // 21 Dec (reliability review): a request target such as `//[` made new URL() throw outside any try, an unhandled
 // rejection that took the whole server down. Such a request is answered 400 and nothing else happens.
-export async function handle(req, res) {
+export async function handle(req, res, noUpstream = false) {
   let url;
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, 'Bad Request', ['Content-Length', '0']).end(); return; }
   // the container's health check (deploy/compose.yml): this process answers on the remote's port
@@ -731,7 +734,17 @@ export async function handle(req, res) {
   if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
-  if (up && !local(req) && !req.headers['x-neeo-via']) { relayHttp(req, res, undefined, up, { 'x-neeo-via': '1' }); return; }
+  // 21 Dec (reliability review): with the dev box away (stopped, rebooting) every answer was a 502 and the remote was
+  // dead until someone ran brain-switch prod. A failed pass-on is answered here instead, and for a minute after one
+  // everything is served here (no wait on a host that is down); the remote's actions over UDP too.
+  if (up && !noUpstream && !upstreamDown() && !local(req) && !req.headers['x-neeo-via']) {
+    relayHttp(req, res, undefined, up, { 'x-neeo-via': '1' }, (e) => {
+      upDownAt = Date.now();
+      log(`upstream ${up} failed (${e.message}): served here, and everything for the next minute`);
+      handle(req, res, true).catch((err) => { log(`local answer after upstream failure: ${err.message}`); if (!res.headersSent) res.writeHead(502).end(); });
+    });
+    return;
+  }
   if (req.method === 'GET' && FW_PATH.test(url.pathname)) {
     // from this machine only: ?zzfwpatch=1 previews the first build (poc), ?zzfwpatch=v2 the v2 build, whatever the switch says
     const pv = local(req) ? url.searchParams.get('zzfwpatch') : null;
@@ -808,7 +821,7 @@ export function onUdp(msg, from, out) {
     else if (pokes++ % 20 === 0) log(`udp ${from.address} zzpoke (#${pokes}, logged every 20th)`);
     // TriggerAction ids starting zz are ours and never reach the brain
     const up = upstream();
-    if (up) { out.send(msg, 3201, up, (e) => { if (e) log(`udp to ${up}:3201 failed: ${e.message}`); }); return; }
+    if (up && !upstreamDown()) { out.send(msg, 3201, up, (e) => { if (e) log(`udp to ${up}:3201 failed: ${e.message}`); }); return; }
     if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
     if (!standalone()) out.send(msg, 3201, REAL_BRAIN, (e) => { if (e) log(`udp to ${REAL_BRAIN}:3201 failed: ${e.message}`); });
   } catch (e) { log(`udp ${from?.address} failed: ${e.message}`); }
