@@ -86,10 +86,28 @@ CODE_PATCHES.v9 = CODE_PATCHES.v8;
 CODE_PATCHES.v10 = sorted([...CODE_PATCHES.v9,
   P(0x853d4, '302e35332e380000', '302e35342e313000', 'P21 the app version string "0.53.8" -> "0.54.10" (8-byte slot)')
 ]);
+// v11 = v10 plus the timing patches (docs/FIRMWARE-V11.md, tools/fw/build_v11.py): the StateManager ticks every 200 ms
+// (was 400) and its four periodic jobs count twice as many ticks (same real-time period); the first poll after a
+// command is due at once (was +200 ms); the idle dim fades out in 150 ms (was 500); and its own version "0.54.11".
+// v10's P3 and P21 sites carry other bytes in v11, so they are replaced, not added.
+CODE_PATCHES.v11 = sorted([...CODE_PATCHES.v10.filter((p) => p.at !== 0x0dc40 && p.at !== 0x853d4),
+  P(0x0b98a, '6307', '2307', 'P22a ambient light every 16 ticks (was 8): 3.2 s kept'),
+  P(0x0b994, '9b09', 'db09', 'P22b logs and memory info: n / 240 (was 120): 48 s kept'),
+  P(0x0b99a, 'b4ebc30f', 'b4eb031f', 'P22b logs and memory info: n == q * 240'),
+  P(0x0b9ae, '9b09', 'db09', 'P22c TR2_STATS: n / 1200 (was 600): 240 s kept'),
+  P(0x0b9b0, '4ff41672', '4ff49662', 'P22c TR2_STATS: n - q * 1200'),
+  P(0x0b9c2, '5b0c', '9b0c', 'P22d logSlabInfo: n / 345600 (was 172800): 19.2 h kept'),
+  P(0x0b9ce, '4ff4c870', '4ff0c800', 'P22 StateManager tick 200 ms (was 400)'),
+  P(0x0ba06, '6307', '2307', 'P22a ambient light every 16 ticks (second path)'),
+  P(0x0ba94, '00a30200', '00460500', 'P22d logSlabInfo literal 345600 (was 172800)'),
+  P(0x0dc40, '4ff4fa72', '4ff00002', 'P3 first poll after a key at +0 ms (next 200 ms tick)'),
+  P(0x10bbc, '4ff4fa71', '4ff09601', 'P23 idle dim fade-out 150 ms (was 500)'),
+  P(0x853d4, '302e35332e380000', '302e35342e313100', 'P21 the app version string "0.53.8" -> "0.54.11" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -189,7 +207,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py or verify_v10.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py or verify_v11.py) has not passed for this exact file');
   return crc;
 }
 
@@ -214,10 +232,11 @@ const DIR = new URL('../data/', import.meta.url);
  *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore), `v7` = data/firmware/v7 (v6 plus
  *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
  *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd), `v9` = data/firmware/v9 (v8 with the
- *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10). Anything
+ *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10), `v11` = data/firmware/v11 (v10 with a 200 ms StateManager
+ *  tick, the first poll after a key at once and a 150 ms idle dim, reporting 0.54.11). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

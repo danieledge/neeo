@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8, v9 and v10.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8, v9, v10 and v11.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -537,6 +537,43 @@ test('v10: v9 plus only the version pin passes the gate; FW_VERSIONS says 0.54.1
   assert.equal(g.crc, JSON.parse(rd('v10/build.json')).crc);
   refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v9), /before the ROMFS/);   // the pin must be named
   refused(() => checkPatchedImage(v.patchedImage, app, b.verify, v.codePatches), /verification/);
+});
+
+// v11 = v10 plus the timing patches (docs/FIRMWARE-V11.md): a 200 ms StateManager tick with its periodic jobs' divisors
+// doubled, the first poll after a key at once, a 150 ms idle dim, and its own version 0.54.11. v10's P3 and P21 sites
+// carry other bytes, so their pins are replaced, not added.
+const V11_SITES = [[0x0b98a, '6307', '2307'], [0x0b994, '9b09', 'db09'], [0x0b99a, 'b4ebc30f', 'b4eb031f'], [0x0b9ae, '9b09', 'db09'],
+  [0x0b9b0, '4ff41672', '4ff49662'], [0x0b9c2, '5b0c', '9b0c'], [0x0b9ce, '4ff4c870', '4ff0c800'], [0x0ba06, '6307', '2307'],
+  [0x0ba94, '00a30200', '00460500'], [0x0dc40, '4ff4fa72', '4ff00002'], [0x10bbc, '4ff4fa71', '4ff09601'],
+  [0x853d4, '302e35332e380000', '302e35342e313100']];
+test('v11: v10\'s pins with P3 and P21 replaced, plus the tick sites, pass the gate; FW_VERSIONS says 0.54.11', async () => {
+  const v = loadPatched('v11'), b = loadPatched('v10');
+  assert.equal(FW_BUILDS.v11, 'v11');
+  assert.equal(FW_VERSIONS.v11, '0.54.11'); assert.equal(buildVersion('v11'), '0.54.11'); assert.equal(FW_VERSIONS.v10, '0.54.10');
+  const at = new Set(V11_SITES.map(([a]) => a));
+  assert.deepEqual(v.codePatches.filter((p) => !at.has(p.at)), CODE_PATCHES.v10.filter((p) => !at.has(p.at)));
+  assert.deepEqual(v.codePatches.filter((p) => at.has(p.at)).map((p) => [p.at, p.old, p.new]), V11_SITES);
+  assert.equal(v.codePatches.length, CODE_PATCHES.v10.length - 2 + V11_SITES.length);
+  for (let i = 1; i < v.codePatches.length; i++) assert.ok(v.codePatches[i - 1].at + v.codePatches[i - 1].old.length / 2 <= v.codePatches[i].at, 'in order, no overlap');
+  const inSite = (i) => V11_SITES.some(([a, o]) => i >= a && i < a + o.length / 2);
+  for (let i = 4; i < app.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(inSite(i), `byte ${i} differs from v10`);
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.11\0');
+  assert.equal(v.patchedImage.readUInt32LE(0x0ba94), 345600, 'logSlabInfo literal: 2 x 172800 ticks of 200 ms = 19.2 h');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v11/build.json')).crc);
+  assert.equal(parseManifest(manifestWithVersion(g.manifest.toString('latin1'), '0.54.11')).crc, g.crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v10), /before the ROMFS/);   // v10's pins do not cover v11
+  refused(() => checkPatchedImage(b.patchedImage, app, b.verify, CODE_PATCHES.v11), /before the ROMFS/);   // nor v11's v10
+  refused(() => checkPatchedImage(v.patchedImage, app, b.verify, v.codePatches), /verification/);
+});
+
+test('v11 REFUSED: one tick byte changed back, or a byte next to a site', () => {
+  const v = loadPatched('v11');
+  const back = Buffer.from(v.patchedImage); back[0x0b9ce + 1] = 0xf4; reheader(back);              // mov.w r0,#0x190 again
+  refused(() => checkPatchedImage(back, app, { ...v.verify, crc: '0x' + cksum(back).toString(16).padStart(8, '0') }, v.codePatches), /before the ROMFS/);
+  const next = reheader(flip(v.patchedImage, 0x0b9d2));
+  refused(() => checkPatchedImage(next, app, v.verify, v.codePatches), /before the ROMFS|verification/);
 });
 
 test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {

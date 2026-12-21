@@ -278,8 +278,8 @@ Look for `Font: %s doesn't exist` and `Font: add %s to container` in the remote 
 | Sleep after inactivity | gui_xml `appConfig` `powerSaveTimeout` (s); check `0x080F0988` | The brain sends 30 |
 | Key repeat | `<key repeat>`; default 100 ms (`0x0811B8xx`) | The brain uses 80 |
 | Long press | `<key longPressDelay>`; default 500 ms | The brain uses 400 and 2000 |
-| Brightness on wake | Wake handler `0x080F102C` → fade to 150 (`0x080F5F60`) | Fixed |
-| Wake wait | `0x080F0BAC`: 500 ms fade-in, waits in 100 ms steps (up to 10 s) | Left alone |
+| Brightness on wake | Wake handler `0x080F102C` → `0x080F5F60` restores the saved brightness **in 150 ms** (150 is the fade time, not a level; corrected 21 Dec, FIRMWARE-V11.md §4) | Fixed |
+| Idle dim (not a wake) | `0x080F0BAC`: dims to 10 in 500 ms, then waits in 100 ms steps (up to 10 s) before sleep (corrected 21 Dec; v11 makes the dim 150 ms) | Left alone in v3 |
 
 All the timing users feel on keys and sleep can be changed in the gui, not the firmware.
 
