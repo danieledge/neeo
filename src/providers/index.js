@@ -24,6 +24,22 @@ import { tvKeysProvider } from './tvkeys.js';
 import { irProvider } from './ir.js';
 
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(n)));
+// 21 Dec: a held volume key on a speaker (roles.volume here, room.vol+ / room.vol- in the controller) used to add the
+// step to the level the speaker last reported. The speaker reports back slower than the 200 ms the UI lets a held key
+// through, so two presses could send the same level and a step was lost. As lastStep for the lights: the level sent
+// to each player is kept VOL_KEEP_MS and the next step starts from it. One map for the process, so the TV's VOL and
+// the Speakers screen agree when they drive the same player; an absolute level sent (music.vol) is noted too.
+const VOL_KEEP_MS = 3000;
+const volSent = new Map(); // player id -> { v, at }
+/** Note a level just sent to a player (0-100). */
+export function volNote(id, v) { if (Number.isFinite(v)) volSent.set(id, { v, at: Date.now() }); return v; }
+/** Forget the levels sent (tests: each action judged on its own, as the code before volStep did). */
+export const volForget = () => volSent.clear();
+/** The level one step from the last one sent (within VOL_KEEP_MS), else from the reported one; noted as sent. */
+export function volStep(id, reported, step) {
+  const s = volSent.get(id);
+  return volNote(id, clamp((s && Date.now() - s.at < VOL_KEEP_MS ? s.v : reported ?? 0) + step));
+}
 
 /**
  * cfg: { music: { provider, player, volumeStep }, appleTv: { remote, media, volumePlayer, provider }, tvKeys, routes, ir:
@@ -80,7 +96,7 @@ export function createRoles({ cfg, sink, state }) {
       if (t === 'music') {
         const p = cfg.appleTv.volumePlayer;
         if (!dir) return music.cmd('volume_mute', { muted: !state.playerMuted(p) }, p);
-        return music.cmd('volume_set', { volume_level: clamp((state.playerVolume(p) ?? 0) + dir * cfg.music.volumeStep) }, p);
+        return music.cmd('volume_set', { volume_level: volStep(p, state.playerVolume(p), dir * cfg.music.volumeStep) }, p);
       }
       const key = dir > 0 ? 'vol_up' : dir < 0 ? 'vol_down' : 'mute';
       if (t.startsWith('media_player.')) return dir ? haP.media.volume(t, dir) : haP.media.mute(t, !state.haAttr(t, 'is_volume_muted'));

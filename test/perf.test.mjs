@@ -295,3 +295,8 @@ test('P3: while an action runs, and for a second after it ends, the remote is as
   assert.deepEqual(r, { idleActing: false, idleFresh: false, run: 'room.vol+', busyActing: true, busyFresh: true,
     stuck: false, lightRun: 'light', lightActing: true, settling: true, settled: false });
 });
+
+test('P5: a held volume key on a speaker steps from the level sent last (3 s), so no step is lost', () => {
+  const r = perf(['roomvol']).results.roomvol;
+  assert.deepEqual(r, { was: r.was, held: [r.was + 4, r.was + 8, r.was + 12], down: r.was + 8, later: r.was + 4 });
+});

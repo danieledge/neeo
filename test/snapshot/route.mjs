@@ -123,9 +123,12 @@ const ACTIONS = [
   ...(EXTRA ? ['tv.vol+', 'tv.vol-', 'tv.mute', ...Object.entries(cfg.IR?.devices ?? {}).flatMap(([d, x]) => ['power_on', 'power_off', 'volume_up', ...Object.keys(x.commands ?? {})].map((c) => `ir:${d}:${c}`))] : [])
 ];
 const clean = (c) => JSON.parse(JSON.stringify(c)); // undefined fields out: old and new code compare equal
+// 21 Dec: a volume step now starts from the level sent last (3 s, providers volStep); each key and action here is judged
+// on its own, as the old code knows no such thing, so the levels sent are forgotten before each one (absent before)
+const { volForget = () => {} } = await mod('providers/index.js').catch(() => ({}));
 const rows = [];
 for (const key of KEYS) {
-  actions.length = 0; calls = [];
+  actions.length = 0; calls = []; volForget();
   let error = null;
   try { ui.uiAction(key); } catch (e) { error = e.message; }
   await sleep(/vol|mute/.test(key) ? 260 : 160); // held-key throttles (140 ms) and the volume's 150 ms batching
@@ -135,7 +138,7 @@ for (const key of KEYS) {
   rows.push({ input: key, actions: acts, calls: calls.map(clean), error });
 }
 for (const a of ACTIONS) {
-  calls = [];
+  calls = []; volForget();
   let error = null;
   try { await ctl.run(a); } catch (e) { error = e.message; }
   await sleep(a === 'atv:apps' ? 200 : 5);
@@ -145,7 +148,7 @@ for (const a of ACTIONS) {
 // the room (the music, the lights, Home's CH), recorded as "<room>/<input>"
 if ((cfg.ROOMS?.length ?? 1) > 1) {
   const press = async (input, key) => {
-    actions.length = 0; calls = [];
+    actions.length = 0; calls = []; volForget();
     let error = null;
     try { if (key) ui.uiAction(input); else await ctl.run(input); } catch (e) { error = e.message; }
     await sleep(160);

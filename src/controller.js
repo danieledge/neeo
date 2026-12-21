@@ -6,7 +6,7 @@ import { ha } from './ha.js';
 import * as ma from './ma.js';
 import * as atvb from './atv.js';
 import { isNight } from './theme.js';
-import { createRoles } from './providers/index.js';
+import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
 import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
@@ -336,9 +336,10 @@ export async function run(a) {
     case 'music.pause': return pcmd('pause');
     case 'music.next': return pcmd('next');
     case 'music.prev': return pcmd('previous');
-    case 'music.vol+': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) + MUSIC.volumeStep) });
-    case 'music.vol-': return pcmd('volume_set', { volume_level: clamp((p?.volume_level ?? 0) - MUSIC.volumeStep) });
-    case 'music.vol': return pcmd('volume_set', { volume_level: clamp(Number(arg)) });
+    // (each level sent is noted, so a VOL or Speakers step on the same player within 3 s starts from it: volStep)
+    case 'music.vol+': return pcmd('volume_set', { volume_level: volNote(lr(), clamp((p?.volume_level ?? 0) + MUSIC.volumeStep)) });
+    case 'music.vol-': return pcmd('volume_set', { volume_level: volNote(lr(), clamp((p?.volume_level ?? 0) - MUSIC.volumeStep)) });
+    case 'music.vol': return pcmd('volume_set', { volume_level: volNote(lr(), clamp(Number(arg))) });
     case 'music.mute': return pcmd('volume_mute', { muted: !p?.volume_muted });
     case 'music.shuffle': return mp.setShuffle(lr(), !music.queue?.shuffle_enabled);
     case 'music.repeat': {
@@ -376,10 +377,10 @@ export async function run(a) {
     case 'room.take': return mp.transferQueue(speaker(arg), lr()).then(() => toast('Music moved here'));
     case 'room.toggle': return pcmd('play_pause', {}, speaker(arg));
     case 'room.mute': return pcmd('volume_mute', { muted: !playerOf(arg)?.volume_muted }, speaker(arg)); // round 16, smartkeys
+    // 21 Dec: a held key steps from the level sent last (kept 3 s), not the last reported one (volStep)
     case 'room.vol+': case 'room.vol-': {
-      const rp = playerOf(speaker(arg));
-      const step = verb.endsWith('+') ? 4 : -4;
-      return pcmd('volume_set', { volume_level: clamp((rp?.volume_level ?? 0) + step) }, arg);
+      const id = speaker(arg);
+      return pcmd('volume_set', { volume_level: volStep(id, playerOf(id)?.volume_level, verb.endsWith('+') ? 4 : -4) }, id);
     }
 
     // The TV's keys: atv:<key>  atvh:<key> (hold)  key = up down left right ok back home play_pause fwd rew next

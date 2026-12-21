@@ -118,7 +118,7 @@ test('routes: volume to music (default), a media_player, IR or nowhere; power to
   const m = roles();
   await m.r.volume(1); await m.r.volume(-1); await m.r.volume(0);
   assert.deepEqual(m.calls, [{ via: 'ma', command: 'players/cmd/volume_set', args: { player_id: 'den_speaker', volume_level: 43 } },
-    { via: 'ma', command: 'players/cmd/volume_set', args: { player_id: 'den_speaker', volume_level: 37 } },
+    { via: 'ma', command: 'players/cmd/volume_set', args: { player_id: 'den_speaker', volume_level: 40 } }, // from the 43 just sent (volStep)
     { via: 'ma', command: 'players/cmd/volume_mute', args: { player_id: 'den_speaker', muted: true } }]);
   const mp = roles({ routes: { volume: 'media_player.den_soundbar', power: 'switch.den_tv_plug', transport: 'media_player.den_soundbar' } }, { haAttr: (id, k) => (k === 'is_volume_muted' ? true : undefined) });
   await mp.r.volume(1); await mp.r.volume(0); await mp.r.power(true); await mp.r.key('play_pause'); await mp.r.key('fwd');

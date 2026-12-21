@@ -188,6 +188,19 @@ const checks = {
     setSink(null);
     return out;
   },
+  // P5: room.vol+ held: each press steps from the level sent last (3 s), not from the speaker's last report
+  async roomvol() {
+    const { setSink, recorder } = await H.mod('providers/sink.js'), ctl = H.ctl;
+    const id = [...ctl.music.players.keys()].find((x) => x !== H.cfg.MUSIC.player);
+    const r = recorder(); setSink(r);
+    const was = ctl.music.players.get(id).volume_level;
+    const sent = async (a) => { await ctl.run(a); return r.calls.at(-1)?.args?.volume_level; };
+    const held = [await sent(`room.vol+:${id}`), await sent(`room.vol+:${id}`), await sent(`room.vol+:${id}`)]; // no report in between
+    H.advance(200); const down = await sent(`room.vol-:${id}`);
+    H.advance(3100); const later = await sent(`room.vol+:${id}`); // 3 s on: the reported level again
+    setSink(null);
+    return { was, held, down, later };
+  },
   // A: the 4ZL pixel work in a worker gives the same bytes as on the event loop, and holds the loop up far less
   async worker() {
     const { packOff } = await H.mod('fourzl.js'), { pack4zl } = await H.mod('pixels.js');
