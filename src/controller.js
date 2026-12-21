@@ -502,13 +502,15 @@ export function housePlan(key) {
     switch (st.do) {
       case 'lights': {
         // 21 Dec: the lights set to 0 % go out in one light.turn_off; each light is its own chain (see runPlan)
-        const offs = [];
-        for (const [id, pct] of Object.entries(st.set ?? {})) {
-          if (!/^light\./.test(id) || !(pct >= 0 && pct <= 100)) throw new Error(`bad light step ${id}`);
-          if (!pct) offs.push(id);
-          else out.push({ what: `${id} ${pct}%`, chain: `light:${id}`, call: () => haP.light.set(id, pct) });
+        // (the one call goes where the first of them was; a single one is sent as before)
+        const offs = [], ents = Object.entries(st.set ?? {});
+        for (const [id, pct] of ents) if (!/^light\./.test(id) || !(pct >= 0 && pct <= 100)) throw new Error(`bad light step ${id}`);
+        for (const [id, pct] of ents) {
+          if (pct) { out.push({ what: `${id} ${pct}%`, chain: `light:${id}`, call: () => haP.light.set(id, pct) }); continue; }
+          if (!offs.length) out.push({ what: `${id} off`, chain: `light:${id}`, call: () => (offs.length > 1 ? haP.light.off(offs) : haP.light.set(id, 0)) });
+          offs.push(id);
         }
-        if (offs.length) out.push({ what: `off: ${offs.join(', ')}`, chain: `light:${offs.join(',')}`, call: () => haP.light.off(offs) });
+        if (offs.length > 1) { const x = out.find((o) => o.chain === `light:${offs[0]}`); x.what = `off: ${offs.join(', ')}`; x.chain = `light:${offs.join(',')}`; }
         break;
       }
       case 'lights.off': {
