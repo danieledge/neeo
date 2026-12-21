@@ -309,19 +309,12 @@ function seenSave(force = false) {
   seenWritten = Date.now();
   try { writeFileSync(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
 }
-/** The remote started its app (a gui_xml with its serial and versions). A firmware it downloaded before this start is
- *  the one it now runs: data/brain/fw-running follows it (it was written by hand, and was left at v6 after v8). */
+/** The remote started its app (a gui_xml with its serial and versions): kept for the setup page.
+ *  21 Dec: a start after a download does NOT mean the download runs. A same-version image only lands in /flash; the
+ *  bootloader menu (POWER 15 s, POWER + MUTE, OK) installs it, and every build reports 0.53.8. So data/brain/fw-running
+ *  changes only when someone says the install is done (setup page, "I've installed it"). */
 function remoteBooted() {
   remoteStart = Date.now(); seenSave(true);
-  try {
-    const served = JSON.parse(readFileSync(new URL('../data/brain/fw-served.json', import.meta.url), 'utf8'));
-    const file = new URL('../data/brain/fw-running', import.meta.url);
-    let running = ''; try { running = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
-    if (served?.build && served.at && served.at < remoteStart && served.build !== running) {
-      writeFileSync(file, `${served.build}\n`);
-      log(`firmware: the remote started after downloading ${served.build}, so it runs ${served.build} now (was ${running || 'unknown'})`);
-    }
-  } catch { /* nothing served yet */ }
 }
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
 // which layout of our screens the remote has (ui.js GUI_LAYOUT): after a restart with a newer one, its focus stops

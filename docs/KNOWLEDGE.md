@@ -1475,6 +1475,8 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 
 **2026-12-16, v3 built and verified, not served.** `data/firmware/v3/` (crc `0x3b1613b5`) = v2 + five code patches: picture pacing 300 → 20 ms (P1), guidata poll queue every 400 ms tick (P2a), first poll after a key at +200 ms (P3), no 1 s sleep after a good brain ping on reconnect (P5), reconnect wait in 50 ms steps (P6). ROMFS and version are v2's. The firmware gate (`src/fwpatch.js`) now allows code differences, but only at the five sites pinned in `CODE_PATCHES.v3`. `tools/fw/build_v3.py`, `verify_v3.py` (23/23), `npm test` 22/22. Install: fw-patch `v3`, restart the server, restart the remote on the dock, then bootloader menu (POWER 15 s, POWER + MUTE, OK). Revert: fw-patch `v2` and the same steps. Details and the research behind it: `FIRMWARE-V3.md`.
 
+**2026-12-21, v9 built and verified (startup logo).** `data/firmware/v9/` (crc `0x23bbf7b1`) = v8 code byte for byte, ROMFS only: `/rom/images/bootlogo.png` is the NEEO Reborn logo (200 x 191), and `startup.xml` places it on the six startup screens. The room came from deflating stock gzip files again with zopfli (lossless). The bootloader's own logo, shown for about a second before the app, cannot change (the bootloader is never written). A restart after a download does not install anything: `fw-running` changes only with the setup page's "I've installed it". Details: `FIRMWARE-V9.md`.
+
 ### 2026-12-16: overlay transparency test (option `overtest`, now off)
 Question: can one picture per page sit behind see-through native buttons, so a page costs one picture fetch?
 Result on the device (v3 firmware): **no.** All three test pictures were fetched (log), but:

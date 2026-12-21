@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7 and v8.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8 and v9.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', null], ['v8 v9', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -483,6 +483,40 @@ test('v8 REFUSED: with v7\'s pins only, a dock pin missing, a cave byte changed,
   refused(() => ok(reheader(flip(v.patchedImage, 0x14af0))), /before the ROMFS/);                // the stock cmp r3,#0xf after P20
   refused(() => ok(v.patchedImage, v.codePatches, b.verify), /verification/);
   refused(() => ok(b.patchedImage, v.codePatches, b.verify), /before the ROMFS/);                // v7 lacks the dock patches
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
+  await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);
+  await assert.rejects(run({ [`${H}/recovery_release.bin`]: flip(rec, 3) }), FwRefused);
+});
+
+// v9 = v8 with the NEEO Reborn logo on the startup screens (docs/FIRMWARE-V9.md): ROMFS only, the same code and pins.
+test('v9: v8\'s code and pins exactly; only the ROMFS differs; passes the gate; only <crc> differs in the manifest', async () => {
+  const v = loadPatched('v9'), b = loadPatched('v8');
+  assert.equal(FW_BUILDS.v9, 'v9');
+  assert.equal(v.codePatches, CODE_PATCHES.v8);
+  assert.equal(CODE_PATCHES.v9, CODE_PATCHES.v8);
+  const a = STOCK.romOff, e = STOCK.romOff + STOCK.romUsed;
+  assert.ok(v.patchedImage.subarray(8, a).equals(b.patchedImage.subarray(8, a)), 'code is v8\'s');
+  assert.ok(v.patchedImage.subarray(e).equals(b.patchedImage.subarray(e)), 'after the ROMFS is v8\'s');
+  assert.ok(!v.patchedImage.subarray(a, e).equals(b.patchedImage.subarray(a, e)), 'the ROMFS differs');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, v.verify.crc);
+  assert.equal(g.crc, JSON.parse(rd('v9/build.json')).crc);
+  assert.notEqual(g.crc, b.verify.crc);
+  assert.equal(g.manifest.toString('latin1').replace(`<crc>${g.crc}</crc>`, `<crc>${STOCK.app.crc}</crc>`), xml);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot));
+});
+
+test('v9 REFUSED: a code byte changed, v8\'s verify.json, or a changed recovery / bootloader', async () => {
+  const v = loadPatched('v9'), b = loadPatched('v8');
+  const ok = (img, pins = v.codePatches, vf = v.verify) => checkPatchedImage(img, app, vf, pins);
+  assert.equal(ok(v.patchedImage), v.verify.crc);
+  refused(() => ok(reheader(flip(v.patchedImage, 0x7b374 + 0x3a))), /before the ROMFS/);
+  refused(() => ok(reheader(flip(v.patchedImage, 0x20000))), /before the ROMFS/);
+  refused(() => ok(v.patchedImage, CODE_PATCHES.v7), /before the ROMFS/);
+  refused(() => ok(v.patchedImage, v.codePatches, b.verify), /verification/);
+  refused(() => ok(reheader(flip(v.patchedImage, STOCK.romOff + 5000))), /verification/);       // a ROMFS byte: no longer the verified file
   const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
   const run = (over) => fwGate({ get: async (p) => ({ ...files, ...over })[p], manifestPath: `${H}/neeo.xml`, ...v });
   await assert.rejects(run({ [`${H}/bootloader_release.bin`]: flip(boot, 3) }), FwRefused);

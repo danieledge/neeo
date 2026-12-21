@@ -77,6 +77,9 @@ CODE_PATCHES.v8 = sorted([...CODE_PATCHES.v7,
     '13b500f014f847f2305200b1fa2213bd07b500f00cf820b1042902d30c4895f78bfabde8074070b58b6899f7a7bb084b997f022902d0081f012807d802b505480a219df75dfa00f0010002bd002070477415002008160020',
     'P18 POLL, WAKE and DOCK over the unused head of __aeabi_frsub/fsub/fadd')
 ]);
+// v9 = v8 with the NEEO Reborn logo on the remote's own startup screens (docs/FIRMWARE-V9.md, tools/fw/build_v9.py):
+// ROMFS only (bootlogo.png, the logo places in startup.xml, stock gzip files deflated again, lossless). The same code.
+CODE_PATCHES.v9 = CODE_PATCHES.v8;
 Object.freeze(CODE_PATCHES);
 
 export class FwRefused extends Error {}
@@ -159,7 +162,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py or verify_v8.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py or verify_v9.py) has not passed for this exact file');
   return crc;
 }
 
@@ -183,9 +186,10 @@ const DIR = new URL('../data/', import.meta.url);
  *  data/firmware/v5 (v4 plus the Wi-Fi LOW_LATENCY policy), `v3w` = data/firmware/v3w (v3 plus the same), `v6` =
  *  data/firmware/v6 (v5 with three more glyphs in ico28: sofa, lbpause, lbrestore), `v7` = data/firmware/v7 (v6 plus
  *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
- *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd). Anything
+ *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd), `v9` = data/firmware/v9 (v8 with the
+ *  NEEO Reborn logo on the startup screens). Anything
  *  else, or no file: off. Returns the folder under data/firmware/ to serve from, or null. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

@@ -8,7 +8,7 @@
 import { ICONS } from './icons.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
@@ -47,6 +47,15 @@ const readText = (f) => { try { return readFileSync(f, 'utf8').trim(); } catch {
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 /** Values that must never appear in an admin answer: the tokens in the environment, and the picture key. */
 const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PASSWORD|PASS|SECRET|_KEY|APIKEY|CREDENTIALS)$/i.test(k)).map(([, v]) => v), readText(join(DATA, 'img-key'))].filter((v) => v && v.length >= 8);
+/** Firmware for the setup page: what is offered, what runs (data/brain/fw-running, said by a person), the last
+ *  download, and `pending`: a download that is not the running build, so it still needs the bootloader menu's OK. */
+function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
+  const running = readText(join(BRAIN_DIR, 'fw-running'));
+  const build = served?.build ?? null;
+  return { offered: fwPatchWhich() ?? 'stock', running,
+    served: served && { build, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') },
+    pending: build && build !== running ? build : null };
+}
 const admin = createAdmin({
   token: process.env.NEEO_ADMIN_TOKEN ?? '',
   extraOrigins: (process.env.NEEO_ADMIN_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -55,7 +64,7 @@ const admin = createAdmin({
     const served = readJson(join(BRAIN_DIR, 'fw-served.json'));
     return {
       brain: brainStatus(),
-      firmware: { offered: fwPatchWhich() ?? 'stock', running: readText(join(BRAIN_DIR, 'fw-running')), served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') } },
+      firmware: fwStatus(served),
       ha: { connected: ha.connected }, ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
       switches: { radio: radioOn(), dock: dockAwake() },
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
@@ -63,6 +72,13 @@ const admin = createAdmin({
     };
   },
   setRadio: radioSet, setDock: dockSet, reloadRemote: () => touchReload(BRAIN_DIR),
+  // "I've installed it": the downloaded build is now the running one
+  fwInstalled: () => {
+    const { pending } = fwStatus();
+    if (!pending || !/^(stock|on|v\d+w?)$/.test(pending)) return null;
+    writeFileSync(join(BRAIN_DIR, 'fw-running'), `${pending}\n`);
+    return pending;
+  },
   haStates: () => (ha.connected ? [...ha.states.values()] : null),
   haUrl: process.env.HA_URL ?? '', haToken: process.env.HA_TOKEN ?? '',
   maPlayers: () => [...music.players.values()].map((p) => ({ id: p.player_id, name: p.display_name ?? p.name ?? p.player_id })),

@@ -315,3 +315,8 @@ textarea.raw { min-height: 62vh; tab-size: 2; }
   .gate .card { padding: 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+/* a downloaded firmware that still needs the bootloader's OK */
+.fwpending { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); display: grid; gap: 10px; }
+.fwpending p { margin: 0; font-size: 14px; color: var(--ink1, var(--ink0)); line-height: 1.45; }
+.fwpending strong { color: var(--amber, #f5b15c); }
+.fwpending .ab { justify-self: start; }

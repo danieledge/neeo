@@ -315,3 +315,16 @@ test('room memory: the controller starts in the kept room and keeps a move (scra
     assert.equal(readFileSync(path.join(root, 'data', 'brain', 'room'), 'utf8').trim(), rooms[0], 'the move is kept');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('admin: "I\'ve installed it" records the downloaded firmware as running; nothing waiting = 409; needs login and Origin', async () => {
+  let pending = 'v9'; const marked = [];
+  const a = await start({ fwInstalled: () => { const b = pending; if (b) { marked.push(b); pending = null; } return b; } });
+  try {
+    assert.equal((await a.req('/admin/api/firmware-installed', { body: {} })).status, 401);
+    await a.login();
+    assert.equal((await a.req('/admin/api/firmware-installed', { body: {}, origin: 'http://evil.example' })).status, 403);
+    const r = await a.req('/admin/api/firmware-installed', { body: {} });
+    assert.equal(r.status, 200); assert.equal(r.json.running, 'v9'); assert.deepEqual(marked, ['v9']);
+    assert.equal((await a.req('/admin/api/firmware-installed', { body: {} })).status, 409);
+  } finally { a.close(); }
+});

@@ -6,6 +6,7 @@
 //   ... everything below needs the session cookie, and every POST the page's own Origin and a JSON body:
 //   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
 //   POST /admin/api/switch       { radio | dock: true / false }   POST /admin/api/reload   (the remote reloads)
+//   POST /admin/api/firmware-installed   the downloaded firmware was installed (bootloader menu OK): it now runs
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
 //   POST /admin/api/check        { config | text } -> problems by path
 //   POST /admin/api/preview      { config, theme, room } -> Home's plan (src/ui/homeplan.js) for the simulator to draw
@@ -133,6 +134,12 @@ export function createAdmin(deps) {
       else throw new HttpError(400, 'give radio or dock: true / false');
       deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : `dock awake ${b.dock ? 'on' : 'off'}`}`);
       return { ok: true };
+    },
+    'POST /admin/api/firmware-installed': () => {
+      const build = deps.fwInstalled?.() ?? null;
+      if (!build) throw new HttpError(409, 'no downloaded firmware is waiting to be installed');
+      deps.log?.(`admin: firmware ${build} marked as installed (running)`);
+      return { ok: true, running: build };
     },
     'POST /admin/api/reload': () => { deps.reloadRemote(); deps.log?.('admin: reload-now (the remote reloads at its next poll)'); return { ok: true }; },
     'GET /admin/api/config': () => configNow(),
