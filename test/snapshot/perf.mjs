@@ -35,6 +35,18 @@ const checks = {
     const x = brain.buildOursGui(BRAIN_GUI);
     return { regulatory: x.includes('id="regulatory"'), grid0: x.includes('id="grid0"'), settings: x.includes('id="settings"'), systeminfo: x.includes('id="systeminfo"') };
   },
+  // F1: while a firmware install is due or under way (setUiHold) no warm-up layouts or pictures go; uiHeavyAt follows
+  hold() {
+    ui.uiAction('zzon.home.0'); advance(1000); ui.uiGuidata();
+    const heavy = ui.uiHeavyAt();
+    ui.setUiHold(() => true); ui.uiReset('reload');
+    let extra = 0;
+    for (let i = 0; i < 60; i++) { advance(1000); const x = ui.uiGuidata(); if (/<screenContent id="z(?!home)|type="image"/.test(x)) extra++; }
+    ui.setUiHold(() => false);
+    let after = 0;
+    for (let i = 0; i < 60; i++) { advance(1000); const x = ui.uiGuidata(); if (/<screenContent id="z(?!home)|type="image"/.test(x)) after++; }
+    return { heavy: heavy > 0, extra, after: after > 0 };
+  },
   // P1: guiConfig's scrollingDuration set to ours, added when the brain's file has none, replaced when it has one
   async scrolling() {
     const brain = await H.mod('brain.js');

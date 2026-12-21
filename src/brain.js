@@ -16,7 +16,7 @@ import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
-import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -80,7 +80,11 @@ function keepGuilog(req) {
   if (req.method !== 'POST' || !req.url.startsWith('/guilogger/')) return;
   const parts = [];
   req.on('data', (c) => parts.push(c));
-  req.on('end', () => { try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${Buffer.concat(parts).toString('utf8')}\n`, 5 * 1024 * 1024); } catch {} });
+  req.on('end', () => {
+    const text = Buffer.concat(parts).toString('utf8');
+    try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${text}\n`, 5 * 1024 * 1024); } catch {}
+    try { fwAuto.remoteLog(text, req.socket.remoteAddress); } catch { /* only a check */ } // 21 Dec: a failed download ends the install window
+  });
 }
 
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
@@ -299,8 +303,12 @@ export const fwAuto = createFwAuto({
   enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } },
   servable: (build) => fwServable(build),
   // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
-  fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } }
+  fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } },
+  // 21 Dec (v11 ran out of memory): an install starts only after a minute with no layout and no picture to the remote
+  busy: (t) => (t - uiHeavyAt() < 60_000 ? 'waiting for a minute without layouts or pictures (the remote\'s memory at rest)' : null)
 });
+// while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
+setUiHold(() => fwAuto.hold(offered().want));
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
 /** The build offered for an install by itself (data/brain/fw-patch: a build word, or `stock` = build null) and the version
@@ -562,7 +570,9 @@ async function serveOurs(req, res, url) {
     if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want, req.socket.remoteAddress)); }
     // from this machine: a look at one screen's content (?zzpeek=<name>) that leaves the remote's state alone
     let ours;
-    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded ? uiGuidata() : ''; }
+    // 21 Dec: while an install window is open nothing of ours goes (the remote shows its own update screen and needs
+    // every byte of memory for the 1 MB app image)
+    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded && !fwAuto.armed() ? uiGuidata() : ''; }
     catch (e) { ours = oursFailed(e); }
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
@@ -576,7 +586,7 @@ async function serveOurs(req, res, url) {
     // 21 Dec: an answer over GZIP_MIN bytes goes gzipped when the request says it takes gzip (the remote's HTTP layer
     // sends Accept-Encoding: gzip on every request, and takes our gzipped gui_xml), with the header names in the case
     // gui_xml has always had. The ~12 kB budget (ui.js) still counts the bytes before compression.
-    const gz = guidataGzip(body, req.headers['accept-encoding']);
+    const gz = !local(req) && fwAuto.hold(offered().want) ? null : guidataGzip(body, req.headers['accept-encoding']); // 21 Dec: none while an install is due or under way (a 102 419 B buffer on the remote each)
     if (gz) send(res, 'text/xml; charset=utf-8', gz, ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     else send(res, 'text/xml; charset=utf-8', body);
     // 21 Dec: an idle poll (nothing but values and the poke, quick, small) is no longer a line of its own: one line
@@ -698,6 +708,7 @@ async function serveFw(req, res, url, build) {
   log(`FW-PATCH ${kind} for ${who} [build ${build}]: checks passed (version ${gate.paths.v}, rcrc ${gate.paths.rcrc} and bcrc ${gate.paths.bcrc} stock, recovery and bootloader bytes stock) -> ${kind === 'neeo.xml' ? `manifest with crc ${gate.crc} (the brain's has ${gate.paths.crc})` : kind === 'neeo_release.bin' ? `PATCHED app image, crc ${gate.crc}` : 'the brain\'s stock file, compared byte for byte'}`);
   // 17 Dec, the Firmware screen (ui.js `fwinfo`): which build the remote last fetched the app image of, and when
   if (kind === 'neeo_release.bin') try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build, crc: gate.crc, who, at: Date.now() })); } catch {}
+  if (kind === 'neeo_release.bin' && !local(req)) fwAuto.appFetched(who);
   const g = kind === 'neeo.xml' ? { ...gate, manifest: manifestNow(gate.manifest, buildVersion(build), who) } : gate;
   relayHttp(req, res, (buf, r) => {
     if (r.headers['content-encoding']) throw new FwRefused(`${kind}: the brain sent it ${r.headers['content-encoding']}-encoded`);
@@ -776,6 +787,7 @@ async function serveFwLocal(req, res, url, build) {
   log(`FW local ${kind} for ${who} [${build ?? 'stock'}] -> ${want.length}B${r ? ` range ${req.headers.range}` : ''}`);
   // 19 Dec: the Firmware screen's "Remote last downloaded" in standalone too (as serveFw does)
   if (kind === 'neeo_release.bin' && !r) try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build: build ?? 'stock', crc, who, at: Date.now() })); } catch {}
+  if (kind === 'neeo_release.bin' && !r && !local(req)) fwAuto.appFetched(who); // a second whole fetch in one window: the first failed
 }
 
 // ── what the admin page shows (Phase 4) ──────────────────────────────────────────────────────────────────────

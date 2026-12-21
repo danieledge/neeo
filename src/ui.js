@@ -2346,6 +2346,7 @@ const NEAR = Object.fromEntries(Object.entries({ home: ['np', 'atv', 'lights', '
 /** The remote has asked for a card. */
 export function uiFetchStart(url) {
   const now = Date.now();
+  S.heavyAt = now;
   for (const st of S.vars.values()) if (st.pend?.url === url) st.pend.started = now;
   // round 11: what the remote is fetching, and whether it asks again for a picture it had
   if (S.has.has(url)) refetched(url, now);
@@ -2842,6 +2843,13 @@ function warmStep(w, t, parts) {
 /** Tests: the state of the run. */
 export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL: S.wu.triedL.size, full: [...S.wu.full], cur: S.wu.curs[0]?.url ?? null, curs: S.wu.curs.map((c) => c.url) } : null);
 
+// 21 Dec (v11's install ran out of memory on the remote): brain.js says when a firmware install is due or under way
+// (setUiHold); then no warm-up, predict, ahead or dock-ahead pictures and layouts, and no other screens' header
+// values: only the open screen. uiHeavyAt: when a layout or a picture last went to the remote (fwauto waits a minute).
+let holdFn = () => false;
+export const setUiHold = (f) => { holdFn = f; };
+const holding = () => { try { return !!holdFn(); } catch { return false; } };
+export const uiHeavyAt = () => S.heavyAt ?? 0;
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
   // 21 Dec: the header values are in each screen's header area (hdPart), sent like any other area's values; only the
@@ -2895,7 +2903,8 @@ export function uiGuidata({ peek } = {}) {
   }
   // 21 Dec: the header areas of the other screens the remote has built are kept current (Home's clock while Now playing
   // shows), so going back shows them right at once
-  try { hdSync(t, parts); } catch (e) { logger(`header values failed: ${e.message}`); }
+  const held = holding();
+  if (!held) try { hdSync(t, parts); } catch (e) { logger(`header values failed: ${e.message}`); }
   // round 17, `volbar`: the popup's values (sent when they change, or every 30 s), and while it is up the remote is
   // asked back at once, so a held key's new number shows within a poll
   if (VOLBAR) {
@@ -2914,7 +2923,7 @@ export function uiGuidata({ peek } = {}) {
   // Round 11, `warmup` in ui-options: after a reload every main screen's layout and pictures are sent ahead (warmStep),
   // one thing an answer, only once the remote has been left alone for 5 s. While a run is on and the remote idle it
   // takes the place of ahead(); within 5 s of a key ahead() works as before, unless a warm-up picture is on its way.
-  const quiet = !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
+  const quiet = !held && !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
   const w = warmRun(t), checking = S.wake && !S.wake.said;
   let pdid = false;
   if (PREDICT() && quiet && !checking && !w?.curs?.length) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
@@ -2983,6 +2992,7 @@ export function uiGuidata({ peek } = {}) {
     if (Date.now() - S.pokeAt >= (live || waiting ? 0 : 2000)) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
     parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
   }
+  if (parts.some((x) => x.startsWith('<screenContent') || x.includes('type="image"'))) S.heavyAt = t;
   return parts.join('');
 }
 

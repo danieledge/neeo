@@ -1,13 +1,13 @@
 // node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY } from '../src/fwauto.js';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD } from '../src/fwauto.js';
 
 const S = 1000, M = 60 * S, IP = '10.0.0.5', SER = 'made-up-serial';
 /** A fresh state machine with a clock we move; `on` = the switch. */
-function make(t0 = 1_000_000_000, { on = true } = {}) {
+function make(t0 = 1_000_000_000, { on = true, busy = () => null } = {}) {
   let t = t0; const lines = [];
-  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on });
+  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on, busy });
   a.started('0.53.8', IP, SER);
   return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; } };
 }
@@ -130,4 +130,44 @@ test('fwauto: only the remote counts: its address and serial; other hosts never 
   y.poll('10.0.0.5');
   assert.equal(y.tr2version('v10', '0.54.10', '10.0.0.5'), '0.53.8', 'no start seen yet: no address, nothing counts');
   assert.equal(y.started('0.53.8', '10.0.0.5', null), null, 'a start without a serial is not taken');
+});
+
+// 21 Dec: v11's install ran out of memory on the remote and the 1 MB app was fetched 10 times
+test('fwauto: the remote\'s "Out of memory" ends the window at once, loudly, and the build waits FAIL_HOLD', () => {
+  const x = make(); polls(x, 3 * M);
+  assert.equal(x.a.tr2version('v11', '0.54.11', IP), '0.54.11');
+  x.a.remoteLog('Upgrade: New Firmware available', '10.9.9.9');
+  x.a.remoteLog('ReadResponse: Failed to append http chunk!\nLogHttpResult: Giving up: Out of memory', '10.9.9.9');
+  assert.equal(x.a.armed(), true, 'a log from another host counts for nothing');
+  x.a.remoteLog('ReadResponse: Failed to append http chunk!\nLogHttpResult: Giving up: Out of memory\nDownloadBinaries: Failed to download NEEO image', IP);
+  assert.equal(x.a.armed(), false);
+  assert.equal(x.a.manifestVersion('0.54.11', IP), '0.53.8', 'the manifest says the running version again');
+  assert.ok(x.lines.some((l) => /^FIRMWARE INSTALL FAILED: v11 .*Failed to append http chunk/.test(l)), x.lines.join('\n'));
+  x.go(RETRY + M); polls(x, 3 * M);
+  assert.match(x.a.blocked('0.54.11'), /its last install failed/);
+  assert.equal(x.a.hold('0.54.11'), false, 'no hold for a build that waits');
+  x.go(FAIL_HOLD); polls(x, 3 * M);
+  assert.equal(x.a.blocked('0.54.11'), null, 'after FAIL_HOLD it may be offered again');
+});
+
+test('fwauto: a second whole fetch of the app in one window ends it (the first did not install)', () => {
+  const x = make(); polls(x, 3 * M);
+  x.a.tr2version('v11', '0.54.11', IP);
+  x.a.appFetched(IP);
+  assert.equal(x.a.armed(), true);
+  x.a.appFetched(IP);
+  assert.equal(x.a.armed(), false);
+  assert.equal(x.a.state().failed.length, 1);
+});
+
+test('fwauto: an install waits for the remote\'s memory to be at rest (busy) and holds the extras meanwhile', () => {
+  let busy = 'a picture went 10 s ago';
+  const x = make(1_000_000_000, { busy: () => busy }); polls(x, 3 * M);
+  assert.equal(x.a.hold('0.54.11'), true, 'docked and due: hold');
+  assert.equal(x.a.tr2version('v11', '0.54.11', IP), '0.53.8', 'busy: not yet');
+  busy = null;
+  assert.equal(x.a.tr2version('v11', '0.54.11', IP), '0.54.11');
+  assert.equal(x.a.hold('0.54.11'), true, 'armed: hold');
+  assert.equal(x.a.hold('0.53.8'), true, 'armed: hold whatever is asked');
+  const y = make(); assert.equal(y.a.hold('0.54.11'), false, 'not docked: no hold');
 });

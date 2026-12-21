@@ -32,8 +32,27 @@ export const PER_DAY = 3;
 //  - `fallbackRunning()`: the version the remote runs when fw-auto.json does not know it (lost, torn, restored from an
 //    older copy): brain.js reads it from data/brain/fw-running. Assuming 0.53.8 there told a v10 remote 0.53.8 in every
 //    guidata answer, which starts NEEO's update path at every poll, on the dock or not.
-export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null } = {}) {
-  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
+// 21 Dec (v11 failed on the remote: "ReadResponse: Failed to append http chunk!", "Giving up: Out of memory", "Failed
+// to download NEEO image", the 1 MB app fetched 10 times, three restarts):
+//  - `busy(t)`: why the remote's memory is not at rest now (brain.js: a layout or a picture in the last minute), else
+//    null. An install is offered only when nothing of that kind went for a minute.
+//  - `fail(why)`: the install went wrong (the remote's log says it ran out of memory, or it fetched the app a second
+//    time in one window: the first did not install). The window ends at once (the manifest says the running version
+//    again) and that build is not offered by itself again for FAIL_HOLD; said loudly in the log.
+//    What the download needs (decompile, stock 0.53.8): DownloadBinaries (0x080F6548) fetches app, recovery and
+//    bootloader into response holders made with the split flag set (Upgrade, 0x080F6784: +4 = 1), so ReadResponse
+//    (0x0810033C) asks GenericSlotFactory (0x080FF4E0) for a quarter of Content-Length + 0x13: the app (1 065 487 B)
+//    starts in a Generic300k slot, and each 1460-byte chunk is appended (0x0811724E) to the holder chain; a full holder
+//    takes one more slot of its class (grow, e.g. 0x080FC41C: up to 5 tries to evict LRU pictures, else NULL, and the
+//    append comes back short: "Failed to append http chunk!" = Out of memory). No heap realloc: the slot pools are
+//    fixed arrays made at boot. So the app needs 4 Generic300k slots free or evictable (16 in all; our heroes and
+//    other 139-300 kB pictures live there, and a picture still on a built screen cannot be evicted), the recovery 3-4
+//    of Generic139k and the bootloader 4 of Generic64k, all held at once until the restart.
+//  - `hold()`: true while an install is under way or due (docked, versions differ): brain.js and ui.js then send no
+//    gzip, no warm-up, predict or ahead pictures and layouts, so the remote's memory is as free as it can be.
+export const FAIL_HOLD = 24 * 3600_000;
+export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null } = {}) {
+  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0 };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
   let lastAction = 0;
@@ -72,7 +91,10 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     const mine = st.tries.filter((x) => x.v === want);
     if (mine.length >= PER_DAY) return `tried ${PER_DAY} times today`;
     if (mine.length && t - mine[mine.length - 1].at < RETRY) return 'tried less than 30 minutes ago';
+    const bad = (st.failed ?? []).find((x) => x.v === want && t - x.at < FAIL_HOLD);
+    if (bad) return `its last install failed (${bad.why}): not offered by itself again before ${new Date(bad.at + FAIL_HOLD).toISOString()}`;
     if (!docked(t)) return 'waiting for the remote to sit on its dock';
+    const b = busy(t); if (b) return b;
     if (build !== undefined) { const no = servable(build); if (no) return no; }
     return null;
   }
@@ -106,17 +128,43 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
     tr2version(build, want, ip, t = now()) {
       if (!isRemote(ip) || blocked(want, t, build ?? null)) return running();
-      st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock';
+      st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock'; st.appGets = 0;
       st.tries.push({ v: want, at: t });
       save();
       log(`firmware: the remote is on its dock and runs ${running()}; offering ${st.armedBuild} (${want}) for an install by itself`);
       return want;
     },
+    /** The install went wrong: the window ends now, and this build waits FAIL_HOLD before it is offered again. */
+    fail(why, t = now()) {
+      if (!st.armedFor) return false;
+      log(`FIRMWARE INSTALL FAILED: ${st.armedBuild} (${st.armedFor}): ${why}. The install window is closed (the manifest says ${running()} again) and ${st.armedBuild} is not offered by itself again for ${FAIL_HOLD / 3600_000} h. Delete "failed" in data/brain/fw-auto.json to try sooner.`);
+      st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: st.armedFor, build: st.armedBuild, why, at: t }];
+      st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.appGets = 0;
+      save();
+      return true;
+    },
+    /** The remote fetched the whole app image. A second fetch in one window means the first did not install. */
+    appFetched(ip, t = now()) {
+      if (!isRemote(ip) || !armed(t)) return;
+      st.appGets = (st.appGets ?? 0) + 1; save();
+      if (st.appGets >= 2) this.fail(`the remote fetched the app image ${st.appGets} times in one window (the first download did not install)`, t);
+    },
+    /** The remote's own log upload (guilogger), while a window is open: its download failures end the window. */
+    remoteLog(text, ip, t = now()) {
+      if (!isRemote(ip) || !armed(t)) return;
+      const m = /Giving up: Out of memory|Failed to append (gzip )?http chunk|Could not allocate memory for response|Failed to download NEEO image|wifi_memoryErr=[1-9]\d*/.exec(String(text));
+      if (m) this.fail(`the remote says "${m[0]}"`, t);
+    },
+    /** True while an install is under way or would start but for the remote's memory being busy (see hold above). */
+    hold(want, t = now()) {
+      if (armed(t)) return true;
+      return enabled() && goodVersion(want) && want !== running() && docked(t) && !(st.failed ?? []).some((x) => x.v === want && t - x.at < FAIL_HOLD);
+    },
     /** The <v> for a manifest served now: the offered version inside an install window, else the running one. */
     manifestVersion(want, ip, t = now()) { return isRemote(ip) && armed(t) && st.armedFor === want ? want : running(); },
     /** True while an install may be restarting the remote (the crash guard waits). */
     installing(t = now()) { return !!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000; },
-    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length }; }
+    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
   };
 }
 

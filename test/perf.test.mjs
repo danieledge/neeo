@@ -46,6 +46,10 @@ test('10: gui_xml no longer carries the unreachable Regulatory screen', () => {
   assert.deepEqual(results.regulatory, { regulatory: false, grid0: false, settings: true, systeminfo: true });
 });
 
+test('F1: while a firmware install is due or under way no warm-up layouts or pictures go', () => {
+  assert.deepEqual(perf(['hold']).results.hold, { heavy: true, extra: 0, after: true });
+});
+
 test('P1: the slide between screens is 150 ms (guiConfig scrollingDuration, added or replaced)', () => {
   const { results } = perf(['scrolling']);
   assert.deepEqual(results.scrolling, { added: ['scrollingDuration="150"'], replaced: ['scrollingDuration="150"'], start: true });
