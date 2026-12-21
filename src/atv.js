@@ -3,7 +3,8 @@
 // live now playing with artwork, hold (long press), app launch by bundle id, seek.
 // If the bridge is down, the Apple TV provider (providers/appletv.js) falls back to HA's remote.send_command /
 // select_source; with providers.apple_tv: ha (or no bridge_url) this file never connects at all.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { writeAtomic } from './safefile.js';
 import { APPLE_TV } from './config.js';
 
 const BRIDGE = APPLE_TV.bridgeUrl; // '' = no bridge: Home Assistant only
@@ -73,7 +74,7 @@ export async function refreshApps() {
     const list = await r.json();
     if (Array.isArray(list) && list.length) {
       atv.apps = list;
-      writeFileSync(APPS_FILE, JSON.stringify(list));
+      writeAtomic(APPS_FILE, JSON.stringify(list));
       onChange();
     }
   } catch (e) { console.warn('[atv] app list:', e.message); }
@@ -125,7 +126,7 @@ export function iconFor(bundle) {
       .then((r) => { if (!r.ok) throw new Error(`itunes ${r.status}`); return r.json(); })
       .then((d) => {
         const x = d.results?.[0]; atv.icons[bundle] = x?.artworkUrl512 ?? x?.artworkUrl100 ?? null;
-        try { writeFileSync(ICONS_FILE, JSON.stringify(atv.icons)); } catch (e) { console.warn('[atv] icons:', e.message); }
+        try { writeAtomic(ICONS_FILE, JSON.stringify(atv.icons)); } catch (e) { console.warn('[atv] icons:', e.message); }
         onChange();
       })
       .catch(() => { iconFailedAt.set(bundle, Date.now()); })

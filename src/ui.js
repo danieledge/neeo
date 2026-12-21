@@ -13,6 +13,7 @@
 //    NEEO_DRYRUN=1) actions are only logged.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeAtomic } from './safefile.js';
 import { execFile } from 'node:child_process';
 import { networkInterfaces } from 'node:os';
 import { ha } from './ha.js';
@@ -257,7 +258,7 @@ let searchRecent = (() => { try { return JSON.parse(readFileSync(RECENT_FILE, 'u
 function searchPicked(it) {
   const keep = { uri: it.uri, name: it.name, sub: it.sub, type: it.type, image: it.image, from: it.from };
   searchRecent = [keep, ...searchRecent.filter((x) => x.uri !== it.uri)].slice(0, 12);
-  try { writeFileSync(RECENT_FILE, JSON.stringify(searchRecent)); } catch { /* read-only: kept in memory */ }
+  try { writeAtomic(RECENT_FILE, JSON.stringify(searchRecent)); } catch { /* read-only: kept in memory */ }
 }
 function searchIdle() {
   const seen = new Set(), out = [];
@@ -1784,13 +1785,13 @@ const RADIO = new URL('../data/brain/radio', import.meta.url);
 const DOCK = new URL('../data/brain/dock-awake', import.meta.url);
 export const dockAwake = () => { try { return readFileSync(DOCK, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function dockSet(on) {
-  writeFileSync(DOCK, on ? 'on\n' : 'off\n');
+  writeAtomic(DOCK, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
 }
 export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
 export function radioSet(on) {
-  writeFileSync(RADIO, on ? 'on\n' : 'off\n');
+  writeAtomic(RADIO, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
 }
@@ -2024,7 +2025,7 @@ function instantBack(t) {
 export function uiGuiXml({ keepTheme = false } = {}) {
   // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
   // 20 Dec: also on a reconnect (brain.js): the remote keeps the page it has, so the pictures keep matching it
-  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeFileSync(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
+  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeAtomic(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
   const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
   INSTANT_ACTS.clear();
   for (const [name, d] of Object.entries(SCREENS)) {

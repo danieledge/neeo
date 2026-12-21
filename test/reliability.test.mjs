@@ -2,7 +2,10 @@
 // (test/snapshot/reliability.mjs: offline, dry-run), plus the firmware auto-install's fail-closed rules.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { writeAtomic, writeAtomicAsync, onExitFlush, flushAll } from '../src/safefile.js';
 import { execFileSync } from 'node:child_process';
 import { at, scratch } from './snapshot/scratch.mjs';
 
@@ -22,7 +25,9 @@ test('a request target new URL() cannot read is answered 400, and the server liv
   const r = relCase('bad-url');
   assert.equal(r.crashed, undefined, r.crashed);
   assert.ok(r.ok);
+  const health = r.answers.pop();
   for (const a of r.answers) assert.match(a, /^HTTP\/1\.1 400/);
+  assert.match(health, /^HTTP\/1\.1 200/, 'the health check answers on :3000');
 });
 
 test('UDP: a send that fails (upstream name does not resolve) is logged, not a crash', () => {
@@ -41,4 +46,20 @@ test('action ids naming Object built-ins (zzon.constructor, zzbk.hasOwnProperty)
   const r = relCase('proto-ids');
   assert.equal(r.crashed, undefined, r.crashed);
   assert.deepEqual(r.seen, r.seen.map(() => 'home'));
+});
+
+test('writeAtomic / writeAtomicAsync replace a file whole and leave no temp file; flushers run once', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-atomic-'));
+  try {
+    const f = path.join(dir, 'state.json');
+    writeFileSync(f, 'old');
+    writeAtomic(f, '{"a":1}', { mode: 0o600 });
+    assert.equal(readFileSync(f, 'utf8'), '{"a":1}');
+    await writeAtomicAsync(new URL(`file://${f}`), '{"a":2}');
+    assert.equal(readFileSync(f, 'utf8'), '{"a":2}');
+    assert.throws(() => writeAtomic(path.join(dir, 'no', 'such', 'dir'), 'x'));
+    assert.deepEqual(readdirSync(dir), ['state.json']);
+    let n = 0; onExitFlush(() => { n++; }); flushAll(); flushAll();
+    assert.equal(n, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -12,6 +12,15 @@ services:
     container_name: neeo-brain
     network_mode: host
     restart: unless-stopped
+    # 21 Dec (reliability review): a real PID 1 (tini) passes SIGTERM on, so a stop takes a moment, not 10 s and a SIGKILL
+    init: true
+    # the remote's own port answering, checked from inside (busybox wget); 3 misses in a row = unhealthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     user: "${NEEO_UID:-1027}:${NEEO_GID:-100}"
     env_file: ../../neeo.env
     environment:

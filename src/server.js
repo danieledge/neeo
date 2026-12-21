@@ -8,7 +8,8 @@
 import { ICONS } from './icons.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { flushAll, writeAtomic } from './safefile.js';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
@@ -80,7 +81,7 @@ const admin = createAdmin({
   fwInstalled: () => {
     const { pending } = fwStatus();
     if (!pending || !/^(stock|on|v\d+w?)$/.test(pending)) return null;
-    writeFileSync(join(BRAIN_DIR, 'fw-running'), `${pending}\n`);
+    writeAtomic(join(BRAIN_DIR, 'fw-running'), `${pending}\n`);
     return pending;
   },
   haStates: () => (ha.connected ? [...ha.states.values()] : null),
@@ -146,6 +147,10 @@ const server = http.createServer(async (req, res) => {
 // so it ends the process after the log line, and the supervisor (compose restart) starts it again.
 process.on('unhandledRejection', (e) => console.error('[neeo] unhandled rejection (kept running):', e));
 process.on('uncaughtException', (e) => { console.error('[neeo] uncaught exception, exiting for a restart:', e); process.exit(1); });
+// Stopping (docker stop, compose up, Ctrl-C): debounced saves are written first (card-specs.json), then a clean exit.
+// Node as PID 1 ignored SIGTERM, so every stop waited 10 s for a SIGKILL that could cut a write in half.
+process.on('exit', flushAll);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { console.log(`[neeo] ${sig}: stopping`); process.exit(0); });
 
 startHa();
 startBrain();

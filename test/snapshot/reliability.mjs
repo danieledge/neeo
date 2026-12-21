@@ -30,6 +30,7 @@ if (CASE === 'bad-url') {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const answers = [];
   for (const target of ['//[', '//', '//x:99999', '//a b']) answers.push(await raw(srv.address().port, `GET ${target} HTTP/1.1\r\nHost: a\r\n\r\n`));
+  answers.push(await raw(srv.address().port, 'GET /healthz HTTP/1.1\r\nHost: a\r\n\r\n'));
   await wait(100);
   out({ ok: true, answers });
 }

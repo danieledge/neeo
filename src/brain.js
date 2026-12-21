@@ -12,6 +12,7 @@ import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { writeAtomic } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { render, setCardLog } from './cards.js';
@@ -255,7 +256,7 @@ export const fwAuto = createFwAuto({
   enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } }
 });
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
-export function fwAutoSet(on) { writeFileSync(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
+export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
 /** The offered build (data/brain/fw-patch; null = stock) and the version it carries. */
 const offered = () => { const build = fwPatchWhich(); return { build, want: buildVersion(build) }; };
 /** A manifest (Buffer) with the <v> the remote should see now (fwauto: the offered one only in an install window). */
@@ -293,7 +294,7 @@ setInterval(() => {
   while (recoveries.length && Date.now() - recoveries[0] > 3_600_000) recoveries.shift();
   if (recoveries.length >= 3) { log('CRASH GUARD: 3 recoveries in the last hour; staying on relay until data/brain/mode is set by hand'); guardTrip = 0; return; }
   recoveries.push(Date.now()); guardTrip = 0;
-  try { writeFileSync(MODE, 'ours\n'); reloadPending = true; log('CRASH GUARD recovery: no boot for 3 minutes, back to ours; asking the remote to reload our interface'); }
+  try { writeAtomic(MODE, 'ours\n'); reloadPending = true; log('CRASH GUARD recovery: no boot for 3 minutes, back to ours; asking the remote to reload our interface'); }
   catch (e) { log(`CRASH GUARD recovery could not write the mode file: ${e.message}`); }
 }, 30_000).unref();
 function crashGuard(req, url) {
@@ -310,7 +311,7 @@ function crashGuard(req, url) {
   if (bootLoop()) {
     // standalone: there is no brain interface to fall back on, so the guard only says so
     if (standalone()) { log('CRASH GUARD: the remote booted twice within 2 minutes on our interface (standalone: no brain to fall back on, nothing changed)'); return; }
-    try { writeFileSync(MODE, 'relay\n'); } catch (e) { log(`CRASH GUARD could not write the mode file: ${e.message}`); }
+    try { writeAtomic(MODE, 'relay\n'); } catch (e) { log(`CRASH GUARD could not write the mode file: ${e.message}`); }
     guardTrip = Date.now();
     log('CRASH GUARD: the remote booted twice within 2 minutes on our interface. data/brain/mode is now "relay"; set it back to "ours" once the cause is fixed.');
     throw new Error('crash guard');
@@ -331,7 +332,7 @@ let seenWritten = 0;
 function seenSave(force = false) {
   if (!force && Date.now() - seenWritten < 60_000) return;
   seenWritten = Date.now();
-  try { writeFileSync(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
+  try { writeAtomic(SEEN_FILE, JSON.stringify({ poll: lastPoll, ip: lastPollIp, boot: remoteStart })); } catch { /* read-only */ }
 }
 /** The remote started its app (a gui_xml with its serial and versions): kept for the setup page.
  *  21 Dec: a start after a download does NOT mean the download runs. A same-version image only lands in /flash; the
@@ -347,7 +348,7 @@ function remoteBooted(url) {
   if (build) try {
     const file = new URL('../data/brain/fw-running', import.meta.url);
     let was = ''; try { was = readFileSync(file, 'utf8').trim(); } catch { /* none */ }
-    if (was !== build) { writeFileSync(file, `${build}\n`); log(`firmware: the remote runs ${build} (app version ${v}; was ${was || 'not known'})`); }
+    if (was !== build) { writeAtomic(file, `${build}\n`); log(`firmware: the remote runs ${build} (app version ${v}; was ${was || 'not known'})`); }
   } catch { /* read-only */ }
 }
 const uiStaleNow = () => loadedLayout !== GUI_LAYOUT || !loadedAt;
@@ -378,7 +379,7 @@ function oursAction(id) {
 // server while the brain is away. (Not the captured stock files: their projectId may be an older one.)
 const LAST_GUI = new URL('../data/brain/last-brain-gui.xml', import.meta.url), LAST_DATA = new URL('../data/brain/last-brain-guidata.xml', import.meta.url);
 const readLast = (f) => { try { return readFileSync(f, 'utf8') || null; } catch { return null; } };
-const writeLast = (f, x) => { try { writeFileSync(f, x, { mode: 0o600 }); } catch { /* only a fallback */ } };
+const writeLast = (f, x) => { try { writeAtomic(f, x, { mode: 0o600 }); } catch { /* only a fallback */ } };
 let brainData = readLast(LAST_DATA), brainDataAt = 0, brainDataPending = null;
 async function brainGuidata(path) {
   if (standalone()) { if (!brainData) throw new Error('standalone, but no data/brain/last-brain-guidata.xml'); return brainData; }
@@ -663,6 +664,8 @@ let upLogged = null;
 export async function handle(req, res) {
   let url;
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, 'Bad Request', ['Content-Length', '0']).end(); return; }
+  // the container's health check (deploy/compose.yml): this process answers on the remote's port
+  if (url.pathname === '/healthz') { res.writeHead(200, 'OK', ['Content-Type', 'text/plain', 'Content-Length', '2']).end('ok'); return; }
   if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
