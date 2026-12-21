@@ -35,10 +35,23 @@ export function log(line) {
   try { appendFileSync(LOG, l + '\n'); } catch { /* logging must never break the relay */ }
 }
 
+// 21 Dec: the switch files (standalone, mode, upstream) are read at most once a second (they were read several times
+// a request and on every datagram). A write here forgets the copy at once (switchWrite).
+const SWITCH_TTL_MS = 1000;
+const switchCache = new Map(); // href -> { at, text }
+function switchText(file) {
+  const now = performance.now(), hit = switchCache.get(file.href);
+  if (hit && now - hit.at < SWITCH_TTL_MS) return hit.text;
+  let text = null;
+  try { text = readFileSync(file, 'utf8'); } catch { /* none */ }
+  switchCache.set(file.href, { at: now, text });
+  return text;
+}
+function switchWrite(file, text) { switchCache.delete(file.href); writeFileSync(file, text); }
 const STANDALONE = new URL('../data/brain/standalone', import.meta.url);
 export const standalone = () => {
   if (process.env.NEEO_STANDALONE === '1') return true;
-  try { return readFileSync(STANDALONE, 'utf8').trim() === 'on'; } catch { return false; }
+  return switchText(STANDALONE)?.trim() === 'on';
 };
 
 // keep a copy of the remote's own log uploads (POST /guilogger/...): they explain crashes and reboots
@@ -99,7 +112,7 @@ function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}) {
 
 // ── our own screens ─────────────────────────────────────────────────────────────────────────────────────────
 const MODE = new URL('../data/brain/mode', import.meta.url);
-const mode = () => { if (standalone()) return 'ours'; try { return readFileSync(MODE, 'utf8').trim(); } catch { return 'relay'; } };
+const mode = () => { if (standalone()) return 'ours'; const t = switchText(MODE); return t == null ? 'relay' : t.trim(); };
 const local = (req) => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? '');
 setUiLog((l) => log(`ui ${l}`));
 setCardLog((l) => log(`card ${l}`)); // round 12: the bytes `jpeg` and `rgb3` save, per picture
@@ -293,7 +306,7 @@ setInterval(() => {
   while (recoveries.length && Date.now() - recoveries[0] > 3_600_000) recoveries.shift();
   if (recoveries.length >= 3) { log('CRASH GUARD: 3 recoveries in the last hour; staying on relay until data/brain/mode is set by hand'); guardTrip = 0; return; }
   recoveries.push(Date.now()); guardTrip = 0;
-  try { writeFileSync(MODE, 'ours\n'); reloadPending = true; log('CRASH GUARD recovery: no boot for 3 minutes, back to ours; asking the remote to reload our interface'); }
+  try { switchWrite(MODE, 'ours\n'); reloadPending = true; log('CRASH GUARD recovery: no boot for 3 minutes, back to ours; asking the remote to reload our interface'); }
   catch (e) { log(`CRASH GUARD recovery could not write the mode file: ${e.message}`); }
 }, 30_000).unref();
 function crashGuard(req, url) {
@@ -310,7 +323,7 @@ function crashGuard(req, url) {
   if (bootLoop()) {
     // standalone: there is no brain interface to fall back on, so the guard only says so
     if (standalone()) { log('CRASH GUARD: the remote booted twice within 2 minutes on our interface (standalone: no brain to fall back on, nothing changed)'); return; }
-    try { writeFileSync(MODE, 'relay\n'); } catch (e) { log(`CRASH GUARD could not write the mode file: ${e.message}`); }
+    try { switchWrite(MODE, 'relay\n'); } catch (e) { log(`CRASH GUARD could not write the mode file: ${e.message}`); }
     guardTrip = Date.now();
     log('CRASH GUARD: the remote booted twice within 2 minutes on our interface. data/brain/mode is now "relay"; set it back to "ours" once the cause is fixed.');
     throw new Error('crash guard');
@@ -655,7 +668,7 @@ export function brainStatus() {
 // data/brain/upstream names a host (the dev box), prod passes every request and datagram on to that host's :3000 and
 // :3201 untouched. tools/brain-switch flips it. A request that already came through a switch is never sent on again.
 const UPSTREAM = new URL('../data/brain/upstream', import.meta.url);
-export const upstream = () => { try { return readFileSync(UPSTREAM, 'utf8').trim().split(/\s/)[0] || null; } catch { return null; } };
+export const upstream = () => switchText(UPSTREAM)?.trim().split(/\s/)[0] || null;
 let upLogged = null;
 
 async function handle(req, res) {

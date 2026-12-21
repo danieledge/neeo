@@ -34,6 +34,13 @@ test('3: the Firmware screen pings the remote only while it is shown', () => {
   assert.equal(results.fwping.pingsOnFw, 1, 'the Firmware screen did not ping');
 });
 
+test('7: ui-options is read at most once a second, and a change still counts', () => {
+  const { results } = perf(['optcache']);
+  assert.ok(results.optcache.perFivePolls <= 1, `ui-options read ${results.optcache.perFivePolls} times in five polls`);
+  assert.equal(results.optcache.had, false);
+  assert.equal(results.optcache.seen, true, 'a word written to ui-options was not seen after 1.1 s');
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

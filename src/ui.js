@@ -60,9 +60,22 @@ const ago = (t) => {
 // instead of icon pictures, see "native icons"), shapes (the amber play circle and the - / + circles drawn by the
 // firmware), jpeg (camera stills, covers and programme art as baseline JPEG), rgb3 (other cards that hold a picture as
 // 4ZL with 3 bytes a pixel), and gfx (with shapes: the amber disc as a graphicElement under its button; unproven).
-const optFile = (name) => { try { return new Set(readFileSync(new URL(`../data/brain/${name}`, import.meta.url), 'utf8').split(/\s+/).filter(Boolean)); } catch { return new Set(); } };
-// NEEO_UI_OPTIONS adds words for one process (the local checks), without touching the file the running server reads
-export const uiOptions = () => { const o = optFile('ui-options'); for (const w of (process.env.NEEO_UI_OPTIONS ?? '').split(/\s+/).filter(Boolean)) o.add(w); return o; };
+// 21 Dec: kept for a second (OPT_TTL_MS). A poll asked for ui-options 70 to 150 times, each a file read: about 60 % of
+// a poll's time (Home 3.1 -> 1.2 ms). A word written to the file still counts within a second. The time is the
+// monotonic clock, not Date.now (the tests freeze Date). Callers only read the set; do not change it.
+const OPT_TTL_MS = 1000;
+const optCache = new Map(); // name -> { at, set }
+const optFile = (name) => {
+  const now = performance.now(), hit = optCache.get(name);
+  if (hit && now - hit.at < OPT_TTL_MS) return hit.set;
+  let set;
+  try { set = new Set(readFileSync(new URL(`../data/brain/${name}`, import.meta.url), 'utf8').split(/\s+/).filter(Boolean)); } catch { set = new Set(); }
+  // NEEO_UI_OPTIONS adds words for one process (the local checks), without touching the file the running server reads
+  if (name === 'ui-options') for (const w of (process.env.NEEO_UI_OPTIONS ?? '').split(/\s+/).filter(Boolean)) set.add(w);
+  optCache.set(name, { at: now, set });
+  return set;
+};
+export const uiOptions = () => optFile('ui-options');
 // Round 15, option word `native` (needs the patched firmware, REMOTE-ASSETS 10): gui_xml then declares the new fonts and
 // its headers use them, so it is another layout: a remote that still has the other one is asked to Reload (Home's
 // foot). Read once, when the server starts: switch the word, then restart the server, then Reload on the remote.
