@@ -2795,7 +2795,7 @@ export function uiGuidata({ peek } = {}) {
   const quiet = !waiting && !hold && !live && !doorActive() && !parts.some((x) => x.startsWith('<screenContent'));
   const w = warmRun(t), checking = S.wake && !S.wake.said;
   let pdid = false;
-  if (PREDICT() && quiet && !checking && !w?.cur) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
+  if (PREDICT() && quiet && !checking && !w?.curs?.length) { try { pdid = predictStep(t, parts); } catch (e) { logger(`predict failed: ${e.message}`); } }
   if (pdid) waiting = true;
   else if (checking && quiet && !S.wake.probeAt && uiOptions().has('warmup') && t - S.lastUser >= WARM_IDLE && !S.flying.size) {
     // the sleep check's test: one small picture the remote had and is not showing. Cached: no request follows.
@@ -2805,9 +2805,9 @@ export function uiGuidata({ peek } = {}) {
     if (u) { parts.push(`<element key="kn0" type="image">${u}</element>`); waiting = true; } else S.wake.probeAt = t - 3000;
   } else if (w && !checking && quiet && t - S.lastUser >= WARM_IDLE) {
     try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
-  } else if (quiet && !w?.cur && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
+  } else if (quiet && !w?.curs?.length && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
     try { if (ahead(t, parts)) waiting = true; } catch (e) { logger(`ahead failed: ${e.message}`); }
-  } else if (quiet && !w?.cur && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
+  } else if (quiet && !w?.curs?.length && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
     // 21 Dec: on the dock (v8 polls about once a second) the screen a pick-up will open is kept current, at most every
     // 3 s and one picture at a time, so lifting the remote shows it as it is (no picture to fetch then)
     const to = pickupTarget();
