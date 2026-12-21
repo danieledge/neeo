@@ -24,11 +24,15 @@ export const RETRY = 30 * 60_000;     // one try per this long
 export const PER_DAY = 3;
 
 export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true } = {}) {
-  let st = { running: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
+  let st = { running: null, ip: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
   let lastAction = 0;
   const save = () => { if (file) try { writeFileSync(file, JSON.stringify(st)); } catch { /* read-only */ } };
+  // Only the remote counts: the address of its last start (gui_xml with serial and appversion). Polls, actions and
+  // triggers from any other host are ignored, so nothing else on the network can start an install window.
+  const norm = (ip) => String(ip ?? '').replace(/^::ffff:/, '') || null;
+  const isRemote = (ip) => ip === undefined || (!!st.ip && norm(ip) === st.ip);
 
   const running = () => (goodVersion(st.running) ? st.running : '0.53.8');   // every build before v10 says 0.53.8
   const armed = (t = now()) => !!st.armedFor && t - st.armedAt < WINDOW;
@@ -62,13 +66,14 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     armed,
     blocked,
     /** A guidata poll from the remote. */
-    poll(t = now()) { polls.push(t); while (polls.length && t - polls[0] > 10 * 60_000) polls.shift(); },
+    poll(ip, t = now()) { if (!isRemote(ip)) return; polls.push(t); while (polls.length && t - polls[0] > 10 * 60_000) polls.shift(); },
     /** A key press or touch on the remote (any action it sends). */
-    action(t = now()) { lastAction = t; },
+    action(ip, t = now()) { if (isRemote(ip)) lastAction = t; },
     /** The remote started its app and says which version it runs. Returns the build it now runs, when it finished
      *  an install we started, else null. */
-    started(v, t = now()) {
+    started(v, ip, t = now()) {
       if (!goodVersion(v)) return null;
+      if (ip !== undefined && norm(ip) !== st.ip) { if (st.ip) log(`firmware: the remote now starts from ${norm(ip)} (was ${st.ip})`); st.ip = norm(ip); polls.length = 0; }
       const was = st.running; st.running = v;
       let finished = null;
       if (st.armedFor && v === st.armedFor && t - st.armedAt < WINDOW + 20 * 60_000) {
@@ -80,8 +85,8 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       return finished;
     },
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
-    tr2version(build, want, t = now()) {
-      if (blocked(want, t)) return running();
+    tr2version(build, want, ip, t = now()) {
+      if (!isRemote(ip) || blocked(want, t)) return running();
       st.armedAt = t; st.armedFor = want; st.armedBuild = build ?? 'stock';
       st.tries.push({ v: want, at: t });
       save();
@@ -89,10 +94,10 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       return want;
     },
     /** The <v> for a manifest served now: the offered version inside an install window, else the running one. */
-    manifestVersion(want, t = now()) { return armed(t) && st.armedFor === want ? want : running(); },
+    manifestVersion(want, ip, t = now()) { return isRemote(ip) && armed(t) && st.armedFor === want ? want : running(); },
     /** True while an install may be restarting the remote (the crash guard waits). */
     installing(t = now()) { return !!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000; },
-    state(t = now()) { return { running: running(), reported: st.running, docked: docked(t), armed: armed(t), armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length }; }
+    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length }; }
   };
 }
 

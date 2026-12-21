@@ -51,7 +51,7 @@ test('fwauto: a start with the offered version ends the install; then nothing mo
   const x = make(); polls(x, 3 * M);
   x.a.tr2version('v10', '0.54.10');
   x.go(2 * M);
-  assert.equal(x.a.started('0.54.10'), 'v10');
+  assert.equal(x.a.started("0.54.10"), "v10");
   assert.equal(x.a.running(), '0.54.10'); assert.equal(x.a.armed(), false); assert.equal(x.a.installing(), false);
   polls(x, 5 * M);
   assert.equal(x.a.tr2version('v10', '0.54.10'), '0.54.10', 'the running version (no update: equal)');
@@ -89,4 +89,21 @@ test('withTr2version: only the tr2version attribute changes', () => {
   assert.equal(withTr2version(g, '0.54.10'), g.replace('0.53.8', '0.54.10'));
   assert.equal(withTr2version(g, 'x"y'), g);
   assert.equal(withTr2version('<update/>', '0.54.10'), '<update/>');
+});
+
+test('fwauto: only the remote counts: polls, triggers and the manifest window from another host are ignored', () => {
+  const x = make();
+  x.a.started('0.53.8', '::ffff:10.0.0.5');
+  for (let s = 0; s < 4 * M; s += 30 * S) { x.go(30 * S); x.a.poll('10.0.0.9'); }
+  assert.equal(x.a.docked(), false, 'polls from another host do not make the remote docked');
+  for (let s = 0; s < 4 * M; s += 30 * S) { x.go(30 * S); x.a.poll('::ffff:10.0.0.5'); }
+  assert.equal(x.a.docked(), true);
+  assert.equal(x.a.tr2version('v10', '0.54.10', '10.0.0.9'), '0.53.8', 'another host never arms');
+  assert.equal(x.a.armed(), false);
+  assert.equal(x.a.tr2version('v10', '0.54.10', '10.0.0.5'), '0.54.10');
+  assert.equal(x.a.manifestVersion('0.54.10', '10.0.0.9'), '0.53.8', 'the window is for the remote only');
+  assert.equal(x.a.manifestVersion('0.54.10', '::ffff:10.0.0.5'), '0.54.10');
+  const y = make();
+  for (let s = 0; s < 4 * M; s += 30 * S) { y.go(30 * S); y.a.poll('10.0.0.5'); }
+  assert.equal(y.a.docked(), false, 'no start seen yet: no address, nothing counts');
 });

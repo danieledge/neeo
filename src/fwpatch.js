@@ -231,6 +231,14 @@ export const FW_PATH = /^\/[0-9a-f]{40}\/(neeo\.xml|neeo_release\.bin|recovery_r
 /** What to do with the brain's answer `buf` (status, Content-Range) to a firmware GET while the switch is on.
  *  Returns the body to send; throws FwRefused if a recovery/bootloader answer is not stock (the caller answers 502). */
 export function fwBody(kind, gate, status, contentRange, buf) {
+  // 21 Dec: our manifest may differ in length from the brain's (fwauto changes <v>): the brain's answer is checked
+  // against the brain's own manifest, whole, and ours is sent whole (the remote never asks for part of a manifest)
+  if (kind === 'neeo.xml') {
+    const brain = Buffer.from(gate.brainManifest, 'latin1');
+    if (status !== 200) refuse(`${kind}: brain answered ${status}`);
+    if (!buf.equals(brain)) refuse(`${kind}: the brain's bytes changed since the check`);
+    return gate.manifest;
+  }
   const want = kind === 'neeo.xml' ? gate.manifest : kind === 'neeo_release.bin' ? gate.image : kind === 'recovery_release.bin' ? gate.recovery : gate.bootloader;
   const stock = kind === 'neeo.xml' ? Buffer.from(gate.brainManifest, 'latin1') : kind === 'neeo_release.bin' ? null : want;
   let a = 0, b = want.length;
