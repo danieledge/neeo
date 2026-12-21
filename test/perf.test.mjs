@@ -108,6 +108,17 @@ test('E: queue and items asked for together, the items again only if the queue m
   assert.equal(results.queue.moved.start, 3);
 });
 
+test('B: scene steps run side by side, in order within a chain; lights at 0 % go out in one call', () => {
+  const { log, parallel, movie } = perf(['plan']).results.plan;
+  const at = (x) => log.indexOf(x);
+  assert.ok(parallel, 'the chains did not overlap');
+  assert.ok(at('-tv on') < at('+open app'), 'the app opened before the TV was on');
+  assert.ok(at('-group') < at('+play'), 'played before the speakers were grouped');
+  assert.ok(at('-IR amp on') < at('+IR amp input'), 'IR out of order');
+  assert.ok(at('+lamp') < at('-tv on'), 'the lamp waited for the TV');
+  assert.deepEqual(movie.filter((x) => x.startsWith('off:') || x.startsWith('light.')), ['light.lounge_lamps 20%|light:light.lounge_lamps', 'off: light.lounge_ceiling, light.lounge_reading|light:light.lounge_ceiling,light.lounge_reading']);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

@@ -494,32 +494,37 @@ export function housePlan(key) {
   const out = [];
   for (const st of sc.steps ?? []) {
     switch (st.do) {
-      case 'lights':
+      case 'lights': {
+        // 21 Dec: the lights set to 0 % go out in one light.turn_off; each light is its own chain (see runPlan)
+        const offs = [];
         for (const [id, pct] of Object.entries(st.set ?? {})) {
           if (!/^light\./.test(id) || !(pct >= 0 && pct <= 100)) throw new Error(`bad light step ${id}`);
-          out.push({ what: `${id} ${pct ? `${pct}%` : 'off'}`, call: () => haP.light.set(id, pct) });
+          if (!pct) offs.push(id);
+          else out.push({ what: `${id} ${pct}%`, chain: `light:${id}`, call: () => haP.light.set(id, pct) });
         }
+        if (offs.length) out.push({ what: `off: ${offs.join(', ')}`, chain: `light:${offs.join(',')}`, call: () => haP.light.off(offs) });
         break;
+      }
       case 'lights.off': {
         const on = (st.ids === 'downstairs' ? ALL_OFF : st.ids ?? []).filter((id) => ha.state(id) === 'on');
-        if (on.length) out.push({ what: `off: ${on.join(', ')}`, call: () => haP.light.off(on) });
+        if (on.length) out.push({ what: `off: ${on.join(', ')}`, chain: `light:${on.join(',')}`, call: () => haP.light.off(on) });
         break;
       }
       case 'ha': {
         if (!HA_STEP_SERVICES.has(st.service)) throw new Error(`service ${st.service} not allowed in a scene`);
-        out.push({ what: `${st.service} ${st.entity}`, call: () => haP.action(st.service, st.entity, st.data ?? {}) });
+        out.push({ what: `${st.service} ${st.entity}`, chain: 'ha', call: () => haP.action(st.service, st.entity, st.data ?? {}) });
         break;
       }
-      case 'tv': out.push(...tvStep(!!st.on)); break;
+      case 'tv': out.push(...tvStep(!!st.on).map((x) => ({ ...x, chain: 'tv' }))); break;
       case 'atv.app': {
         const late = !tvAwake();
-        out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, call: async () => { if (late) await wait(8000); return roles.appleTv.launch(st.id); } });
+        out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, chain: 'tv', call: async () => { if (late) await wait(8000); return roles.appleTv.launch(st.id); } });
         break;
       }
       case 'music.resume': {
         const pl = st.player ?? MUSIC.player, p = music.players.get(pl), add = (st.join ?? []).filter((id) => id !== pl && !(p?.group_members ?? []).includes(id));
-        if (add.length) out.push({ what: `group ${add.join(', ')} with ${pl}`, call: () => mp.join(pl, add) });
-        if (!playingNow(p)) out.push({ what: `play ${p?.display_name ?? pl}`, call: () => playWithRecovery(() => pcmd('play', {}, pl)) });
+        if (add.length) out.push({ what: `group ${add.join(', ')} with ${pl}`, chain: `music:${pl}`, call: () => mp.join(pl, add) });
+        if (!playingNow(p)) out.push({ what: `play ${p?.display_name ?? pl}`, chain: `music:${pl}`, call: () => playWithRecovery(() => pcmd('play', {}, pl)) });
         break;
       }
       case 'music.pause.all': out.push(...pausePlan()); break;
@@ -533,6 +538,8 @@ export function housePlan(key) {
     }
   }
   if (out.some((s) => /light/.test(s.what))) lastStep.clear();
+  // a scene's own HA services (a scene, a script, a light) may touch the same lights: then all of them stay in order
+  if (out.some((x) => x.chain === 'ha')) for (const x of out) if (x.chain?.startsWith('light:')) x.chain = 'ha';
   return out;
 }
 /** Quick reply i of DOORBELL.replies on the doorbell's LCD; the message before it comes back after replyMinutes. */
@@ -542,17 +549,24 @@ export function doorReplyPlan(i) {
   if (!r) throw new Error(`no doorbell reply ${i}`);
   const was = doorMsg?.was ?? ha.state(DOORBELL.lcdText);
   const out = [r.option
-    ? { what: `doorbell LCD: preset "${r.option}"`, call: () => haP.doorbell.select(DOORBELL.lcdSelect, r.option) }
-    : { what: `doorbell LCD: "${r.text}"`, call: () => haP.doorbell.text(DOORBELL.lcdText, String(r.text).slice(0, 30)) }];
-  if (was && !['unknown', 'unavailable'].includes(was)) out.push({ what: `in ${DOORBELL.replyMinutes} min back to "${was}"`, call: () => {
+    ? { what: `doorbell LCD: preset "${r.option}"`, chain: 'door', call: () => haP.doorbell.select(DOORBELL.lcdSelect, r.option) }
+    : { what: `doorbell LCD: "${r.text}"`, chain: 'door', call: () => haP.doorbell.text(DOORBELL.lcdText, String(r.text).slice(0, 30)) }];
+  if (was && !['unknown', 'unavailable'].includes(was)) out.push({ what: `in ${DOORBELL.replyMinutes} min back to "${was}"`, chain: 'door', call: () => {
     clearTimeout(doorMsg?.timer);
     doorMsg = { was, timer: setTimeout(() => { doorMsg = null; haP.doorbell.text(DOORBELL.lcdText, was).catch((e) => console.warn('[door] reset', e.message)); }, DOORBELL.replyMinutes * 60_000) };
     doorMsg.timer.unref?.();
   } });
   return out;
 }
-async function runPlan(name, plan) {
+// 21 Dec: steps of different chains run side by side; the steps of one chain in order (the TV on before the app opens
+// on it; speakers grouped before the play; IR commands all in order, one chain, as one blaster sends them). A step
+// without a chain is its own. Was: every step after the one before (a scene waited for each light in turn).
+export async function runPlan(name, plan) {
   let failed = 0;
-  for (const s of plan) { try { await s.call(); } catch (e) { failed++; console.warn(`[${name}] ${s.what}: ${e.message}`); } }
+  const chains = new Map();
+  plan.forEach((s, i) => { const k = s.chain ?? (/^IR /.test(s.what) ? 'ir' : `#${i}`); if (!chains.has(k)) chains.set(k, []); chains.get(k).push(s); });
+  await Promise.all([...chains.values()].map(async (steps) => {
+    for (const s of steps) { try { await s.call(); } catch (e) { failed++; console.warn(`[${name}] ${s.what}: ${e.message}`); } }
+  }));
   if (failed) throw new Error(`${failed} of ${plan.length} steps failed`);
 }

@@ -170,6 +170,15 @@ const checks = {
     }
     return out;
   },
+  // B: plan steps: chains side by side, each chain in order; 0 % lights in one turn_off
+  async plan() {
+    const log = [], step = (what, chain, ms) => ({ what, chain, call: async () => { log.push(`+${what}`); await new Promise((r) => setTimeout(r, ms)); log.push(`-${what}`); } });
+    const t = performance.now();
+    await H.ctl.runPlan('test', [step('tv on', 'tv', 40), step('open app', 'tv', 10), step('lamp', 'light:a', 30), step('group', 'music:x', 20), step('play', 'music:x', 10), step('IR amp on', undefined, 20), step('IR amp input', undefined, 5)]);
+    const ms = performance.now() - t;
+    const movie = H.ctl.housePlan('movie').map((x) => `${x.what}|${x.chain ?? ''}`);
+    return { log, parallel: ms < 70, movie };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
