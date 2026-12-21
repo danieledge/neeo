@@ -12,3 +12,9 @@ docs/style/before-after.png
 # stock NEEO glyphs rendered from the firmware: not ours to publish
 docs/style/icon-font.png
 .claude/
+# Claude's private memory and session notes: never publish
+memory/
+MEMORY.md
+CLAUDE.md
+CLAUDE.local.md
+*.jsonl
