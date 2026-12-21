@@ -1,11 +1,3 @@
-<element key="kclock">21:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="kfps">
-</element>
 <screenContent id="zqueue_live">
 <button x="16" y="8" height="72" width="141" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzq.shuffle')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Shuffle" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <button x="170" y="8" height="72" width="141" alignment="Center" edgeRadius="14" onClick="TriggerAction('zzq.repeat')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" font="normal" text="Repeat" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>

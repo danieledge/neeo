@@ -161,13 +161,17 @@ test('16: guidata answers over 1.5 kB are gzipped when the request takes gzip', 
   assert.equal(r.small, null);
 });
 
-test('8: values go on change only; a layout carries every header value', () => {
+test('8 / P2: the header\'s values are an area of its own: in the layout, then on change only, current while away', () => {
   const r = perf(['idle8']).results.idle8;
   console.log('# idle8', JSON.stringify(r));
-  assert.equal(r.clockInLayout, true);
-  assert.equal(r.resent, 0, 'Home\'s values were sent again with nothing changed');
-  assert.equal(r.clockAfterMinute, true);
-  assert.equal(r.clockAfterMove, true, 'the answer after a focus move must carry the header values (a new copy shows them empty until set)');
+  assert.deepEqual(r, { clockInLayout: true, resent: 0, clockAfterMinute: true, moveSends: false, clockWhileAway: true, backClock: true, backLayout: false, oldElements: false });
+});
+
+test('P2: no header holds a value; such screens have their parts 70 px lower and the header area Cloned', () => {
+  const r = perf(['hdgui'], { options: NATIVE + ' instant' }).results.hdgui;
+  console.log('# hdgui', JSON.stringify(r));
+  assert.deepEqual(r.bad, []);
+  assert.ok(r.lowered && r.clones && r.twins > 0, JSON.stringify(r));
 });
 
 test('2: PLAY/PAUSE on Now playing sets two values instead of sending a new layout', () => {

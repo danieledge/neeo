@@ -1,12 +1,8 @@
-<element key="kclock">21:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">
-</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Camera</element>
-<element key="kfps">
-</element>
+<screenContent id="zhome_liveh">
+<textView x="16" y="0" height="70" width="150" alignment="Left" font="large" textColor="#FFF5F1E8" text="21:05"/>
+<textView x="166" y="0" height="70" width="210" alignment="Left" font="small" textColor="#FF8A8780" text="Sunday 20 Dec"/>
+<button x="380" y="0" height="70" width="100" onClick="ChangeScreen('settings',1)" icoFont="smallsymbol" icoChar="#e06d" icoColor="#FFC9C5BC" activeIcoColor="#FF8A8780"/>
+</screenContent>
 <screenContent id="zhome_live">
 <button x="16" y="24" height="100" width="100" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="10" icoFont="ico28" icoChar="#e110" icoColor="#FFF4B860" activeIcoColor="#FFF4B860"/>
 <textView x="132" y="38" height="22" width="132" alignment="Left" font="geist15" textColor="#FF8A8780" text="LIGHTS"/>

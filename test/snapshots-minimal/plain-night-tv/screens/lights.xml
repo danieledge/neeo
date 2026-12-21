@@ -1,12 +1,3 @@
-<element key="kclock">21:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">
-</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Camera</element>
-<element key="kfps">
-</element>
 <screenContent id="zlights_live">
 <button image="neeo/c/fd5337cc0f3df3b2" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzlt.ok.0')" x="16" y="8" width="176" height="104" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView x="200" y="32" height="36" width="88" alignment="Center" font="normal" textColor="#FFF5F1E8" text="50%"/>

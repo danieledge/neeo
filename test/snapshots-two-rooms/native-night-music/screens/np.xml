@@ -1,11 +1,6 @@
-<element key="kclock">20:30</element>
-<element key="kdate">Lounge</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Camera</element>
-<element key="kfps">
-</element>
+<screenContent id="znp_liveh">
+<textView x="370" y="0" height="70" width="100" alignment="Right" font="geist18" textColor="#FF8A8780" text="VOL 30"/>
+</screenContent>
 <screenContent id="znp_live">
 <button image="neeo/c/f5a5c5cfed0d5e54" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzplay')" x="90" y="6" width="300" height="300" frameColor="#00000000"/>
 <textView x="16" y="316" height="40" width="448" alignment="Center" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>

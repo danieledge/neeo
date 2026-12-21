@@ -1,11 +1,3 @@
-<element key="kclock">20:30</element>
-<element key="kdate">Lounge</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Camera</element>
-<element key="kfps">
-</element>
 <screenContent id="zhouse_live">
 <button x="16" y="8" height="72" width="448" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <button x="36" y="24" height="40" width="40" onClick="TriggerAction('zzrm.ok.0');ChangeScreen('zhome',-1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>

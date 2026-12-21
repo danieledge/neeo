@@ -1,11 +1,8 @@
-<element key="kclock">21:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="kfps">
-</element>
+<screenContent id="zhome_liveh">
+<textView x="16" y="0" height="70" width="150" alignment="Left" font="large" textColor="#FFF5F1E8" text="21:05"/>
+<textView x="166" y="0" height="70" width="210" alignment="Left" font="small" textColor="#FF8A8780" text="Sunday 20 Dec"/>
+<button x="380" y="0" height="70" width="100" onClick="ChangeScreen('settings',1)" icoFont="smallsymbol" icoChar="#e06d" icoColor="#FFC9C5BC" activeIcoColor="#FF8A8780"/>
+</screenContent>
 <screenContent id="zhome_live">
 <button image="neeo/c/bb9b09a2a694c12d" placeholderText="." placeholderTextColor="#FF1F2127" onClick="ChangeScreen('zatv',1)" x="16" y="8" width="336" height="164" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <button image="neeo/c/850c819ff141facc" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzh.play')" x="360" y="38" width="104" height="104" frameColor="#00000000"/>

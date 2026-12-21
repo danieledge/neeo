@@ -142,7 +142,6 @@ const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?
 // the remote's request follows the offer within 0.86 s at p99 (1.24 s at most) in the house's log
 const NEVER_ASKED_MS = 900;
 const S = {
-  hdr: new Map(), // 21 Dec: header value last sent, by key
   theme: (() => { try { return readFileSync(new URL('../data/brain/theme-last', import.meta.url), 'utf8').trim() === 'day' ? 'day' : 'night'; } catch { return 'night'; } })(), // locked when gui_xml is built: the native parts can't change until the next reload. 19 Dec: kept across restarts (data/brain/theme-last), so the pictures match the layout the remote already has
   cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
   listKind: 'recent', page: { list: 0, item: 0, queue: 0, apps: 0 }, item: null, cam: 0,
@@ -171,7 +170,7 @@ const loading = new Set();
 const NEUTRAL_NIGHT = { bg: '#080808', gradTop: '#101010', gradBottom: '#101010', // 20 Dec: solid, 16-bit exact (theme.js)
    surface: '#212021', surface2: '#292829', line: '#212021', track: '#292829' };
 const T = () => { const t = themeByName(S.theme); return withNative() && uiOptions().has('neutral') && t.name === 'night' ? { ...t, ...NEUTRAL_NIGHT } : t; };
-const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${name}_live2`); }; // send that screen's content again
+const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${name}_live2`); S.sent.delete(`z${name}_liveh`); }; // send that screen's content again
 // The remote opens a screen (round 9). Its content from the last visit is still there (a screen keeps its live area:
 // that is how the focus copies work), so it is not built again: the next answer only sets what changed since
 // (syncVars `direct`). Before, every visit resent the layout: 3 to 5 kB, a blank flash and every picture drawn again.
@@ -192,7 +191,6 @@ function enter(name) {
 /** A guidata answer did not reach the remote (brain.js: the connection broke before it was written out): whatever it
  *  carried for the open screen is sent again, layout included. */
 export function uiLost() {
-  S.hdr.clear();
   forget(S.cur); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) { st.v = null; st.pend = null; }
   // round 11: a layout sent ahead for another screen was in that answer too
   for (const id of S.off) { S.sent.delete(id); S.wu?.triedL.delete(id); for (const [k, st] of S.vars) if (k.startsWith(`k.${id}.`)) { st.v = null; st.pend = null; } }
@@ -2076,6 +2074,54 @@ function instantBack(t) {
   x.pushedAt = t; x.tries = (x.tries ?? 0) + 1;
   return vidV(x.name, x.k, x.via);
 }
+// ── 21 Dec: the header's changing values in a live area ───────────────────────────────────────────────────────────
+// A <header>'s [[k…]] text is resolved when the remote builds that copy of the screen (0x08117484), and every focus
+// stop is a copy with a header of its own: Home's clock and date came up empty on each copy until the next value
+// was sent (the blink of dc1f18c). In a live area there is one of them, built by a screenContent after the values
+// it carries, and Cloned by every copy. Same places, fonts and colours as in the header.
+const HD_H = 70, HD_VAR = /\[\[k/;
+/** The changing part of screen d's header, with [[k…]] where its values go: a variable title, and the screen's own
+ *  header elements when any of them holds a value. '' when the header is all static (it stays a <header>). */
+function hdTemplate(d, c) {
+  const extra = d.header ? d.header(c) : '';
+  return (d.titleVar ? `<textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(d.alert ? c.amber : c.ink0)}" text="[[${d.titleVar}]]"/>` : '')
+    + (HD_VAR.test(extra) ? extra : '');
+}
+/** The values a header shows, by name (they were the header's <element>s until 21 Dec). */
+function hdValues(name) {
+  const now = new Date(), np = npState(), it = S.item ? itemData.get(S.item)?.it : null, l = name === 'search' ? SR.line() : null;
+  return {
+    kclock: lf(now, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }),
+    // (Phase 3: with several rooms Home's header names the room the remote is on instead of the date)
+    kdate: HAS.rooms ? ROOM.name : lf(now, { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }),
+    kvol: !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`,
+    klt: KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library',
+    kit: ((t0) => t0.charAt(0).toUpperCase() + t0.slice(1))(it?.type ?? 'music'),
+    kct: CAMERAS[S.cur === 'cam' ? S.cam : 0]?.name ?? 'Camera',
+    ksq: name === 'search' ? (l ? `${l}_` : 'Search') : '',
+    ksf: name === 'search' ? SR.filterName() : '',
+    kfps: name === S.cur && liveOn() && fps() ? `${fps().toFixed(1)} fps` : ''
+  };
+}
+/** Screen `name`'s header area as [id, screenContent], or null when its header has no values. */
+function hdPart(name) {
+  const tpl = hdTemplate(SCREENS[name], T());
+  if (!tpl) return null;
+  const v = hdValues(name), id = `z${name}_liveh`;
+  return [id, `<screenContent id="${id}">${tpl.replace(/\[\[(k\w+)\]\]/g, (m, k) => esc(asc(v[k] ?? '')))}</screenContent>`];
+}
+/** The values of every built header area but the open screen's (whose area goes with its content). */
+function hdSync(t, parts) {
+  for (const name of Object.keys(SCREENS)) {
+    if (name === S.cur) continue;
+    const hp = hdPart(name);
+    if (!hp) continue;
+    const { tpl, vars } = template(hp[0], hp[1]);
+    if (S.sent.get(hp[0])?.h === hash(tpl)) parts.push(...syncVars(hp[0], vars, t).out);
+  }
+}
+/** An overlay drawn in content coordinates, moved down by dy (a screen whose header is a live area starts 70 px higher). */
+const lower = (xml, dy) => (dy ? xml.replace(/(<\w+\b[^>]*?\sy=")(-?\d+)"/g, (m, a, y) => `${a}${+y + dy}"`) : xml);
 /** Lock the theme and return every screen of ours for gui_xml. */
 export function uiGuiXml({ keepTheme = false } = {}) {
   // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
@@ -2103,10 +2149,17 @@ export function uiGuiXml({ keepTheme = false } = {}) {
       const localBack = via ? `${TA(`zzbl.${name}.${via.via}`)};${GO(vid(via.via, via.k), -1)}`
         : d.parent && d.backVia === 'server' && withNative() ? `${TA(`zzbl.${name}`)};${GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1)}` : null;
       const back = !d.parent ? null : localBack ? localBack : d.backVia === 'server' ? TA('zzback') : (d.backNote ? `${TA(`zzleave.${name}`)};` : '') + GO(vid(d.parent[0], noFocus ? SCREENS[d.parent[0]].start ?? 0 : d.parent[1]), -1);
-      const head = `<header height="70">`
-        + (d.title || d.titleVar ? `<textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(d.alert ? c.amber : c.ink0)}" text="${d.titleVar ? `[[${d.titleVar}]]` : esc(asc(d.title))}"/>` : '')
+      // 21 Dec: a header whose values change (hdTemplate) is no longer a <header>: its static parts (back, a fixed title)
+      // are plain elements of the screen at the same places, and the changing parts are in a live area of their own
+      // (z<name>_liveh, 480 x 70 at the top), which the other copies Clone like the content. The screen then starts
+      // under the status bar instead of under a 70 px header (the firmware: content top = status bar + header height,
+      // 0x08117f14), so the content areas, the focus frames and the twins' overlays sit 70 px lower in the screen: the
+      // same place on the display.
+      const hdT = hdTemplate(d, c), top = hdT ? HD_H : 0, extra = d.header ? d.header(c) : '';
+      const headIn = (d.title && !d.titleVar ? `<textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(d.alert ? c.amber : c.ink0)}" text="${esc(asc(d.title))}"/>` : '')
         + (back ? `<button x="0" y="0" height="70" width="100" onClick="${esc(back)}" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" />` : '')
-        + (d.header ? d.header(c) : '') + '</header>';
+        + (hdT && HD_VAR.test(extra) ? '' : extra);
+      const head = hdT ? headIn : `<header height="70">${headIn}</header>`;
       const variants = stops ? stops.map((_, k) => k) : [null];
       // the start stop first: it holds the live area, which the Clones of the other variants need to exist already
       variants.sort((a, b) => (b === (d.start ?? 0)) - (a === (d.start ?? 0)));
@@ -2143,18 +2196,18 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         for (const e of twins) for (const f of ['p', 'r']) for (const m of (keys[e.key]?.[f] ?? '').matchAll(/TriggerAction\('([^']+)'\)/g)) INSTANT_ACTS.set(m[1], { name, k, tag: e.tag, toggle: !!e.toggle });
         // the live area(s): the real ones in the first variant, Clones of them in the others. A long screen is split in
         // two areas (def.split), so a change in one half only resends that half.
-        const areas = (real) => (d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]]).map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
+        const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
         // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched)
         const frame = (col) => {
           const s = stops[k], x0 = Math.max(0, Math.round(s.x) - 6), y0 = Math.max(0, Math.round(s.y) - 6), x1 = Math.min(W, Math.round(s.x + s.w) + 6), y1 = Math.min(H, Math.round(s.y + s.h) + 6);
-          const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" backgroundColor="${A(col)}" frameColor="${A(col)}" x="${bx}" y="${by}" height="${bh}" width="${bw}" value="100"/>`;
+          const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" backgroundColor="${A(col)}" frameColor="${A(col)}" x="${bx}" y="${by + top}" height="${bh}" width="${bw}" value="100"/>`;
           return pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
         };
         const kx = (kk) => Object.entries(VOLBAR ? volbarKeys(kk) : kk).map(([i, v]) => keyXml(i, v)).join('\n');
         out.push(`<screen type="Custom" id="${id}" onLoad="${TA(load)}"${slide}>\n${kx(twins.length ? keysFor(null) : keys)}\n${head}${areas(first)}${k != null ? frame(c.ink0) : ''}</screen>\n`);
         // the twins: the same copy, its overlay after the Clone, the frame in amber
         for (const e of twins) {
-          out.push(`<screen type="Custom" id="${id}_x${e.tag}" onLoad="${TA(`${load}.x${e.tag}`)}"${slide}>\n${kx(keysFor(e))}\n${head}${areas(false)}${template(ovId(name, k, e.tag), e.els(false).join('')).tpl}${frame(c.amber)}</screen>\n`);
+          out.push(`<screen type="Custom" id="${id}_x${e.tag}" onLoad="${TA(`${load}.x${e.tag}`)}"${slide}>\n${kx(keysFor(e))}\n${head}${areas(false)}${lower(template(ovId(name, k, e.tag), e.els(false).join('')).tpl, top)}${frame(c.amber)}</screen>\n`);
         }
       }
     }
@@ -2231,7 +2284,9 @@ export const splitOf = (name) => SCREENS[name].split ?? 0;
 function liveParts(name) {
   const r = SCREENS[name].live();
   const wrap = (id, els) => [id, `<screenContent id="${id}">${onCards(els.join(''))}</screenContent>`];
-  return Array.isArray(r) ? [wrap(`z${name}_live`, r)] : [wrap(`z${name}_live`, r.top), wrap(`z${name}_live2`, r.bottom)];
+  // the header's area first: small, so it always fits the answer that carries the screen's first layout
+  const hd = hdPart(name);
+  return [...(hd ? [hd] : []), ...(Array.isArray(r) ? [wrap(`z${name}_live`, r)] : [wrap(`z${name}_live`, r.top), wrap(`z${name}_live2`, r.bottom)])];
 }
 /** 16 Dec (photo IMG_2588, v3 firmware): a textView on a card showed as a dark box, because a text's own box is filled
  *  (the brain's own textViews all carry a backgroundColor). So with `overtext` every text that lies wholly on a native
@@ -2252,7 +2307,7 @@ function onCards(xml) {
 // 21 Dec: what the remote holds (S.has, S.warm) is kept over a gui_xml fetch: the remote keeps its pictures then (a
 // third review found 69 % of the warm-up's offers and 45 % of predict's never fetched, as the remote had them). The
 // sleep check's test picture checks it (S.wake below) instead of taking the remote to be empty.
-export function uiReset(why = 'reload') { S.hdr.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
 
 // ── in-place updates ──────────────────────────────────────────────────
 // A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
@@ -2730,7 +2785,7 @@ function warmStep(w, t, parts) {
     if (w.pictureOnly || o.has('nowarmlayout') || name === S.cur || (name === 'item' && !S.item)) return false;
     let areas = []; try { areas = runParts(w, name, t); } catch { return false; }
     for (const [id, xml] of areas) {
-      if (w.triedL.has(id)) continue;
+      if (w.triedL.has(id) || id.endsWith('_liveh')) continue; // the header's area goes with the screen's first one
       const { tpl, vars } = template(id, xml), h = hash(tpl);
       if (S.sent.get(id)?.h === h) continue; // the remote has built it
       w.triedL.add(id);
@@ -2741,6 +2796,8 @@ function warmStep(w, t, parts) {
       if (why) { logger(`warmup: layout ${id} left for its first visit (${why})`); continue; }
       S.sent.set(id, { h, at: t });
       parts.push(...syncVars(id, vars, t, { fresh: true }).out, tpl);
+      const hd = areas.find(([x]) => x.endsWith('_liveh'));
+      if (hd) { const ht = template(hd[0], hd[1]), hh = hash(ht.tpl); if (S.sent.get(hd[0])?.h !== hh) { S.sent.set(hd[0], { h: hh, at: t }); parts.push(...syncVars(hd[0], ht.vars, t, { fresh: true }).out, ht.tpl); S.off.push(hd[0]); } }
       S.off.push(id); w.layouts++; w.stepAt = t; w.lastLayout = { at: t, urls: new Set(vars.filter((v) => v[2] === 'i' && !S.has.has(v[1])).map((v) => v[1])) };
       logger(`warmup layout ${id} (${len} B)`);
       return true;
@@ -2787,21 +2844,9 @@ export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL:
 
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
-  // 21 Dec: the header values (clock, date, volume, titles: ~260 B of a 490 B idle answer) go when they change, and
-  // all of them with any layout (a screen just built shows them); a peek always has them
-  const hdrAll = new Map(), hdrSent = new Set();
-  const el = (k, v) => { const x = esc(asc(v)); hdrAll.set(k, x); if (!peek && S.hdr.get(k) === x) return; if (!peek) S.hdr.set(k, x); hdrSent.add(k); parts.push(`<element key="${k}">${x}</element>`); };
-  el('kclock', lf(now, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
-  // (Phase 3: with several rooms Home's header names the room the remote is on instead of the date)
-  el('kdate', HAS.rooms ? ROOM.name : lf(now, { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
-  el('kvol', !np.ok ? '' : np.muted ? 'MUTED' : `VOL ${np.vol}`);
-  el('klt', KINDS.find(([k]) => k === S.listKind)?.[1] ?? 'Library');
-  const it = S.item ? itemData.get(S.item)?.it : null;
-  el('kit', ((t0) => t0.charAt(0).toUpperCase() + t0.slice(1))(it?.type ?? 'music'));
-  el('kct', CAMERAS[S.cur === 'cam' ? S.cam : 0]?.name ?? 'Camera');
-  // the search screen's typed line and filter chip (on a peek only that screen's, so the other screens' checks stay as they were)
-  if (SCREENS.search && (!peek || peek === 'search')) { const l = SR.line(); el('ksq', l ? `${l}_` : 'Search'); el('ksf', SR.filterName()); }
-  if (peek) el('kfps', '');
+  // 21 Dec: the header values are in each screen's header area (hdPart), sent like any other area's values; only the
+  // volume popup's values are <element>s of their own (el)
+  const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`);
   if (peek) return parts.join('') + liveParts(peek).map(([, x]) => x).join(''); // local previews and checks: no state touched
   // Near-live camera: a new frame is made only when the last one has reached the remote (or 5 s passed), and at
   // most every 450 ms, so HA is asked for about two snapshots a second at the very most.
@@ -2815,7 +2860,6 @@ export function uiGuidata({ peek } = {}) {
     const st = S.vars.get(`k.z${S.cur}_live.i0`);
     if ((!st?.pend || st.pend.got || (!st.pend.started && t - st.pend.at > 1500) || t - st.pend.at > 5000) && t - L.at >= 450) { L.seq++; L.at = t; }
   }
-  el('kfps', live && fps() ? `${fps().toFixed(1)} fps` : '');
   // Only the screen the remote is on. An area's layout is sent when it changes (the screen blinks then); otherwise
   // only the variables that changed, pictures after a preload (see template()). Variables are sent again every 30 s.
   // An answer stays under ~12 kB (the firmware's radio path takes 15 000; the Wi-Fi limit is not known): an area that
@@ -2849,6 +2893,9 @@ export function uiGuidata({ peek } = {}) {
     // (not in an answer that carries a layout: the overlays' values follow in the next one, so an answer stays small)
     if (INSTANT && !hold && !live) { if (parts.some((x) => x.startsWith('<screenContent'))) waiting = true; else try { if (instantSync(t, parts)) waiting = true; } catch (e) { logger(`instant failed: ${e.message}`); } }
   }
+  // 21 Dec: the header areas of the other screens the remote has built are kept current (Home's clock while Now playing
+  // shows), so going back shows them right at once
+  try { hdSync(t, parts); } catch (e) { logger(`header values failed: ${e.message}`); }
   // round 17, `volbar`: the popup's values (sent when they change, or every 30 s), and while it is up the remote is
   // asked back at once, so a held key's new number shows within a poll
   if (VOLBAR) {
@@ -2936,7 +2983,6 @@ export function uiGuidata({ peek } = {}) {
     if (Date.now() - S.pokeAt >= (live || waiting ? 0 : 2000)) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
     parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
   }
-  if (parts.some((x) => x.startsWith('<screenContent'))) for (const [k, x] of hdrAll) if (!hdrSent.has(k)) parts.unshift(`<element key="${k}">${x}</element>`);
   return parts.join('');
 }
 
@@ -3002,11 +3048,10 @@ export function uiAction(id) {
     return true;
   }
   if (head === 'zzon') {
-    // 21 Dec: the answer after any screen or focus-copy change carries every header value again. A copy the remote
-    // builds on its first visit (each focus stop is its own copy, with its own header) shows its [[kclock]] / [[kdate]]
-    // textViews empty until an <element> sets them after it is built: the clock blinked once per copy (seen on the
-    // remote 21 Dec), and with values sent only on change it would stay empty until the minute turned.
-    S.hdr.clear();
+    // 21 Dec: the header's values are one live area that every copy Clones (hdPart), so a focus move needs nothing.
+    // On a change of screen its values go once more in the next answer, in case the remote did not apply the ones
+    // sent while it showed another screen (hdSync)
+    if (SCREENS[verb] && verb !== S.cur) for (const [k, st] of S.vars) if (k.startsWith(`k.z${verb}_liveh.`)) st.v = null;
     if (verb === 'sys') S.cur = 'sys'; // the brain's own settings screens: nothing of ours showing
     if (SCREENS[verb] && INSTANT) {
       // round 17: which parent copy (.v<parent>) and which twin (.x<tag>) the remote is on

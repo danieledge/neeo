@@ -1,11 +1,6 @@
-<element key="kclock">14:00</element>
-<element key="kdate">Lounge</element>
-<element key="kvol">VOL 20</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Camera</element>
-<element key="kfps">
-</element>
+<screenContent id="znp_liveh">
+<textView x="370" y="0" height="70" width="100" alignment="Right" font="geist18" textColor="#FFBEC4CC" text="VOL 20"/>
+</screenContent>
 <screenContent id="znp_live">
 <button image="neeo/c/fdd4f6c7180dba30" placeholderText="." placeholderTextColor="#FF33465F" onClick="ChangeScreen('zlib',1)" x="90" y="6" width="300" height="300" frameColor="#00000000"/>
 <textView x="16" y="316" height="40" width="448" alignment="Center" font="brico28" textColor="#FFF8F9FA" text="Nothing playing"/>

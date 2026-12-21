@@ -264,16 +264,40 @@ const checks = {
     const gz = guidataGzip(big, 'gzip');
     return { bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
   },
-  // 8: values on change only: an idle answer carries no header value and no resent value; a layout carries them all
+  // 8 / P2: the header's values live in an area of their own (z<name>_liveh), Cloned by every copy: in the layout's
+  // answer, then on change only; nothing for a focus move; kept current while another screen shows
   idle8() {
     const poll = () => { advance(1000); return ui.uiGuidata(); };
     ui.uiAction('zzon.home.0'); let first = ''; for (let i = 0; i < 4; i++) { const x = poll(); if (x.includes('<screenContent id="zhome')) first = x; }
-    let maxEls = 0, sizes = [];
-    for (let i = 0; i < 40; i++) { const x = poll(); sizes.push(x.length); maxEls = Math.max(maxEls, (x.match(/<element key="k\.zhome/g) ?? []).length); }
-    const clockInLayout = /<element key="kclock">/.test(first), clockIdle = sizes.length;
+    let maxEls = 0;
+    for (let i = 0; i < 40; i++) { const x = poll(); maxEls = Math.max(maxEls, (x.match(/<element key="k\.zhome/g) ?? []).length); }
+    const clock = (x) => /<element key="k\.zhome_liveh\.t\d+">\d\d:\d\d</.test(x);
+    const clockInLayout = /<screenContent id="zhome_liveh">[^]*text="\d\d:\d\d"/.test(first) || (clock(first) && first.includes('<screenContent id="zhome_liveh">'));
     advance(60_000); const minute = poll();
     ui.uiAction('zzon.home.3'); const copy = poll();       // a focus move to another copy of Home
-    return { clockInLayout, resent: maxEls, idleMax: Math.max(...sizes), clockAfterMinute: /<element key="kclock">/.test(minute), clockAfterMove: /<element key="kclock">/.test(copy) && /<element key="kdate">/.test(copy) };
+    ui.uiAction('zzon.np.1'); for (let i = 0; i < 3; i++) poll();
+    advance(60_000); const away = poll();                  // the minute turns while Now playing shows
+    ui.uiAction('zzon.home.0'); const back = poll();
+    return { clockInLayout, resent: maxEls, clockAfterMinute: clock(minute), moveSends: copy.includes('zhome_liveh'), clockWhileAway: clock(away), backClock: clock(back), backLayout: back.includes('<screenContent id="zhome_liveh"'), oldElements: /<element key="k(clock|date|vol)">/.test(first + minute + back) };
+  },
+  // P2: in gui_xml no header holds a value; a screen without a <header> has its areas, frames and twins' overlays
+  // 70 px lower and its header area Cloned in every copy
+  hdgui() {
+    const g = ui.uiGuiXml(), bad = [], screens = [...g.matchAll(/<screen type="Custom" id="(z[^"]+)"[^>]*>([^]*?)<\/screen>\n(?=<screen type="Custom" id=|$)/g)];
+    let lowered = 0, twins = 0, clones = 0;
+    for (const [, id, body] of screens) {
+      const hdr = /<header\b[^]*?<\/header>/.exec(body)?.[0];
+      if (hdr && /\[\[k/.test(hdr)) bad.push(`${id}: a value in its header`);
+      if (hdr) continue;
+      lowered++; if (/_x[a-z]$/.test(id)) twins++;
+      const name = id.replace(/^z/, '').replace(/[-_].*$/, '');
+      if (!new RegExp(`(id|source)="z${name}_liveh"`).test(body)) bad.push(`${id}: no header area`);
+      if (body.includes(`source="z${name}_liveh"`)) clones++;
+      for (const m of body.matchAll(/<(screen|progressBar)\b[^>]*\sy="(\d+)"[^>]*>/g)) if (+m[2] < 70 && !/_liveh"/.test(m[0])) bad.push(`${id}: ${m[1]} at y ${m[2]}`);
+      const ov = body.replace(/<key [^>]*\/>/g, '').split('</screen>').pop();
+      for (const m of ov.matchAll(/<(button|textView)\b[^>]*\sy="(\d+)"/g)) if (+m[2] < 70 && /_x[a-z]$/.test(id)) bad.push(`${id}: overlay ${m[1]} at y ${m[2]}`);
+    }
+    return { bad: bad.slice(0, 5), lowered: lowered > 0, twins, clones: clones > 0, size: g.length };
   },
   // 2: PLAY/PAUSE on Now playing sets values; no new layout
   pp() {

@@ -1,13 +1,8 @@
-<element key="kclock">14:00</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="ksq">GTD_</element>
-<element key="ksf">All</element>
-<element key="kfps">
-</element>
+<screenContent id="zsearch_liveh">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="GTD_"/>
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF5A5246" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="geist18" backgroundColor="#FF233145" textColor="#FFDEE1E5" text="All"/>
+</screenContent>
 <screenContent id="zsearch_live">
 <button image="neeo/c/fc9d4002f33f8a3c" placeholderText="." placeholderTextColor="#FF33465F" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="8" height="72" width="368" onClick="TriggerAction('zzs.ok.0')" frameColor="#00000000"/>

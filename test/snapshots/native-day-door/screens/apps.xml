@@ -1,11 +1,3 @@
-<element key="kclock">14:00</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="kfps">
-</element>
 <screenContent id="zapps_live">
 <button x="16" y="8" height="148" width="218" onClick="TriggerAction('zzapps.ok.0');ChangeScreen('zatv',-1)" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="logo58" icoChar="#e300" icoColor="#FFE50914" activeIcoColor="#FFE50914" alignment="Center" verticalPadding="10" font="geist18" text="Netflix" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
 <progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="109" y="142" height="4" width="32" value="0"/>

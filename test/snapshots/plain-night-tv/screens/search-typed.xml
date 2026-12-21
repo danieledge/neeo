@@ -1,13 +1,8 @@
-<element key="kclock">21:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="ksq">GTD_</element>
-<element key="ksf">All</element>
-<element key="kfps">
-</element>
+<screenContent id="zsearch_liveh">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="GTD_"/>
+<button x="364" y="11" height="48" width="104" onClick="TriggerAction('zzs.filter')" frameColor="#00000000" backgroundColor="#FF2A2C33" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
+<textView x="374" y="23" height="24" width="84" alignment="Center" font="small" backgroundColor="#FF2A2C33" textColor="#FFC9C5BC" text="All"/>
+</screenContent>
 <screenContent id="zsearch_live">
 <button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.0')" x="16" y="8" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <button image="neeo/c/b17475c35780e27f" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzs.ok.1')" x="16" y="88" width="448" height="72" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>

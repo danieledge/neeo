@@ -1,11 +1,3 @@
-<element key="kclock">20:30</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Front door</element>
-<element key="kfps">
-</element>
 <screenContent id="zlib_live">
 <button x="16" y="8" height="150" width="218" onClick="TriggerAction('zzlib.ok.0');ChangeScreen('zlist',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <button image="neeo/c/d91b7fd5d255adb0" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzlib.ok.0');ChangeScreen('zlist',1)" x="79" y="18" width="92" height="92" frameColor="#00000000"/>

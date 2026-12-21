@@ -1,11 +1,6 @@
-<element key="kclock">21:30</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Door</element>
-<element key="kfps">
-</element>
+<screenContent id="zlist_liveh">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="Recently played"/>
+</screenContent>
 <screenContent id="zlist_live">
 <button image="neeo/c/79e8b65a358dbfc0" placeholderText="." placeholderTextColor="#FF080808" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" x="16" y="12" width="72" height="72" frameColor="#00000000"/>
 <button x="96" y="12" height="72" width="368" onClick="TriggerAction('zzl.ok.0');ChangeScreen('zitem',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>

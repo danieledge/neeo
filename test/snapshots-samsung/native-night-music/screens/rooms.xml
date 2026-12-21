@@ -1,11 +1,3 @@
-<element key="kclock">21:30</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Door</element>
-<element key="kfps">
-</element>
 <screenContent id="zrooms_live">
 <button x="16" y="8" height="148" width="176" onClick="TriggerAction('zzr.ok.0')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18" icoFont="ico28" icoChar="#e114" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Den" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <textView backgroundColor="#FF212021" x="24" y="122" height="22" width="160" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Playing"/>

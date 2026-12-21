@@ -1,11 +1,8 @@
-<element key="kclock">21:30</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Door</element>
-<element key="kfps">
-</element>
+<screenContent id="zhome_liveh">
+<textView x="16" y="0" height="70" width="150" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="21:30"/>
+<textView x="166" y="0" height="70" width="210" alignment="Left" font="geist18" textColor="#FFC9C5BC" text="Sunday 20 Dec"/>
+<button x="380" y="0" height="70" width="100" onClick="ChangeScreen('settings',1)" icoFont="smallsymbol" icoChar="#e06d" icoColor="#FFC9C5BC" activeIcoColor="#FF8A8780"/>
+</screenContent>
 <screenContent id="zhome_live">
 <button image="neeo/c/85c391f52aeedcbe" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView backgroundColor="#00000001" x="148" y="38" height="34" width="214" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>

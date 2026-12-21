@@ -1,11 +1,7 @@
-<element key="kclock">21:30</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Door</element>
-<element key="kfps">
-</element>
+<screenContent id="zcam_liveh">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF5F1E8" text="Door"/>
+<textView x="370" y="0" height="70" width="100" alignment="Right" font="geist18" textColor="#FF8A8780" text=""/>
+</screenContent>
 <screenContent id="zcam_live">
 <button image="neeo/c/b4d1bca61fa40fa3" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzcam.refresh')" x="16" y="8" width="448" height="336" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
 <textView x="16" y="352" height="26" width="448" alignment="Center" font="geist15" textColor="#FF8A8780" text="Couldn't get a picture"/>

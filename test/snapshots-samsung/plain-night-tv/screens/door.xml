@@ -1,11 +1,6 @@
-<element key="kclock">22:05</element>
-<element key="kdate">Sunday 20 Dec</element>
-<element key="kvol">VOL 30</element>
-<element key="klt">Recently played</element>
-<element key="kit">Music</element>
-<element key="kct">Door</element>
-<element key="kfps">
-</element>
+<screenContent id="zdoor_liveh">
+<textView x="370" y="0" height="70" width="100" alignment="Right" font="small" textColor="#FF8A8780" text=""/>
+</screenContent>
 <screenContent id="zdoor_live">
 <button image="neeo/c/4de4147fe7fa1c29" placeholderText="." placeholderTextColor="#FFF4B860" onClick="TriggerAction('zzdoorbell')" x="16" y="8" width="448" height="84" backgroundColor="#FFF4B860" activeBackgroundColor="#FFF5C173" edgeRadius="18"/>
 <button image="neeo/c/8771add593367dc2" placeholderText="." placeholderTextColor="#FF1F2127" onClick="TriggerAction('zzdoor.refresh')" x="16" y="104" width="448" height="336" backgroundColor="#FF1F2127" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
