@@ -74,6 +74,11 @@ test('5: on the dock the pick-up target (Now playing) is kept current', () => {
   assert.equal(results.docked.seen, true);
 });
 
+test('6: a card keeps only the picture the remote gets; a PNG is drawn on request', () => {
+  const { results } = perf(['rawcard']);
+  assert.deepEqual(results.rawcard, { keys: ['z'], png: 'PNG' });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

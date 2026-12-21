@@ -69,9 +69,10 @@ export function dither565(data, w, h, bpp) {
     data[i] = Math.min(255, data[i] + t * 8) & 0xf8; data[i + 1] = Math.min(255, data[i + 1] + t * 8) & 0xf8; /* 17 Dec: green on R/B's 5-bit steps too: its finer 6-bit steps fell out of step with them and tinted dark gradients green and magenta on the device */ data[i + 2] = Math.min(255, data[i + 2] + t * 8) & 0xf8;
   }
 }
-export async function to4zl(input, w, h, { rgb565 = false, bpp = 4 } = {}) {
+// 21 Dec: `raw` ({ width, height, channels }) when input is raw pixels (cards.js no longer makes a PNG of a card)
+export async function to4zl(input, w, h, { rgb565 = false, bpp = 4, raw } = {}) {
   if (bpp !== 3 && bpp !== 4) throw new Error(`4ZL: ${bpp} bytes a pixel is not supported`);
-  let img = sharp(input).resize(w, h, { fit: 'cover' }).toColourspace('srgb');
+  let img = sharp(input, raw ? { raw } : undefined).resize(w, h, { fit: 'cover' }).toColourspace('srgb');
   img = bpp === 3 ? img.flatten({ background: '#000000' }).removeAlpha() : img.ensureAlpha();
   const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
   if (info.channels !== bpp || data.length !== w * h * bpp) throw new Error(`4ZL: got ${info.channels} channels, ${data.length} B for ${w}x${h}x${bpp}`);
@@ -90,8 +91,8 @@ export async function to4zl(input, w, h, { rgb565 = false, bpp = 4 } = {}) {
  *  JFIF header only. No restart markers (the ROM's files have them; uJPEG takes both). A JPEG has no transparency:
  *  whatever is not opaque is flattened onto `background`. Decoded on the remote it is 3 bytes a pixel (B G R). */
 const JFIF = Buffer.from('ffe000104a46494600010100000100010000', 'hex'); // APP0 "JFIF" 1.1, no density, no thumbnail
-export async function toJpeg(input, w, h, { quality = 76, background = '#000000' } = {}) {
-  let src = sharp(input).resize(w, h, { fit: 'cover' }).toColourspace('srgb').flatten({ background });
+export async function toJpeg(input, w, h, { quality = 76, background = '#000000', raw } = {}) {
+  let src = sharp(input, raw ? { raw } : undefined).resize(w, h, { fit: 'cover' }).toColourspace('srgb').flatten({ background });
   // no dither before JPEG: its 8x8 blocks turn the fine pattern into blotches in dark areas (17 Dec, album backdrop)
   const j = await src
     .jpeg({ quality, progressive: false, chromaSubsampling: '4:2:0', optimiseCoding: false, mozjpeg: false, trellisQuantisation: false, overshootDeringing: false, optimiseScans: false })

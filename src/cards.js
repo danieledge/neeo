@@ -88,7 +88,10 @@ export function render(hash) {
   if (!p) {
     p = (async () => {
       const { svg, missing } = await svgFor(c);
-      const png = await sharp(Buffer.from(svg)).png({ compressionLevel: 2 }).toBuffer();
+      // 21 Dec: the card is drawn to raw pixels, not to a PNG that to4zl / toJpeg decoded again straight away (and
+      // that was kept in memory beside the picture the remote gets). Same pixels; a PNG only on request (cardPng).
+      const { data: px, info } = await sharp(Buffer.from(svg)).raw().toBuffer({ resolveWithObject: true });
+      const raw = { width: info.width, height: info.height, channels: info.channels };
       // a picture that could not be fetched: serve the card without it, but try again soon instead of keeping it
       if (missing) setTimeout(() => out.delete(hash), 5000);
       // Round 12. q 'j': a baseline JPEG (camera stills, covers, programme art: a quarter to a tenth of the 4ZL).
@@ -102,12 +105,12 @@ export function render(hash) {
       if (c.q === 'j') {
         // big pictures (hero, album backdrop): fewer block artefacts. 21 Dec (Daniel): 80, was 90: about a third fewer bytes,
         // ~30 ms less on the remote's Wi-Fi a big picture
-        const j = await toJpeg(png, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 80 : 76 });
+        const j = await toJpeg(px, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 80 : 76, raw });
         note('jpeg', j);
-        return { png, z: j };
+        return { z: j };
       }
       const bpp = c.q === '3' ? 3 : 4;
-      let z = await to4zl(png, c.w, c.h, { rgb565: !!c.p, bpp });
+      let z = await to4zl(px, c.w, c.h, { rgb565: !!c.p, bpp, raw });
       // a busy photo can pass the budget (STYLE 9.2: 120 kB a photo, 200 kB at most): soften it a little (LZ4 gains a
       // lot from that) rather than send a slow picture
       // (0.6 is hardly seen on this panel and is tried from 120 kB; the stronger 1.1 only above the 200 kB limit.
@@ -121,10 +124,10 @@ export function render(hash) {
       const halfCam = c.ops.some((o) => o.o === 'im' && String(o.u).startsWith('cam:') && o.sc > 1);
       for (const b of halfCam ? [0] : camCard ? [0.6, 1.1, 0] : [0.6, 1.1, 1.8, 2.6, 0]) {
         if (z.length <= (c.p && b > 0 && b < 1 ? PHOTO_BYTES : 200_000) || !b) break;
-        z = await to4zl(await sharp(png).blur(b).png({ compressionLevel: 1 }).toBuffer(), c.w, c.h, { rgb565: !!c.p, bpp });
+        z = await to4zl(await sharp(px, { raw }).blur(b).png(P0).toBuffer(), c.w, c.h, { rgb565: !!c.p, bpp });
       }
       if (bpp === 3) note('4zl3', z);
-      return { png, z };
+      return { z };
     })();
     p.catch(() => out.delete(hash));
   }
@@ -133,12 +136,18 @@ export function render(hash) {
     zbytes.set(hash, r.z.length);
     if (zbytes.size > 2000) zbytes.delete(zbytes.keys().next().value);
     // bounded by bytes as well as by count: camera snapshots are ~400 KB each (PNG + 4ZL) and a new one every few seconds
-    sizes.set(hash, r.png.length + r.z.length);
+    sizes.set(hash, r.z.length);
     let total = 0;
     for (const [h, n] of sizes) { if (out.has(h)) total += n; else sizes.delete(h); }
     for (const h of out.keys()) { if (total <= 48e6 || h === hash) break; total -= sizes.get(h) ?? 0; out.delete(h); sizes.delete(h); }
   }, () => {});
   return p;
+}
+
+/** A card as a PNG (this machine's ?png, to look at one): drawn again, not kept. */
+export async function cardPng(hash) {
+  const c = specs.get(hash);
+  return c ? sharp(Buffer.from((await svgFor(c)).svg)).png().toBuffer() : null;
 }
 
 // ── picture sources ───────────────────────────────────────────────────
@@ -232,6 +241,9 @@ function lines(s, w, z, wt, max, f) {
 // Grotesque Regular/Bold (a 600 asks for Bold: there is no SemiBold file), Geist Mono Regular/Bold (500 gives Regular).
 const FONTS = { g: 'Geist, DejaVu Sans, sans-serif', b: 'Bricolage Grotesque, Geist, DejaVu Sans, sans-serif', m: 'Geist Mono, DejaVu Sans Mono, monospace' };
 
+// 21 Dec: pictures inside a card go to librsvg as PNG without compression (lossless either way, so the same pixels):
+// deflate at the default level 6 cost ~9 ms for a 448 px picture, and librsvg only inflates it again
+const P0 = { compressionLevel: 0 };
 async function svgFor(c) {
   const defs = [], body = [];
   let n = 0, missing = false;
@@ -269,7 +281,7 @@ async function svgFor(c) {
         if (op.ic) {
           // App Store icons carry a light grey rim: cut 3% off each side before rounding
           const big = Math.round(op.w / 0.94), inset = Math.round((big - op.w) / 2);
-          png = await sharp(raw).resize(big, big, { fit: 'cover' }).extract({ left: inset, top: inset, width: op.w, height: op.h }).png().toBuffer();
+          png = await sharp(raw).resize(big, big, { fit: 'cover' }).extract({ left: inset, top: inset, width: op.w, height: op.h }).png(P0).toBuffer();
         } else if (op.u.startsWith('cam:')) {
           // sensor noise costs LZ4 dearly, so a light blur. sc 2 = half the detail, each pixel doubled: about half the
           // bytes for the same place on the screen (live view on a slow link)
@@ -278,17 +290,17 @@ async function svgFor(c) {
             const m = await sharp(raw).metadata(), top = Math.round(m.height * op.cr);
             return sharp(raw).extract({ left: 0, top, width: m.width, height: m.height - top });
           };
-          if (op.sc > 1) png = await sharp(await (await cam()).resize(Math.round(op.w / op.sc), Math.round(op.h / op.sc), { fit: 'cover' }).png({ compressionLevel: 1 }).toBuffer()).resize(op.w, op.h, { kernel: 'nearest' }).png({ compressionLevel: 1 }).toBuffer();
-          else png = await (await cam()).resize(op.w, op.h, { fit: 'cover' }).blur(0.5).png({ compressionLevel: 1 }).toBuffer();
+          if (op.sc > 1) png = await sharp(await (await cam()).resize(Math.round(op.w / op.sc), Math.round(op.h / op.sc), { fit: 'cover' }).png(P0).toBuffer()).resize(op.w, op.h, { kernel: 'nearest' }).png(P0).toBuffer();
+          else png = await (await cam()).resize(op.w, op.h, { fit: 'cover' }).blur(0.5).png(P0).toBuffer();
         } else if (op.ct) {
           // the whole picture, not a crop: a landscape TV still sits centred on a blurred, darkened copy of itself
           // that fills the frame. A picture that is nearly the frame's shape is simply cropped to fill.
           const m = await sharp(raw).metadata(), ar = m.width / m.height, far = op.w / op.h;
-          if (Math.abs(ar / far - 1) < 0.12) png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png().toBuffer();
+          if (Math.abs(ar / far - 1) < 0.12) png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png(P0).toBuffer();
           else {
-            const back = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).blur(Math.max(6, op.w / 14)).modulate({ brightness: 0.42, saturation: 1.15 }).png().toBuffer();
-            const front = await sharp(raw).resize(op.w, op.h, { fit: 'inside' }).png().toBuffer();
-            png = await sharp(back).composite([{ input: front, gravity: 'centre' }]).png().toBuffer();
+            const back = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).blur(Math.max(6, op.w / 14)).modulate({ brightness: 0.42, saturation: 1.15 }).png(P0).toBuffer();
+            const front = await sharp(raw).resize(op.w, op.h, { fit: 'inside' }).png(P0).toBuffer();
+            png = await sharp(back).composite([{ input: front, gravity: 'centre' }]).png(P0).toBuffer();
           }
         } else if (op.bl) {
           // round 17 (`heroart`): a soft backdrop from a picture's own colours (blurred, darkened), for text laid over it
@@ -298,14 +310,14 @@ async function svgFor(c) {
           const { dominant } = await sharp(raw).stats(), k = op.br ?? 0.5;
           const [r, g, b] = [dominant.r, dominant.g, dominant.b].map((v) => Math.round(v * k));
           const col = `rgb(${r},${g},${b})`, end = `rgb(${Math.round(r * 0.25)},${Math.round(g * 0.25)},${Math.round(b * 0.25)})`;
-          png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${op.w}" height="${op.h}"><defs><linearGradient id="w" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${end}"/></linearGradient></defs><rect width="${op.w}" height="${op.h}" fill="url(#w)"/></svg>`)).png().toBuffer();
-        } else png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png().toBuffer();
+          png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${op.w}" height="${op.h}"><defs><linearGradient id="w" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="${col}"/><stop offset="1" stop-color="${end}"/></linearGradient></defs><rect width="${op.w}" height="${op.h}" fill="url(#w)"/></svg>`)).png(P0).toBuffer();
+        } else png = await sharp(raw).resize(op.w, op.h, { fit: 'cover' }).png(P0).toBuffer();
         // sc on any other picture: half the detail, each pixel doubled (a quick first picture, see ui.js quickPic)
         // and 4 bits a colour: it bands, but it is on screen for two seconds and LZ4 finds far more to repeat
         if (op.sc > 1 && !op.u.startsWith('cam:')) {
           const { data, info } = await sharp(png).resize(Math.round(op.w / op.sc), Math.round(op.h / op.sc), { fit: 'fill' }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
           for (let i = 0; i < data.length; i++) data[i] = (data[i] & 0xf0) | 0x08;
-          png = await sharp(data, { raw: info }).resize(op.w, op.h, { kernel: 'nearest', fit: 'fill' }).png().toBuffer();
+          png = await sharp(data, { raw: info }).resize(op.w, op.h, { kernel: 'nearest', fit: 'fill' }).png(P0).toBuffer();
         }
       } catch { continue; }
       const id = `k${n++}`;

@@ -97,6 +97,13 @@ const checks = {
     for (let i = 0; i < 8; i++) if (/<element key="k\.znp_live[^"]*">A Docked Change/.test(poll())) seen = true; // Now playing's own value, not Home's hero
     return { seen };
   },
+  // 6: a card is drawn to raw pixels (no PNG kept); a PNG only on request
+  async rawcard() {
+    const cards = await H.mod('cards.js');
+    const h = cards.card({ w: 40, h: 20, ops: [{ o: 'r', x: 0, y: 0, w: 40, h: 20, c: '#336699' }] }).split('/').pop();
+    const r = await cards.render(h), png = await cards.cardPng(h);
+    return { keys: Object.keys(r).sort(), png: png.toString('latin1', 1, 4) };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

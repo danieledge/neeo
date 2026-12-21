@@ -14,7 +14,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
-import { render, setCardLog } from './cards.js';
+import { cardPng, render, setCardLog } from './cards.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door } from './controller.js';
 import { DOORBELL, BRAIN } from './config.js';
@@ -519,7 +519,7 @@ async function serveOurs(req, res, url) {
       });
     }
     if (!out) notFound(res);
-    else if (local(req) && url.searchParams.has('png')) res.writeHead(200, { 'Content-Type': 'image/png' }).end(out.png);
+    else if (local(req) && url.searchParams.has('png')) res.writeHead(200, { 'Content-Type': 'image/png' }).end(await cardPng(c[1]));
     // Round 12: with `jpeg` in ui-options a card may be a baseline JPEG. The remote tells JPEG, PNG and 4ZL apart by
     // their first bytes (IdentifyAndCreateImageContent), so the Content-Type stays the one it has always had from the
     // brain and from us.
