@@ -1,4 +1,4 @@
-// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8, v9, v10 and v11.
+// node --test test/     Firmware patch gate (src/fwpatch.js). Needs data/firmware/stock, poc, v2, v3, v4, v5, v3w, v6, v7, v8, v9, v10, v11 and v12.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -573,6 +573,49 @@ test('v11 REFUSED: one tick byte changed back, or a byte next to a site', () => 
   const back = Buffer.from(v.patchedImage); back[0x0b9ce + 1] = 0xf4; reheader(back);              // mov.w r0,#0x190 again
   refused(() => checkPatchedImage(back, app, { ...v.verify, crc: '0x' + cksum(back).toString(16).padStart(8, '0') }, v.codePatches), /before the ROMFS/);
   const next = reheader(flip(v.patchedImage, 0x0b9d2));
+  refused(() => checkPatchedImage(next, app, v.verify, v.codePatches), /before the ROMFS|verification/);
+});
+
+// v12 = v11 plus the picture and drawing patches (docs/FIRMWARE-V12.md): picture threads wait 1 ms (was 300) before
+// they sleep on the queue, a slide step pauses pictures 50 ms (was 300), no tr2.wifi_rssi every tick, and the drawing
+// thread sleeps in 1 ms ticks until 2 ms before the vsync (new code after v8's cave). v11's P21 pin is replaced.
+const V12_SITES = [[0x0b4c4, '34f0ccf8', 'aff30080'], [0x0df9e, '4ff49670', '4ff00100'], [0x28ecc, '10b5054c', '52f07eba'],
+  [0x36fe6, '4ff49670', '4ff03200'], [0x7b3cc, null, null], [0x853d4, '302e35332e380000', '302e35342e313200']];
+test('v12: v11\'s pins with P21 replaced, plus the picture, RSSI and vsync sites, pass the gate; FW_VERSIONS says 0.54.12', async () => {
+  const v = loadPatched('v12'), b = loadPatched('v11');
+  assert.equal(FW_BUILDS.v12, 'v12');
+  assert.equal(FW_VERSIONS.v12, '0.54.12'); assert.equal(buildVersion('v12'), '0.54.12'); assert.equal(FW_VERSIONS.v11, '0.54.11');
+  const at = new Set(V12_SITES.map(([a]) => a));
+  assert.deepEqual(v.codePatches.filter((p) => !at.has(p.at)), CODE_PATCHES.v11.filter((p) => !at.has(p.at)));
+  const mine = v.codePatches.filter((p) => at.has(p.at));
+  assert.deepEqual(mine.map((p) => p.at), V12_SITES.map(([a]) => a));
+  for (const [a, o, n] of V12_SITES) if (o) assert.deepEqual(mine.filter((p) => p.at === a).map((p) => [p.old, p.new]), [[o, n]]);
+  const cave = mine.find((p) => p.at === 0x7b3cc);
+  assert.equal(cave.old, app.subarray(0x7b3cc, 0x7b3cc + 60).toString('hex'), 'the cave pin holds the stock (dead fadd) bytes');
+  assert.equal(cave.new.length, 120); assert.equal(cave.new.slice(-8), '00680140', 'ends with the LTDC base 0x40016800');
+  assert.equal(v.codePatches.length, CODE_PATCHES.v11.length - 1 + V12_SITES.length);
+  for (let i = 1; i < v.codePatches.length; i++) assert.ok(v.codePatches[i - 1].at + v.codePatches[i - 1].old.length / 2 <= v.codePatches[i].at, 'in order, no overlap');
+  const inSite = (i) => mine.some((p) => i >= p.at && i < p.at + p.old.length / 2);
+  for (let i = 4; i < app.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(inSite(i), `byte ${i} differs from v11`);
+  assert.equal(v.patchedImage.length, b.patchedImage.length, 'no bigger than v11');
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.12\0');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v12/build.json')).crc);
+  assert.equal(parseManifest(manifestWithVersion(g.manifest.toString('latin1'), '0.54.12')).crc, g.crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v11), /before the ROMFS/);   // v11's pins do not cover v12
+  refused(() => checkPatchedImage(b.patchedImage, app, b.verify, CODE_PATCHES.v12), /before the ROMFS/);   // nor v12's v11
+  refused(() => checkPatchedImage(v.patchedImage, app, b.verify, v.codePatches), /verification/);
+});
+
+test('v12 REFUSED: one cave byte changed, the hook undone, or a byte next to a site', () => {
+  const v = loadPatched('v12');
+  const fake = (buf) => ({ ...v.verify, crc: '0x' + cksum(buf).toString(16).padStart(8, '0') });
+  const cave = Buffer.from(v.patchedImage); cave[0x7b3cc + 0x14] ^= 0x01; reheader(cave);           // the 95-line margin
+  refused(() => checkPatchedImage(cave, app, fake(cave), v.codePatches), /before the ROMFS/);
+  const hook = Buffer.from(v.patchedImage); app.copy(hook, 0x28ecc, 0x28ecc, 0x28ed0); reheader(hook); // stock busy poll again
+  refused(() => checkPatchedImage(hook, app, fake(hook), v.codePatches), /before the ROMFS/);
+  const next = reheader(flip(v.patchedImage, 0x7b3cc + 60));
   refused(() => checkPatchedImage(next, app, v.verify, v.codePatches), /before the ROMFS|verification/);
 });
 

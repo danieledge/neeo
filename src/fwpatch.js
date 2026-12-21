@@ -104,10 +104,25 @@ CODE_PATCHES.v11 = sorted([...CODE_PATCHES.v10.filter((p) => p.at !== 0x0dc40 &&
   P(0x10bbc, '4ff4fa71', '4ff09601', 'P23 idle dim fade-out 150 ms (was 500)'),
   P(0x853d4, '302e35332e380000', '302e35342e313100', 'P21 the app version string "0.53.8" -> "0.54.11" (8-byte slot)')
 ]);
+// v12 = v11 plus the picture and drawing patches (docs/FIRMWARE-V12.md, tools/fw/build_v12.py): the picture threads
+// sleep 1 ms (was 300) before they wait for work; a slide step pauses pictures 50 ms (was 300); tr2.wifi_rssi is no
+// longer set every tick; the drawing thread sleeps in 1 ms ticks until 2 ms before the vsync instead of busy-polling the
+// whole frame (new code after v8's cave); and its own version "0.54.12". v11's P21 site carries other bytes.
+CODE_PATCHES.v12 = sorted([...CODE_PATCHES.v11.filter((p) => p.at !== 0x853d4),
+  P(0x0b4c4, '34f0ccf8', 'aff30080', 'P26 no SetVariable tr2.wifi_rssi each StateManager tick (nop.w)'),
+  P(0x0df9e, '4ff49670', '4ff00100', 'P24 picture threads: cyg_thread_delay(1) (was 300) before waiting for work'),
+  P(0x28ecc, '10b5054c', '52f07eba', 'P27 vsync wait: b.w to the P28 code'),
+  P(0x36fe6, '4ff49670', '4ff03200', 'P25 slide step: SetPause(50) on the picture queue (was 300)'),
+  P(0x7b3cc,
+    '7f4118bf494292ea030f3fd0a2f1010241fa03fc10eb0c00c3f1200301fa03f100f0004302d5494260eb4000b0f5000f13d3b0f1807f06d340084fea',
+    '70b50d4ca36c5b070ed46569c5f30a05666cb6b25f36ae4207d201200021e0f7c3f9a36c5b07f0d570bda36c5b07fbd4ebf7c0fcf9e700bf00680140',
+    'P28 vsync wait: sleep 1 ms ticks until 2 ms before the vsync, then poll as stock (dead __aeabi_fadd body)'),
+  P(0x853d4, '302e35332e380000', '302e35342e313200', 'P21 the app version string "0.53.8" -> "0.54.12" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -207,7 +222,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py or verify_v11.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py or verify_v12.py) has not passed for this exact file');
   return crc;
 }
 
@@ -233,10 +248,12 @@ const DIR = new URL('../data/', import.meta.url);
  *  the JN keepalive reset only while the 6LoWPAN flag is on), `v8` = data/firmware/v8 (v7 plus the dock patches: fast
  *  polls and a wake on ChangeScreen while docked, when powerSaveTimeout is odd), `v9` = data/firmware/v9 (v8 with the
  *  NEEO Reborn logo on the startup screens), `v10` = data/firmware/v10 (v9 reporting version 0.54.10), `v11` = data/firmware/v11 (v10 with a 200 ms StateManager
- *  tick, the first poll after a key at once and a 150 ms idle dim, reporting 0.54.11). Anything
+ *  tick, the first poll after a key at once and a 150 ms idle dim, reporting 0.54.11), `v12` = data/firmware/v12 (v11 with
+ *  quicker picture wake-ups, no per-tick Wi-Fi RSSI variable and a drawing thread that sleeps until 2 ms before the
+ *  vsync, reporting 0.54.12). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
