@@ -658,8 +658,11 @@ const UPSTREAM = new URL('../data/brain/upstream', import.meta.url);
 export const upstream = () => { try { return readFileSync(UPSTREAM, 'utf8').trim().split(/\s/)[0] || null; } catch { return null; } };
 let upLogged = null;
 
-async function handle(req, res) {
-  const url = new URL(req.url, 'http://x');
+// 21 Dec (reliability review): a request target such as `//[` made new URL() throw outside any try, an unhandled
+// rejection that took the whole server down. Such a request is answered 400 and nothing else happens.
+export async function handle(req, res) {
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, 'Bad Request', ['Content-Length', '0']).end(); return; }
   if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }

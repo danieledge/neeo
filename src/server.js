@@ -94,7 +94,9 @@ const admin = createAdmin({
 });
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  // a request target new URL() can't read (`//[`) used to throw here, outside the try, and end the process
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { return json(res, 400, { error: 'bad request' }); }
   try {
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await admin.handle(req, res, url);
     if (await handleImage(req, res, url)) return;
