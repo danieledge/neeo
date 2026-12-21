@@ -165,3 +165,11 @@ test('a failed action says so on the remote (footer), not only in the log', () =
   assert.equal(r.crashed, undefined, r.crashed);
   assert.match(r.np, /Music did not respond/);
 });
+
+test('caches stay bounded: libCache, itemIndex, S.offered and seenHeaders have their caps in the code', () => {
+  // guards against a cap being dropped in a merge (the caches themselves need Music Assistant and a remote to fill)
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(src('controller.js'), /cap\(libCache, LIB_MAX\); cap\(itemIndex, INDEX_MAX\)/);
+  assert.equal((src('ui.js').match(/if \(S\.offered\.size > 600\) pruneOffered\(t\)/g) ?? []).length, 3);
+  assert.match(src('brain.js'), /if \(seenHeaders\.size >= 200\) seenHeaders\.clear\(\)/);
+});

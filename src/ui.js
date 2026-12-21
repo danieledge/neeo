@@ -2341,7 +2341,10 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
 }
 const urlIn = (xml) => (xml ? / image="(neeo\/c\/[0-9a-f]{16})"/.exec(xml)?.[1] ?? null : null);
 /** May this picture be sent ahead of need? Not one the remote has or was offered in the last ten minutes. */
-const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); return true; };
+const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t); return true; };
+// 21 Dec (reliability review): S.offered was emptied only by a reload, and a remote can go weeks without one; an entry
+// older than 10 minutes no longer holds anything back, so those go once there are many
+function pruneOffered(t) { for (const [u, at] of S.offered) if (t - at >= 600_000) S.offered.delete(u); }
 /** The pictures the next press of PLAY/PAUSE or NEXT will show, most wanted first (three go out an answer):
  *  the other face of the amber circle; on Home the hero card in the other play state, and for the next queue item the
  *  hero card and the Music tile ("N up next"); Now playing's cover of the next item (sharp: the radio is idle now).
@@ -2570,7 +2573,7 @@ function predictStep(t, parts) {
     if (S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || isCamPic(u)) continue;
     const c = picClass(u);
     if (!c || hasCount(c) >= WARM_CAP[c] || S.wu?.full?.has(c)) continue;
-    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t);
+    PF.cur = { url: u, at: t }; PF.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
     parts.push(`<element key="kn0" type="image">${u}</element>`);
     logger(`predict: ${PF.name}.${PF.k} rested ${t - PF.at} ms: picture ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
     return true;
@@ -2630,7 +2633,7 @@ function warmStep(w, t, parts) {
       const c = picClass(u);
       if (!c) continue;
       if (w.full.has(c) || hasCount(c) >= WARM_CAP[c]) { w.capped++; continue; }
-      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t);
+      w.cur = { url: u, at: t, started: 0, got: 0 }; w.stepAt = t; w.offers++; S.offered.set(u, t); if (S.offered.size > 600) pruneOffered(t);
       parts.push(`<element key="kn0" type="image">${u}</element>`);
       logger(`warmup picture ${name} ${u} (${c} B class, ${hasCount(c)}/${SLOT_COUNT[c]} held)`);
       return true;

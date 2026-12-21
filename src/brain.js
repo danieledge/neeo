@@ -56,7 +56,8 @@ function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback 
   const t0 = Date.now();
   if (host === REAL_BRAIN) keepGuilog(req);
   const sig = `${req.httpVersion} ${JSON.stringify(req.headers)}`;
-  if (!seenHeaders.has(sig)) { seenHeaders.add(sig); log(`req headers ${req.socket.remoteAddress} HTTP/${sig}`); }
+  // (capped: a Range or a Content-Length makes each request's set of headers a new one)
+  if (!seenHeaders.has(sig)) { if (seenHeaders.size >= 200) seenHeaders.clear(); seenHeaders.add(sig); log(`req headers ${req.socket.remoteAddress} HTTP/${sig}`); }
   const up = http.request({ host, port: 3000, method: req.method, path: req.url, headers: { ...req.headers, host: `${host}:3000`, ...extra }, timeout: fallback ? 8000 : 20_000 }, (r) => {
     const parts = [];
     r.on('data', (c) => parts.push(c));
