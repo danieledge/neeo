@@ -134,7 +134,9 @@ test('I: the record of the remote\'s pictures is kept over a gui_xml fetch and c
 });
 
 test('H: Cameras opens at once with the last snapshot, the new one set in place; a ring asks for a snapshot', () => {
-  assert.deepEqual(perf(['cams']).results.cams, { firstPic: true, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
+  // (the first answer need not carry the pictures: the remote still has the last ones set, since 8 values go on change)
+  const r = perf(['cams']).results.cams;
+  assert.deepEqual({ ...r, firstPic: undefined }, { firstPic: undefined, placeholder: false, asked: true, swapped: true, relayout: false, ring: true });
 });
 
 test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
@@ -152,6 +154,14 @@ test('16: guidata answers over 1.5 kB are gzipped when the request takes gzip', 
   assert.ok(r.gzSize < r.bigSize / 2);
   assert.equal(r.noAsk, null);
   assert.equal(r.small, null);
+});
+
+test('8: values go on change only; a layout carries every header value', () => {
+  const r = perf(['idle8']).results.idle8;
+  console.log('# idle8', JSON.stringify(r));
+  assert.equal(r.clockInLayout, true);
+  assert.equal(r.resent, 0, 'Home\'s values were sent again with nothing changed');
+  assert.equal(r.clockAfterMinute, true);
 });
 
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes

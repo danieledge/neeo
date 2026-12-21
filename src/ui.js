@@ -128,6 +128,7 @@ const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?
 // the remote's request follows the offer within 0.86 s at p99 (1.24 s at most) in the house's log
 const NEVER_ASKED_MS = 900;
 const S = {
+  hdr: new Map(), // 21 Dec: header value last sent, by key
   theme: (() => { try { return readFileSync(new URL('../data/brain/theme-last', import.meta.url), 'utf8').trim() === 'day' ? 'day' : 'night'; } catch { return 'night'; } })(), // locked when gui_xml is built: the native parts can't change until the next reload. 19 Dec: kept across restarts (data/brain/theme-last), so the pictures match the layout the remote already has
   cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
   listKind: 'recent', page: { list: 0, item: 0, queue: 0, apps: 0 }, item: null, cam: 0,
@@ -177,6 +178,7 @@ function enter(name) {
 /** A guidata answer did not reach the remote (brain.js: the connection broke before it was written out): whatever it
  *  carried for the open screen is sent again, layout included. */
 export function uiLost() {
+  S.hdr.clear();
   forget(S.cur); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) { st.v = null; st.pend = null; }
   // round 11: a layout sent ahead for another screen was in that answer too
   for (const id of S.off) { S.sent.delete(id); S.wu?.triedL.delete(id); for (const [k, st] of S.vars) if (k.startsWith(`k.${id}.`)) { st.v = null; st.pend = null; } }
@@ -2232,7 +2234,7 @@ function onCards(xml) {
 // 21 Dec: what the remote holds (S.has, S.warm) is kept over a gui_xml fetch: the remote keeps its pictures then (a
 // third review found 69 % of the warm-up's offers and 45 % of predict's never fetched, as the remote had them). The
 // sleep check's test picture checks it (S.wake below) instead of taking the remote to be empty.
-export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+export function uiReset(why = 'reload') { S.hdr.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
 
 // ── in-place updates ──────────────────────────────────────────────────
 // A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
@@ -2335,8 +2337,9 @@ export const uiCurrent = () => S.cur;
  *   - direct (round 9): the remote has just opened this screen. Its layout is still on the remote from the last visit,
  *     so nothing is rebuilt; what changed since is set at once, pictures too (a place shows its placeholder until its
  *     picture is there, exactly as after a rebuild). The same for one picture marked `now` (DIRECT).
- *   - budget (round 9, a screen the remote is NOT on, see nearSync): at most budget.max new preloads an answer, and no
- *     30 s repeats. */
+ *   - budget (round 9, a screen the remote is NOT on, see nearSync): at most budget.max new preloads an answer.
+ *   21 Dec: a value is sent when it changes, no longer again every 30 s (Home's 23 values were ~1.1 kB every 30 s). A
+ *   lost answer clears what we think the remote has (uiLost), so its values go again. */
 function syncVars(id, vars, t, { fresh = false, direct = false, live = false, budget = null } = {}) {
   const out = [];
   let waiting = false;
@@ -2346,12 +2349,12 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
     if (fresh || kind === 't') {
       // with a new layout everything is set at once; text and bar values are simply set when they change
       if (fresh) st.pend = null;
-      if (fresh || st.v !== v || (!budget && t - st.at > 30_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); }
+      if (fresh || st.v !== v) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // 21 Dec: on change only (was: again every 30 s)
       continue;
     }
     if (direct || (v !== st.v && DIRECT.has(v))) {
       st.pend = null;
-      if (st.v !== v || (!budget && t - st.at > 30_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); }
+      if (st.v !== v) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); }
       continue;
     }
     let flipped = false;
@@ -2366,7 +2369,6 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
       else if (budget && budget.n >= budget.max) continue; // a screen one press away: the next answer
       else { if (budget) budget.n++; st.pend = { url: v, at: t, got: 0, started: 0 }; waiting = true; out.push(`<element key="kp.${k}" type="image">${v}</element>`); }
     } else if (st.pend) waiting = true;
-    else if (!budget && !flipped && t - st.at > 30_000) { st.at = t; out.push(`<element key="${k}">${v}</element>`); }
   }
   return { out, waiting };
 }
@@ -2762,7 +2764,10 @@ export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL:
 
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
-  const el = (k, v) => parts.push(`<element key="${k}">${esc(asc(v))}</element>`); // header values are native text: ASCII
+  // 21 Dec: the header values (clock, date, volume, titles: ~260 B of a 490 B idle answer) go when they change, and
+  // all of them with any layout (a screen just built shows them); a peek always has them
+  const hdrAll = new Map(), hdrSent = new Set();
+  const el = (k, v) => { const x = esc(asc(v)); hdrAll.set(k, x); if (!peek && S.hdr.get(k) === x) return; if (!peek) S.hdr.set(k, x); hdrSent.add(k); parts.push(`<element key="${k}">${x}</element>`); };
   el('kclock', lf(now, { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE }));
   // (Phase 3: with several rooms Home's header names the room the remote is on instead of the date)
   el('kdate', HAS.rooms ? ROOM.name : lf(now, { weekday: 'long', day: 'numeric', month: 'short', timeZone: TIMEZONE }));
@@ -2908,6 +2913,7 @@ export function uiGuidata({ peek } = {}) {
     if (Date.now() - S.pokeAt >= (live || waiting ? 0 : 2000)) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
     parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
   }
+  if (parts.some((x) => x.startsWith('<screenContent'))) for (const [k, x] of hdrAll) if (!hdrSent.has(k)) parts.unshift(`<element key="${k}">${x}</element>`);
   return parts.join('');
 }
 
