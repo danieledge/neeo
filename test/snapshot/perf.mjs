@@ -249,6 +249,14 @@ const checks = {
     for (let i = 0; i < a.data.length; i += 4) { for (let k = 0; k < 3; k++) diff = Math.max(diff, Math.abs(a.data[i + k] - b.data[i + k])); if (b.data[i + 3] !== 255) alpha++; }
     return { hero: true, q: spec.q, diff, alpha, bytes3: (await cards.render(h)).z.length, bytes4: (await cards.render(four)).z.length };
   },
+  // 16: big guidata answers gzipped when asked for gzip; small ones and requests without it plain
+  async gzip() {
+    const { guidataGzip } = await H.mod('brain.js'), zlib = await import('node:zlib');
+    ui.uiAction('zzon.np.1');
+    const big = Buffer.from(ui.uiGuidata()), small = Buffer.from('<?xml version="1.0"?><update><element key="kclock">20:30</element></update>');
+    const gz = guidataGzip(big, 'gzip');
+    return { bigSize: big.length, gz: !!gz && zlib.gunzipSync(gz).equals(big), gzSize: gz?.length, noAsk: guidataGzip(big, undefined), small: guidataGzip(small, 'gzip') };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

@@ -449,6 +449,13 @@ export function dropStalePush(x, now = Date.now()) {
 }
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
+const GZIP_MIN = 1500;
+/** The gzipped answer, or null when it goes plain (small, not asked for, or no smaller). */
+export function guidataGzip(body, acceptEncoding) {
+  if (body.length <= GZIP_MIN || !/\bgzip\b/i.test(acceptEncoding ?? '')) return null;
+  const gz = gzipSync(body, { level: 6 });
+  return gz.length < body.length ? gz : null;
+}
 const IDLE_LOG_EVERY = 60, idleLog = { skipped: 0, cur: null };
 // 21 Dec: how long the event loop was held up since the last poll line (perf_hooks): p99 and the worst, in ms
 const loopDelay = monitorEventLoopDelay({ resolution: 10 }); loopDelay.enable();
@@ -479,7 +486,7 @@ async function serveOurs(req, res, url) {
     return true;
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
-    // sent plain (no gzip) with Content-Length, as the brain does; ours goes after its screenContent id="active"
+    // with Content-Length, as the brain does (gzipped when big, below); ours goes after its screenContent id="active"
     if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(req.socket.remoteAddress); }
     // 21 Dec: tr2version = the version the remote runs, or once, when an install is due on the dock, the offered one
     let brain = dropStalePush(await brainGuidata(url.pathname));
@@ -495,7 +502,12 @@ async function serveOurs(req, res, url) {
     const body = Buffer.from(checkGuidata(brain.replace(PUSH_RE, reload ? '' : '$&').replace(/<\/update>\s*$/, reload + ours + '</update>')));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });
-    send(res, 'text/xml; charset=utf-8', body);
+    // 21 Dec: an answer over GZIP_MIN bytes goes gzipped when the request says it takes gzip (the remote's HTTP layer
+    // sends Accept-Encoding: gzip on every request, and takes our gzipped gui_xml), with the header names in the case
+    // gui_xml has always had. The ~12 kB budget (ui.js) still counts the bytes before compression.
+    const gz = guidataGzip(body, req.headers['accept-encoding']);
+    if (gz) send(res, 'text/xml; charset=utf-8', gz, ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
+    else send(res, 'text/xml; charset=utf-8', body);
     // 21 Dec: an idle poll (nothing but values and the poke, quick, small) is no longer a line of its own: one line
     // every IDLE_LOG_EVERY of them says how many there were. Layouts, pushes other than the poke, slow or big answers,
     // a screen change and anything from this machine are always written.
@@ -504,7 +516,7 @@ async function serveOurs(req, res, url) {
     const quiet = !local(req) && !content && !push && ms < 50 && body.length <= 2000 && cur === idleLog.cur;
     if (!quiet || ++idleLog.skipped >= IDLE_LOG_EVERY) {
       const was = quiet ? idleLog.skipped - 1 : idleLog.skipped;
-      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
+      log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${gz ? ` (gzip ${gz.length}B)` : ''}${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
       if (!local(req)) { idleLog.skipped = 0; idleLog.cur = cur; }
     }
     return true;

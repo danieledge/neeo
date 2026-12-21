@@ -144,6 +144,16 @@ test('L: Home\'s hero goes at 3 bytes a pixel, the same pixels as at 4', () => {
   assert.ok(r.bytes3 < r.bytes4);
 });
 
+test('16: guidata answers over 1.5 kB are gzipped when the request takes gzip', () => {
+  const r = perf(['gzip']).results.gzip;
+  console.log('# gzip', JSON.stringify(r));
+  assert.ok(r.bigSize > 1500);
+  assert.equal(r.gz, true);
+  assert.ok(r.gzSize < r.bigSize / 2);
+  assert.equal(r.noAsk, null);
+  assert.equal(r.small, null);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);
