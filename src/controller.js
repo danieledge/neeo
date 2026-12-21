@@ -341,7 +341,10 @@ export async function run(a) {
     case 'play': {
       const [opt, enc] = [rest[0], rest[1]];
       const uri = b64.dec(enc);
-      if (opt === 'shuffle') { await mp.setShuffle(lr(), true); return playWithRecovery(() => mp.playMedia(lr(), uri, 'replace')); }
+      // 21 Dec: shuffle is asked for only when it is off (it stays on in MA's queue), saving that round trip before
+      // the music starts. The two are not sent together: MA may run WebSocket commands side by side, and shuffle
+      // after play would leave the first track in place.
+      if (opt === 'shuffle') { if (!music.queue?.shuffle_enabled) await mp.setShuffle(lr(), true); return playWithRecovery(() => mp.playMedia(lr(), uri, 'replace')); }
       await playWithRecovery(() => mp.playMedia(lr(), uri, opt === 'play' ? 'replace' : opt));
       if (opt === 'next' || opt === 'add') toast(opt === 'next' ? 'Playing next' : 'Added to queue');
       return;

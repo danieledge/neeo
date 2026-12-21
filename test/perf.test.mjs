@@ -79,6 +79,11 @@ test('6: a card keeps only the picture the remote gets; a PNG is drawn on reques
   assert.deepEqual(results.rawcard, { keys: ['z'], png: 'PNG' });
 });
 
+test('18: shuffle and play: shuffle asked for only when it is off, and always before play', () => {
+  const { results } = perf(['shuffleplay']);
+  assert.deepEqual(results.shuffleplay, { whenOff: ['player_queues/shuffle', 'player_queues/play_media'], whenOn: ['player_queues/play_media'] });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

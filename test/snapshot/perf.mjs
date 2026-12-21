@@ -104,6 +104,19 @@ const checks = {
     const r = await cards.render(h), png = await cards.cardPng(h);
     return { keys: Object.keys(r).sort(), png: png.toString('latin1', 1, 4) };
   },
+  // 18: shuffle-and-play asks MA for shuffle only when it is off
+  async shuffleplay() {
+    const { setSink, recorder } = await H.mod('providers/sink.js'), ctl = H.ctl;
+    const uri = ctl.b64.enc('library://album/1'), out = {};
+    for (const on of [false, true]) {
+      const r = recorder(); setSink(r);
+      ctl.music.queue = { ...ctl.music.queue, shuffle_enabled: on };
+      await ctl.run(`play:shuffle:${uri}`);
+      out[on ? 'whenOn' : 'whenOff'] = r.calls.map((c) => c.command);
+    }
+    setSink(null);
+    return out;
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
