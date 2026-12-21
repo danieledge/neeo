@@ -1,15 +1,18 @@
 // node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG } from '../src/fwauto.js';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG, INSTALL_ARM, INSTALL_MAX } from '../src/fwauto.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const S = 1000, M = 60 * S, IP = '10.0.0.5', SER = 'made-up-serial';
 /** A fresh state machine with a clock we move; `on` = the switch. */
-function make(t0 = 1_000_000_000, { on = true, busy = () => null, start = '0.53.8' } = {}) {
-  let t = t0, word = null; const lines = [];
-  const a = createFwAuto({ now: () => t, log: (l) => lines.push(l), enabled: () => on, busy, bootWord: () => word });
+function make(t0 = 1_000_000_000, { on = true, busy = () => null, start = '0.53.8', file = null, servable = () => null } = {}) {
+  let t = t0, word = null, iword = null; const lines = [];
+  const a = createFwAuto({ file, now: () => t, log: (l) => lines.push(l), enabled: () => on, busy, servable, bootWord: () => word, installWord: () => iword });
   a.started(start, IP, SER);
-  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; }, arm: (w) => { word = w ? { word: w, at: t } : null; } };
+  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; }, arm: (w) => { word = w ? { word: w, at: t } : null; }, install: (w, at = t) => { iword = w ? { word: w, at } : null; } };
 }
 /** A genuine boot as the remote does it (21 Dec 09:29): probe gui_xml, checkAirkey + manifest, then the serial fetch
  *  with no poll in between. Returns bootStart's answer. */
@@ -280,4 +283,77 @@ test('fwauto: the remote\'s error log after the window closed is kept with the f
   z.go(WINDOW + LATE_LOG + M);
   z.a.remoteLog('LogHttpResult: Giving up: Out of memory', IP);
   assert.equal(z.a.state().failed.length, 0, 'too late to belong to that try');
+});
+
+// 21 Dec 21:15: INSTALL MODE (data/brain/fw-install), after the boot install never armed
+test('install mode: armed by the word; nothing offered until the small gui_xml went; then the build, its crc, every poll', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  assert.equal(x.a.servedBuild(), undefined, 'no mode, no window: the running build (brain.js reads fw-running)');
+  x.install('v12');
+  const m = x.a.install();
+  assert.equal(m.build, 'v12'); assert.equal(m.v, '0.54.12');
+  assert.ok(x.lines.some((l) => /^INSTALL MODE: armed for v12 \(0\.54\.12\)/.test(l)));
+  assert.equal(x.a.hold('0.54.10'), true, 'no warm-up, layouts, pictures or gzip');
+  assert.equal(x.a.installing(), true, 'the crash guard waits');
+  assert.equal(x.a.tr2version('v10', '0.54.10', IP), '0.54.10', 'our full interface is still loaded: no trigger yet');
+  assert.equal(x.a.manifestVersion('0.54.12', IP), '0.54.10');
+  assert.equal(x.a.servedBuild(), undefined, 'and the running crc');
+  x.a.installGui();
+  assert.equal(x.a.manifestVersion('0.54.12', IP), '0.54.12');
+  assert.equal(x.a.servedBuild(), 'v12');
+  assert.equal(x.a.tr2version('v10', '0.54.10', IP), '0.54.12'); assert.equal(x.a.tr2version('v10', '0.54.10', IP), '0.54.12', 'every poll');
+  assert.equal(x.a.tr2version('v10', '0.54.10', '10.9.9.9'), '0.54.10', 'another host: never');
+  assert.equal(x.a.bootStart('v12', '0.54.12', IP), false, 'no boot install meanwhile');
+  x.go(2 * M);
+  assert.equal(x.a.started('0.54.12', IP, SER), 'v12', 'the remote starts with the armed version: installed');
+  assert.ok(x.lines.some((l) => /^INSTALL MODE: v12 installed/.test(l)));
+  assert.equal(x.a.install(), null); assert.equal(x.a.servedBuild(), undefined);
+  assert.equal(x.a.manifestVersion('0.54.12', IP), '0.54.12', 'it runs it now');
+  assert.equal(x.a.install(), null, 'the same writing of fw-install does not arm again');
+});
+
+test('install mode fails on a second app download or after 10 minutes: running version and crc again, ReloadGUI once', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  x.install('v12'); x.a.install(); x.a.installGui();
+  x.a.appFetched(IP);
+  assert.ok(x.a.install(), 'one download: still on');
+  x.a.appFetched(IP);
+  assert.equal(x.a.install(), null);
+  assert.ok(x.lines.some((l) => /^INSTALL MODE FAILED: v12 \(0\.54\.12\): the remote fetched the app image 2 times/.test(l)), x.lines.join('\n'));
+  assert.equal(x.a.servedBuild(), undefined, 'the running build\'s crc');
+  assert.equal(x.a.manifestVersion('0.54.12', IP), '0.54.10');
+  assert.equal(x.a.tr2version('v12', '0.54.12', IP), '0.54.10');
+  assert.equal(x.a.takeReload(), true); assert.equal(x.a.takeReload(), false);
+  const y = make(1_000_000_000, { start: '0.54.10' });
+  y.install('v12'); y.a.install(); y.a.installGui();
+  y.go(INSTALL_MAX - S); assert.ok(y.a.install());
+  y.go(2 * S); assert.equal(y.a.install(), null, '10 minutes without the new version');
+  assert.ok(y.lines.some((l) => /^INSTALL MODE FAILED: .*10 minutes/.test(l)));
+  assert.equal(y.a.servedBuild(), undefined); assert.equal(y.a.takeReload(), true);
+});
+
+test('install mode: not armed for an old word, a build without its own version, the running build, the switch off, files not servable', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  x.install('v12', x.at() - INSTALL_ARM - S); assert.equal(x.a.install(), null);
+  x.install('v9'); assert.equal(x.a.install(), null);
+  x.install('v10'); assert.equal(x.a.install(), null, 'it runs v10 already');
+  x.on = false; x.install('v12'); assert.equal(x.a.install(), null); x.on = true;
+  let no = 'checking the firmware files';
+  const y = make(1_000_000_000, { start: '0.54.10', servable: () => no });
+  y.install('v12'); assert.equal(y.a.install(), null);
+  no = null; assert.ok(y.a.install(), 'armed once the files pass');
+});
+
+test('install mode survives the remote\'s restarts and this server\'s (kept in fw-auto.json)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-inst-'));
+  try {
+    const file = path.join(dir, 'fw-auto.json');
+    const x = make(1_000_000_000, { start: '0.54.10', file });
+    x.install('v12'); x.a.install(); x.a.installGui(); x.a.appFetched(IP);
+    x.a.started('0.54.10', IP, SER); // a restart on the old build (the bootloader has not run yet): still on
+    assert.ok(x.a.install());
+    const y = make(1_000_000_000 + M, { start: '0.54.10', file }); // the server restarted
+    assert.equal(y.a.install()?.build, 'v12'); assert.equal(y.a.servedBuild(), 'v12');
+    assert.equal(y.a.started('0.54.12', IP, SER), 'v12');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

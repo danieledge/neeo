@@ -157,4 +157,51 @@ if (CASE === 'pickup-unknown-idle') {
   ui.pickupJump(Date.now());
   out({ ok: true, first, lines });
 }
+if (CASE === 'install-mode') {
+  // 21 Dec 21:15: install mode armed (fw-auto.json as fwauto keeps it); fw-patch says v12, the remote runs v10
+  const { networkInterfaces } = await import('node:os');
+  const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal)?.address;
+  if (!lan) out({ ok: true, skipped: 'no LAN address to send from' });
+  const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
+    + '<appConfig powerSaveTimeout="30"/><font-styles></font-styles>'
+    + '<popupStyle id="PowerOffConfirm"></popupStyle><popupStyle id="charging_screen"></popupStyle>'
+    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen></doc>';
+  for (const [f, v] of [['standalone', 'on\n'], ['mode', 'ours\n'], ['upstream', 'no-such-host.invalid\n'], ['fw-patch', 'v12\n'], ['fw-running', 'v10\n'], ['last-brain-gui.xml', BRAIN],
+    ['last-brain-guidata.xml', '<update><screenContent id="active"></screenContent><version tr2version="0.54.10"/></update>']]) writeFileSync(brainFile(f), v);
+  const st = { running: '0.54.10', ip: lan, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, inst: { build: 'v12', v: '0.54.12', at: Date.now(), gui: false, appGets: 0 }, installUsed: 1 };
+  writeFileSync(brainFile('fw-auto.json'), JSON.stringify(st));
+  const brain = await mod('brain.js');
+  const srv = http.createServer(brain.handle);
+  await new Promise((r) => srv.listen(0, lan, r));
+  const get = (p) => new Promise((resolve) => http.get({ host: lan, port: srv.address().port, path: p, headers: { 'accept-encoding': 'gzip' } }, (r) => {
+    const parts = []; r.on('data', (d) => parts.push(d)); r.on('end', () => resolve({ status: r.statusCode, enc: r.headers['content-encoding'] ?? null, body: Buffer.concat(parts).toString('utf8') }));
+  }).on('error', (e) => resolve({ status: 0, body: e.message })));
+  const tr2 = (b) => /tr2version="([^"]+)"/.exec(b)?.[1];
+  const before = brain.fwServedBuild();
+  const tBefore = tr2((await get('/projects/home/tr2/guidata_xml')).body);
+  globalThis.__neeoPwLong = Date.now(); // the POWER hold just before (21:15): the query-less fetch is "not counted as a boot"
+  const probe = await get('/projects/home/tr2/gui_xml');
+  await wait(50);
+  const after = brain.fwServedBuild();
+  const g = await get('/projects/home/tr2/guidata_xml');
+  const serial = await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.10&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  brain.fwAuto.appFetched(lan); brain.fwAuto.appFetched(lan);
+  const failed = brain.fwServedBuild();
+  const g2 = await get('/projects/home/tr2/guidata_xml');
+  const full = await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.10&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  srv.close();
+  out({ ok: true, before, tBefore, probe: { enc: probe.enc, small: /Installing firmware/.test(probe.body), len: probe.body.length }, after, tAfter: tr2(g.body), gEnc: g.enc,
+    serialSmall: /Installing firmware/.test(serial.body), failed, tFailed: tr2(g2.body), reload: /ReloadGUI\(\)/.test(g2.body), fullEnc: full.enc });
+}
+if (CASE === 'served-default') {
+  // no install on: the manifest's crc is the running build's (fw-running), not fw-patch's
+  writeFileSync(brainFile('fw-patch'), 'v12\n'); writeFileSync(brainFile('fw-running'), 'v10\n');
+  const brain = await mod('brain.js');
+  const running = brain.fwServedBuild();
+  writeFileSync(brainFile('fw-running'), 'stock\n');
+  const stock = brain.fwServedBuild();
+  writeFileSync(brainFile('fw-running'), 'nonsense\n');
+  const unknown = brain.fwServedBuild();
+  out({ ok: true, running, stock, unknown });
+}
 out({ ok: false, error: `unknown case ${CASE}` });

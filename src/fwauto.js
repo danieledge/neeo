@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from './safefile.js';
 import { createHash } from 'node:crypto';
-import { goodVersion } from './fwpatch.js';
+import { goodVersion, FW_VERSIONS } from './fwpatch.js';
 
 export const DOCK_SPAN = 120_000;     // polls going on for this long with no key pressed = on the dock
 export const DOCK_GAP = 45_000;       // no gap between polls longer than this (the docked re-arm is 30 s)
@@ -76,9 +76,22 @@ export const FAIL_HOLD = 24 * 3600_000;
 export const BOOT_SPAN = 90_000;
 export const BOOT_DOCKED = 5 * 60_000;
 export const BOOT_ARM = 30 * 60_000;
-export const LATE_LOG = 20 * 60_000;   // the remote's error log arrives minutes after the window closed (2 to 5 seen)
-export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null, bootWord = () => null } = {}) {
-  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, boot: false, bootTrigger: false, bootUsed: 0, reloadDue: false };
+export const LATE_LOG = 20 * 60_000;
+// 21 Dec, 21:15 (the boot install never armed: the POWER-hold boot sent no serial fetch, and a manifest that said 0.54.10
+// with v12's crc made the start-up integrity check download the app every 5 s): INSTALL MODE, armed by hand.
+//  - data/brain/fw-install holds a build word with its own version (v10 on), written less than INSTALL_ARM ago and not
+//    used yet; the switch fw-auto not off; the build's files pass the checks (servable).
+//  - While armed, every gui_xml to the remote is the small install one (brain.js), with or without a query. Once one has
+//    gone (`installGui`), the manifest and every guidata say the armed build's version, and brain.js serves that build's
+//    crc. Before that (the remote still has our full interface and pictures) nothing is offered: a wake's manifest or a
+//    poll must not start the download there. So: arm, then restart the remote on its dock.
+//  - It survives the remote's restarts (kept in fw-auto.json). Success: a start that reports the armed version.
+//    Failure: a second whole app download, or INSTALL_MAX armed without success: disarmed at once, the manifest and
+//    guidata say the running build again, and the next guidata pushes ReloadGUI().
+export const INSTALL_ARM = 30 * 60_000;
+export const INSTALL_MAX = 10 * 60_000;   // the remote's error log arrives minutes after the window closed (2 to 5 seen)
+export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null, bootWord = () => null, installWord = () => null } = {}) {
+  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, boot: false, bootTrigger: false, bootUsed: 0, reloadDue: false, inst: null, installUsed: 0 };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
   let lastAction = 0, probeAt = 0, pollsSinceProbe = 0, dockedSeen = 0;
@@ -97,6 +110,33 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     return goodVersion(f) ? f : '0.53.8';                                    // every build before v10 says 0.53.8
   };
   const armed = (t = now()) => !!st.armedFor && t - st.armedAt < WINDOW;
+  let instSaid = '';
+  const instSay = (l) => { if (l !== instSaid) { instSaid = l; log(l); } };
+  function instFail(why, t) {
+    log(`INSTALL MODE FAILED: ${st.inst.build} (${st.inst.v}): ${why}. Disarmed: the manifest and guidata say the running ${running()} again (its crc), and the next guidata asks the remote to reload our interface.`);
+    st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: st.inst.v, build: st.inst.build, why: `install mode: ${why}`, at: t }];
+    st.inst = null; st.reloadDue = true; save();
+  }
+  /** The armed install mode { build, v, at, gui, appGets }, or null; arms from data/brain/fw-install, ends on timeout. */
+  function inst(t = now()) {
+    if (st.inst) {
+      if (t - st.inst.at >= INSTALL_MAX) instFail(`${INSTALL_MAX / 60_000} minutes without the remote starting with ${st.inst.v}`, t);
+      return st.inst;
+    }
+    const w = installWord();
+    if (!w || !w.word || w.at === st.installUsed) return null;
+    if (!Object.hasOwn(FW_VERSIONS, w.word)) { instSay(`INSTALL MODE: data/brain/fw-install says "${w.word}", not a build with its own version (${Object.keys(FW_VERSIONS).join(', ')}): ignored`); return null; }
+    if (t - w.at >= INSTALL_ARM) { instSay(`INSTALL MODE: data/brain/fw-install (${w.word}) is older than ${INSTALL_ARM / 60_000} minutes: ignored (write it again)`); return null; }
+    if (!enabled()) { instSay('INSTALL MODE: not armed: switched off (data/brain/fw-auto)'); return null; }
+    const v = FW_VERSIONS[w.word];
+    if (v === running()) { instSay(`INSTALL MODE: not armed: the remote already runs ${w.word} (${v})`); return null; }
+    const no = servable(w.word); if (no) { instSay(`INSTALL MODE: not armed yet: ${no}`); return null; }
+    st.inst = { build: w.word, v, at: t, gui: false, appGets: 0 }; st.installUsed = w.at; st.reloadDue = false;
+    st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.boot = false; st.bootTrigger = false; // no other window meanwhile
+    save();
+    log(`INSTALL MODE: armed for ${w.word} (${v}); the remote runs ${running()}. Every gui_xml gets the small install one; once it has gone, the manifest and guidata offer ${v}. Restart the remote on its dock. Ends by itself after ${INSTALL_MAX / 60_000} minutes.`);
+    return st.inst;
+  }
 
   function docked(t = now()) {
     const since = Math.max(lastAction, t - 10 * 60_000);
@@ -146,7 +186,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** A gui_xml with ?serial (after `started`): when it is a genuine boot and an install is wanted, open the install
      *  window now (true: brain.js serves the small gui_xml and the first guidata carries the trigger). */
     bootStart(build, want, ip, t = now()) {
-      if (!isRemote(ip)) return false;
+      if (!isRemote(ip) || inst(t)) return false;
       const genuine = probeAt && t - probeAt < BOOT_SPAN && pollsSinceProbe === 0;
       probeAt = 0;
       if (!genuine || !goodVersion(want) || want === running()) return false;
@@ -186,7 +226,11 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       if (norm(ip) !== st.ip) { if (st.ip) log(`firmware: the remote now starts from ${norm(ip)} (was ${st.ip})`); st.ip = norm(ip); polls.length = 0; }
       const was = st.running; st.running = v;
       let finished = null;
-      if (st.armedFor && v === st.armedFor && t - st.armedAt < WINDOW + 20 * 60_000) {
+      if (st.inst && v === st.inst.v) {
+        finished = st.inst.build;
+        log(`INSTALL MODE: ${st.inst.build} installed (the remote starts with ${v}); back to normal service`);
+        st.done = { build: st.inst.build, v, at: t }; st.inst = null;
+      } else if (st.armedFor && v === st.armedFor && t - st.armedAt < WINDOW + 20 * 60_000) {
         finished = st.armedBuild;
         log(`firmware: the remote started with ${v}: the install of ${st.armedBuild} is done`);
         st.done = { build: st.armedBuild, v, at: t }; st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.boot = false; st.bootTrigger = false;
@@ -196,6 +240,8 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
     tr2version(build, want, ip, t = now()) {
+      const m = inst(t);
+      if (m) return isRemote(ip) && m.gui ? m.v : running();
       if (isRemote(ip) && st.bootTrigger && armed(t) && st.armedFor === want) {
         st.bootTrigger = false; save();
         log(`firmware: boot install: the first guidata carries tr2version ${want}`);
@@ -220,6 +266,8 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The remote fetched the whole app image. A second fetch in one window means the first did not install. */
     appFetched(ip, t = now()) {
+      const m = isRemote(ip) ? inst(t) : null;
+      if (m) { m.appGets++; save(); if (m.appGets >= 2) instFail(`the remote fetched the app image ${m.appGets} times (the first download did not install)`, t); return; }
       if (!isRemote(ip) || !armed(t)) return;
       st.appGets = (st.appGets ?? 0) + 1; save();
       if (st.appGets >= 2) this.fail(`the remote fetched the app image ${st.appGets} times in one window (the first download did not install)`, t);
@@ -229,6 +277,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       if (!isRemote(ip)) return;
       const m = /Giving up: Out of memory|Failed to append (gzip )?http chunk|Could not allocate memory for response|Failed to download (NEEO|recovery|bootloader) image|wifi_memoryErr=[1-9]\d*/.exec(String(text));
       if (!m) return;
+      if (st.inst) { log(`INSTALL MODE: the remote's log says "${m[0]}"`); return; }
       if (armed(t)) { this.fail(`the remote says "${m[0]}"`, t); return; }
       // 21 Dec: the remote uploads its log minutes after the window closed (19:12 for 19:09, 20:35 for 20:31): its
       // reason is kept with the failure, or makes one if the window ran out without a verdict
@@ -242,14 +291,27 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** True while an install is under way or would start but for the remote's memory being busy (see hold above). */
     hold(want, t = now()) {
+      if (inst(t)) return true;
       if (armed(t)) return true;
       return enabled() && goodVersion(want) && want !== running() && docked(t) && !(st.failed ?? []).some((x) => x.v === want && t - x.at < FAIL_HOLD);
     },
     /** The <v> for a manifest served now: the offered version inside an install window, else the running one. */
-    manifestVersion(want, ip, t = now()) { return isRemote(ip) && armed(t) && st.armedFor === want ? want : running(); },
+    manifestVersion(want, ip, t = now()) {
+      const m = inst(t);
+      if (m) return isRemote(ip) && m.gui && want === m.v ? want : running();
+      return isRemote(ip) && armed(t) && st.armedFor === want ? want : running();
+    },
+    /** Install mode, or null (see INSTALL_ARM above). */
+    install(t = now()) { return inst(t); },
+    /** The small install gui_xml went to the remote: from now on the armed build is offered. */
+    installGui(t = now()) { const m = inst(t); if (m && !m.gui) { m.gui = true; save(); log(`INSTALL MODE: the small install gui_xml went; offering ${m.build} (${m.v}) in the manifest and guidata`); } },
+    /** The build whose files (crc) a manifest may name now: install mode's (once its gui went), an auto window's, else
+     *  undefined = the running build (brain.js); 'stock' = stock. Never fw-patch's outside a window: the start-up integrity check would see
+     *  another crc than its own image and download the app at every start (21 Dec 21:15). */
+    servedBuild(t = now()) { const m = inst(t); if (m) return m.gui ? m.build : undefined; return armed(t) ? st.armedBuild : undefined; },
     /** True while an install may be restarting the remote (the crash guard waits). */
-    installing(t = now()) { return !!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000; },
-    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), boot: armed(t) && !!st.boot, armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
+    installing(t = now()) { return !!inst(t) || (!!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000); },
+    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), boot: armed(t) && !!st.boot, install: st.inst ? { ...st.inst } : null, armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
   };
 }
 

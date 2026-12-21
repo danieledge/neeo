@@ -347,8 +347,19 @@ export const fwAuto = createFwAuto({
   // 21 Dec (v11 ran out of memory): an install starts only after a minute with no layout and no picture to the remote
   busy: (t) => (t - uiHeavyAt() < 60_000 ? 'waiting for a minute without layouts or pictures (the remote\'s memory at rest)' : null),
   // 21 Dec: data/brain/fw-boot = a build word (e.g. v12): install it at the remote's next genuine boot (fwauto bootStart)
-  bootWord: () => { try { const f = new URL('../data/brain/fw-boot', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
+  bootWord: () => { try { const f = new URL('../data/brain/fw-boot', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } },
+  // 21 Dec 21:15: data/brain/fw-install = a build word (e.g. v12): INSTALL MODE for 30 minutes from its writing (fwauto)
+  installWord: () => { try { const f = new URL('../data/brain/fw-install', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
 });
+/** The build whose manifest and files the remote is served (21 Dec 21:15): install mode's or an auto window's, else the
+ *  build it runs (data/brain/fw-running), never fw-patch's: a manifest with the running version but another build's crc
+ *  made the start-up integrity check download the app every 5 s. null = stock. fw-running unknown: fw-patch's, as before. */
+export function fwServedBuild() {
+  const b = fwAuto.servedBuild();
+  if (b !== undefined) return b === 'stock' ? null : b;
+  try { const w = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); if (w === 'stock') return null; if (Object.hasOwn(FW_BUILDS, w)) return FW_BUILDS[w]; } catch { /* not known */ }
+  return fwPatchWhich();
+}
 // while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
 setUiHold(() => fwAuto.hold(offered().want));
 setSinkLog((l) => log(l));
@@ -388,7 +399,7 @@ async function fwCheckServable(build) {
 function manifestNow(buf, want, ip) {
   const v = fwAuto.manifestVersion(want, ip);
   const out = Buffer.from(manifestWithVersion(buf.toString('latin1'), v), 'latin1');
-  if (v !== '0.53.8' || !out.equals(buf)) log(`firmware manifest: <v>${v}</v>${fwAuto.armed() ? ' (install window)' : ' (the version the remote runs)'}`);
+  if (v !== '0.53.8' || !out.equals(buf)) log(`firmware manifest: <v>${v}</v>${fwAuto.install()?.gui ? ' (INSTALL MODE)' : fwAuto.armed() ? ' (install window)' : ' (the version the remote runs)'}`);
   return out;
 }
 const FW_BY_VERSION = Object.fromEntries(Object.entries(FW_VERSIONS).map(([b, v]) => [v, b]));
@@ -621,12 +632,15 @@ async function serveOurs(req, res, url) {
     let xml = buildGuiOrLast(brainXml, { keepTheme: reconnect }), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); const o = offered(); fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
     // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
-    if (!local(req) && fwAuto.bootInstall()) {
-      try { xml = buildInstallGui(brainXml); what = 'the small install gui_xml (boot install, not gzipped: no 100 kB inflate buffer)'; plain = true; }
-      catch (e) { log(`firmware: the small install gui_xml did not build (${e.message}); serving ours`); }
+    // 21 Dec 21:15: INSTALL MODE: every gui_xml, with a query or not, after a POWER hold or not
+    const instMode = !local(req) && !!fwAuto.install();
+    if (!local(req) && (instMode || fwAuto.bootInstall())) {
+      try { xml = buildInstallGui(brainXml); what = `the small install gui_xml (${instMode ? 'INSTALL MODE' : 'boot install'}, not gzipped: no 100 kB inflate buffer)`; plain = true; }
+      catch (e) { log(`firmware: the small install gui_xml did not build (${e.message}); serving ours${instMode ? ' (install mode offers nothing until it builds)' : ''}`); }
     }
+    if (instMode && plain) res.once('finish', () => fwAuto.installGui());
     if (plain) sendRemote(res, 'text/xml; charset=utf-8', Buffer.from(xml));
     else sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> ${what} ${xml.length}B ${Date.now() - t0}ms`);
@@ -642,7 +656,7 @@ async function serveOurs(req, res, url) {
     let ours;
     // 21 Dec: while an install window is open nothing of ours goes (the remote shows its own update screen and needs
     // every byte of memory for the 1 MB app image)
-    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded && !fwAuto.armed() ? uiGuidata() : ''; }
+    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded && !fwAuto.armed() && !fwAuto.install() ? uiGuidata() : ''; }
     catch (e) { ours = oursFailed(e); }
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
@@ -924,7 +938,7 @@ export async function handle(req, res, noUpstream = false) {
     const pv = local(req) ? url.searchParams.get('zzfwpatch') : null;
     const preview = pv === '1' ? 'poc' : pv && Object.hasOwn(FW_BUILDS, pv) ? FW_BUILDS[pv] : null;
     if (preview) { url.searchParams.delete('zzfwpatch'); req.url = url.pathname + url.search; }
-    const build = preview ?? fwPatchWhich();
+    const build = preview ?? fwServedBuild(); // 21 Dec 21:15: the running build's crc unless an install is on
     if (standalone()) return serveFwLocal(req, res, url, build);
     if (build && await serveFw(req, res, url, build)) return;
     // the brain's own manifest (stock offered, or the patch refused): its <v> too is the one fwauto says

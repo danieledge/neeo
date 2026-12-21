@@ -166,6 +166,28 @@ test('pickup: with no key or touch since the server started the idle time is unk
   assert.ok(r.lines.some((l) => /^pickup: idle 180 s/.test(l)), 'once a key is seen, the idle time counts again');
 });
 
+test('install mode: every gui_xml (the query-less one after a POWER hold too) is the small one; then the build and its crc; a failure goes back to the running crc and reloads', () => {
+  const r = relCase('install-mode');
+  assert.equal(r.crashed, undefined, r.crashed);
+  if (r.skipped) return;
+  assert.equal(r.before, 'v10', 'armed, but before the small gui_xml went: the running build');
+  assert.equal(r.tBefore, '0.54.10');
+  assert.ok(r.probe.small, 'the query-less fetch after a POWER hold got the small gui_xml'); assert.equal(r.probe.enc, null);
+  assert.ok(r.probe.len < 139_000 - 19);
+  assert.equal(r.after, 'v12', 'then the armed build\'s crc');
+  assert.equal(r.tAfter, '0.54.12'); assert.equal(r.gEnc, null, 'no gzip');
+  assert.ok(r.serialSmall, 'a fetch with a query too');
+  assert.equal(r.failed, 'v10', 'a failure: the running build\'s crc again');
+  assert.equal(r.tFailed, '0.54.10'); assert.ok(r.reload, 'ReloadGUI on the next guidata');
+  assert.equal(r.fullEnc, 'gzip', 'our gui_xml again');
+});
+
+test('manifest crc: by default the running build (fw-running), never fw-patch\'s', () => {
+  const r = relCase('served-default');
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.equal(r.running, 'v10'); assert.equal(r.stock, null, 'stock'); assert.equal(r.unknown, 'v12', 'not known: fw-patch, as before');
+});
+
 test('standalone fallbacks: a gui_xml that does not build serves the last good one; a guidata part the checks refuse is left out', () => {
   const r = relCase('fallbacks');
   assert.equal(r.crashed, undefined, r.crashed);

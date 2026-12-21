@@ -99,6 +99,26 @@ At a genuine boot nothing of the interface is loaded, so the four Generic300k sl
   remote started with …: the install of … is done`. Or `firmware: the remote booted (runs …); no install at this boot:
   <why>`, `FIRMWARE INSTALL FAILED: …`, `firmware: ReloadGUI() sent to the remote …`.
 
+### 2.2 Install mode (21 Dec, after the 21:15 boot-install try)
+
+At 21:15 the boot install never armed: after a POWER hold the remote's query-less gui_xml got our full interface, no
+serial fetch followed, and the manifest said `<v>0.54.10</v>` with **v12's crc** (it was fw-patch's build), so the
+start-up integrity check downloaded the app every 5 s, ran out of memory and ended on NEEO's "Oh no" screen.
+
+- **Manifest crc (fix):** the firmware paths serve the build the remote runs (`data/brain/fw-running`), not fw-patch's,
+  except inside an install window or install mode (`fwServedBuild`, brain.js). fw-running unknown: fw-patch's, as before.
+- **Install mode:** `data/brain/fw-install` holds a build word with its own version (v10 on), valid 30 minutes from its
+  writing, used once; `fw-auto` not `off`; the build's files pass the checks. While armed:
+  - every gui_xml to the remote (query or not, after a POWER hold or not) is the small install one (§2.1), plain;
+  - once it has gone, the manifest (version and crc) and every guidata (`tr2version`) offer the armed build. Before
+    that nothing is offered, so a wake's manifest or a poll cannot start the download with our full interface loaded;
+  - no warm-up, predict, layouts, pictures, live content or gzip; kept in fw-auto.json across restarts.
+  - **Done:** a start reporting the armed version: `INSTALL MODE: v12 installed …`; that same gui_xml is our full one.
+  - **Failed:** a second whole app download, or 10 minutes without the new version: `INSTALL MODE FAILED: …`; the
+    manifest and guidata say the running build (its crc) again and the next guidata pushes ReloadGUI().
+- **Use:** `echo v12 > data/brain/fw-install`, then restart the remote on its dock (hold POWER, turn it off, start it
+  again on the dock).
+
 The setup page shows offered and running build with their versions, whether the next build installs by itself and,
 if it waits, why ("waiting for the remote to sit on its dock"). Switch: "Install firmware by itself".
 
