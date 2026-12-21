@@ -165,6 +165,10 @@ test('8: values go on change only; a layout carries every header value', () => {
   assert.equal(r.clockAfterMove, true, 'the answer after a focus move must carry the header values (a new copy shows them empty until set)');
 });
 
+test('2: PLAY/PAUSE on Now playing sets two values instead of sending a new layout', () => {
+  assert.deepEqual(perf(['pp']).results.pp, { layout: false, hiddenVals: 2, signs: 2 });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

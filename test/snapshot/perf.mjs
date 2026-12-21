@@ -268,6 +268,15 @@ const checks = {
     ui.uiAction('zzon.home.3'); const copy = poll();       // a focus move to another copy of Home
     return { clockInLayout, resent: maxEls, idleMax: Math.max(...sizes), clockAfterMinute: /<element key="kclock">/.test(minute), clockAfterMove: /<element key="kclock">/.test(copy) && /<element key="kdate">/.test(copy) };
   },
+  // 2: PLAY/PAUSE on Now playing sets values; no new layout
+  pp() {
+    const poll = () => { advance(800); return ui.uiGuidata(); };
+    ui.uiAction('zzon.np.1'); for (let i = 0; i < 4; i++) poll();
+    ui.uiAction('zzplay'); let layout = false, hiddenVals = 0;
+    for (let i = 0; i < 4; i++) { const x = poll(); if (x.includes('<screenContent id="znp')) layout = true; hiddenVals += (x.match(/<element key="k\.znp_live[^"]*\.h\d+">[01]</g) ?? []).length; }
+    const peek = ui.uiGuidata({ peek: 'np' });
+    return { layout, hiddenVals, signs: (peek.match(/<button hidden="[01]"/g) ?? []).length };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

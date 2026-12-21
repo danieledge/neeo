@@ -569,10 +569,15 @@ const under = (x, y, w, h, click, r = 14) => (overText() ? [`<button x="${x}" y=
 // disc's own colour as its background, and both carry the onClick.
 // (round 16: a sign that ico40 does not hold, the first twelve only, is drawn from ico28: the Relax button's bulb)
 const has40 = (name) => { try { fwGlyph(name, 'ico40'); return true; } catch { return false; } };
+// 21 Dec: play / pause as two sign buttons in the same place, the one not shown hidden="1" (a variable, see template),
+// so pressing PLAY/PAUSE sets two values instead of changing the layout (a glyph is read when the element is built:
+// a new one meant a rebuilt area, a blink and every picture of it redrawn)
+const PP = new Set(['play', 'pause']);
 const discBtn = (x, y, d, icon, click, fill, ink) => {
   const big = d >= 104, z = big ? 56 : 44, o = Math.round((d - z) / 2), down = mix(fill, '#000000', 0.2);
+  const sign = (name) => gb(x + o, y + o, z, z, name, click, { font: has40(name) ? 'ico40' : 'ico28', fg: ink, afg: ink, bg: fill, abg: down, r: 0 });
   return gb(x, y, d, d, null, click, { font: fwDiscFont(big ? 104 : 72), code: fwDisc(big ? 104 : 72), fg: fill, afg: down })
-    + gb(x + o, y + o, z, z, icon, click, { font: has40(icon) ? 'ico40' : 'ico28', fg: ink, afg: ink, bg: fill, abg: down, r: 0 });
+    + (PP.has(icon) ? ['play', 'pause'].map((n) => sign(n).replace('<button ', `<button hidden="${n === icon ? 0 : 1}" `)).join('') : sign(icon));
 };
 /** A thin amber bar beside a list row that marks it as the one playing, set in place (as mark()). */
 function vmark(x, y, h, on, behind) {
@@ -2253,7 +2258,9 @@ function template(id, xml) {
   const tpl = xml
     .replace(/ image="(neeo\/c\/[0-9a-f]{16})"/g, (m, u) => { const k = `k.${id}.i${n++}`; vars.push([k, u, 'i']); return ` image="[[${k}]]"`; })
     .replace(/(<textView [^>]*? text=")([^"]*)("\/>)/g, (m, a, v, b) => { const k = `k.${id}.t${n++}`; vars.push([k, v, 't']); return `${a}[[${k}]]${b}`; })
-    .replace(/(<progressBar [^>]*? value=")(\d+)("\/>)/g, (m, a, v, b) => { const k = `k.${id}.v${n++}`; vars.push([k, v, 't']); return `${a}[[${k}]]${b}`; });
+    .replace(/(<progressBar [^>]*? value=")(\d+)("\/>)/g, (m, a, v, b) => { const k = `k.${id}.v${n++}`; vars.push([k, v, 't']); return `${a}[[${k}]]${b}`; })
+    // 21 Dec: which of play / pause shows (discBtn)
+    .replace(/<button hidden="([01])"/g, (m, v) => { const k = `k.${id}.h${n++}`; vars.push([k, v, 't']); return `<button hidden="[[${k}]]"`; });
   return { tpl, vars };
 }
 /** Build every screen's content now, so its cards are rendered before the remote asks (brain.js calls this every
