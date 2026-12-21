@@ -90,11 +90,34 @@ export const LATE_LOG = 20 * 60_000;
 //    guidata say the running build again, and the next guidata pushes ReloadGUI().
 export const INSTALL_ARM = 30 * 60_000;
 export const INSTALL_MAX = 10 * 60_000;   // the remote's error log arrives minutes after the window closed (2 to 5 seen)
-export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null, bootWord = () => null, installWord = () => null } = {}) {
-  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, boot: false, bootTrigger: false, bootUsed: 0, reloadDue: false, inst: null, installUsed: 0 };
+// 21 Dec, 21:45 and 21:51 (install mode worked, the download did not: a v10 app keeps one Generic300k slot more than v8
+// from boot, its start-up logo; FIRMWARE-V13.md): the RECOVERY OFFER, for an install through the bootloader menu's
+// recovery mode (stock recovery 1.1.14, its own memory: it never asks for gui_xml or guidata, so install mode never
+// offers it anything).
+//  - data/brain/fw-recovery holds a build word with its own version (v10 on), written less than RECOVERY_ARM ago and not
+//    used yet; the switch fw-auto not off; not the running version; the build's files pass the checks (servable).
+//  - While armed, a manifest gets that build's version and crc whoever asks (the recovery has no serial to show), with
+//    one exception until the build's app image has gone: a manifest asked while the remote's running app is awake on
+//    its dock (a guidata poll from its address less than APP_QUIET before) gets the running version, so that app does
+//    not start its own update (it would run out of memory as at 21:45). A booting app is not held back (a probe is no
+//    sign of the old build: after the bootloader menu's OK the NEW build boots and must see its own version). So: turn
+//    the remote off first (POWER 15 s), write the word, wait a minute, then the recovery mode.
+//  - The whole app image of that build went (the response finished): the manifest keeps offering it until the remote's
+//    next start reports a version, so the new app's start-up integrity check sees its own version and crc (not the old
+//    build's, which would start an update back). That start ends it: the offered version = installed (fw-running
+//    follows, brain.js); another version = failed, the running build is served again.
+//  - Ends by itself RECOVERY_MAX after arming without a download, or RECOVERY_MAX after the download without a start;
+//    also after RECOVERY_GETS whole app downloads (the recovery's "try again", or an app looping).
+//  - The recovery and bootloader files are the stock ones whatever is offered (fwpatch.js gate, pinned sha256).
+export const RECOVERY_ARM = 30 * 60_000;
+export const RECOVERY_MAX = 30 * 60_000;
+export const RECOVERY_GETS = 4;
+export const APP_QUIET = 60_000;
+export function createFwAuto({ file = null, now = () => Date.now(), log = () => {}, enabled = () => true, servable = () => null, fallbackRunning = () => null, busy = () => null, bootWord = () => null, installWord = () => null, recoveryWord = () => null } = {}) {
+  let st = { running: null, ip: null, serial: null, tries: [], armedAt: 0, armedFor: null, armedBuild: null, done: null, failed: [], appGets: 0, boot: false, bootTrigger: false, bootUsed: 0, reloadDue: false, inst: null, installUsed: 0, rec: null, recoveryUsed: 0 };
   if (file) try { st = { ...st, ...JSON.parse(readFileSync(file, 'utf8')) }; } catch { /* none yet */ }
   const polls = [];
-  let lastAction = 0, probeAt = 0, pollsSinceProbe = 0, dockedSeen = 0;
+  let lastAction = 0, probeAt = 0, pollsSinceProbe = 0, dockedSeen = 0, appAt = 0;
   const save = () => { if (file) try { writeAtomic(file, JSON.stringify(st)); } catch { /* read-only */ } };
   // Only the remote counts: the address of its last start (gui_xml with serial and appversion), and only a start with
   // the serial first seen (kept as a sha256) may move it. Polls, triggers and the manifest window from any other host
@@ -119,6 +142,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
   }
   /** The armed install mode { build, v, at, gui, appGets }, or null; arms from data/brain/fw-install, ends on timeout. */
   function inst(t = now()) {
+    if (rec(t)) return null;
     if (st.inst) {
       if (t - st.inst.at >= INSTALL_MAX) instFail(`${INSTALL_MAX / 60_000} minutes without the remote starting with ${st.inst.v}`, t);
       return st.inst;
@@ -138,6 +162,48 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     return st.inst;
   }
 
+  let recSaid = '';
+  const recSay = (l) => { if (l !== recSaid) { recSaid = l; log(l); } };
+  function recEnd(why, t, failed = true) {
+    const r = st.rec;
+    log(`RECOVERY OFFER ${failed ? 'FAILED' : 'ENDED'}: ${r.build} (${r.v}): ${why}. Disarmed: every manifest says the running ${running()} again (its crc).`);
+    if (failed) st.failed = [...(st.failed ?? []).filter((x) => t - x.at < FAIL_HOLD), { v: r.v, build: r.build, why: `recovery offer: ${why}`, at: t }];
+    st.rec = null; st.reloadDue = true; save();
+  }
+  /** The armed recovery offer { build, v, at, gets, fetched }, or null; arms from data/brain/fw-recovery (see RECOVERY_ARM). */
+  function rec(t = now()) {
+    if (st.rec) {
+      const r = st.rec;
+      if (!r.fetched && t - r.at >= RECOVERY_MAX) recEnd(`${RECOVERY_MAX / 60_000} minutes without a whole download of the app image`, t);
+      else if (r.fetched && t - r.fetched >= RECOVERY_MAX) recEnd(`${RECOVERY_MAX / 60_000} minutes after the download without a start of the remote's app`, t);
+      return st.rec;
+    }
+    const w = recoveryWord();
+    if (!w || !w.word || w.at === st.recoveryUsed) return null;
+    if (!Object.hasOwn(FW_VERSIONS, w.word)) { recSay(`RECOVERY OFFER: data/brain/fw-recovery says "${w.word}", not a build with its own version (${Object.keys(FW_VERSIONS).join(', ')}): ignored`); return null; }
+    if (t - w.at >= RECOVERY_ARM) { recSay(`RECOVERY OFFER: data/brain/fw-recovery (${w.word}) is older than ${RECOVERY_ARM / 60_000} minutes: ignored (write it again)`); return null; }
+    if (!enabled()) { recSay('RECOVERY OFFER: not armed: switched off (data/brain/fw-auto)'); return null; }
+    const v = FW_VERSIONS[w.word];
+    if (v === running()) { recSay(`RECOVERY OFFER: not armed: the remote already runs ${w.word} (${v})`); return null; }
+    const no = servable(w.word); if (no) { recSay(`RECOVERY OFFER: not armed yet: ${no}`); return null; }
+    if (st.inst) log(`INSTALL MODE: ended for ${st.inst.build}: the recovery offer replaces it`);
+    st.rec = { build: w.word, v, at: t, gets: 0, fetched: 0 }; st.recoveryUsed = w.at; st.reloadDue = false; st.inst = null;
+    st.armedFor = null; st.armedBuild = null; st.armedAt = 0; st.boot = false; st.bootTrigger = false; // no other window meanwhile
+    save();
+    log(`RECOVERY OFFER: armed for ${w.word} (${v}); the remote runs ${running()}. Every manifest now offers ${v} with its crc (not while the remote's app is awake). Turn the remote off (POWER 15 s), then POWER + MUTE, then MENU (recovery mode). Ends by itself after ${RECOVERY_MAX / 60_000} minutes without a download.`);
+    return st.rec;
+  }
+  /** Whether this manifest request gets the recovery offer (see RECOVERY_ARM). */
+  function recOffer(ip, t = now()) {
+    const r = rec(t);
+    if (!r) return false;
+    if (!r.fetched && appAt && t - appAt < APP_QUIET) {
+      recSay(`RECOVERY OFFER: a manifest asked by ${norm(ip)} while the remote's app is awake (its last request ${Math.round((t - appAt) / 1000)} s ago): it gets the running ${running()}, so the app does not start an update. Turn the remote off (POWER 15 s) and start the recovery mode.`);
+      return false;
+    }
+    return true;
+  }
+
   function docked(t = now()) {
     const since = Math.max(lastAction, t - 10 * 60_000);
     const p = polls.filter((x) => x >= since);
@@ -153,6 +219,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     if (!goodVersion(want)) return 'no offered version';
     if (want === running()) return 'the remote already runs this version';
     if (armed(t)) return 'an install is under way';
+    if (rec(t)) return 'the recovery offer is armed (data/brain/fw-recovery)';
     if (byHand) { if (build !== undefined) { const no = servable(build); if (no) return no; } return null; }
     st.tries = st.tries.filter((x) => t - x.at < 86_400_000);
     const mine = st.tries.filter((x) => x.v === want);
@@ -177,6 +244,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** A guidata poll from the remote. */
     poll(ip, t = now()) {
       if (!isRemote(ip)) return;
+      appAt = t;
       polls.push(t); pollsSinceProbe++;
       while (polls.length && t - polls[0] > 10 * 60_000) polls.shift();
       if (docked(t)) dockedSeen = t;
@@ -186,7 +254,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** A gui_xml with ?serial (after `started`): when it is a genuine boot and an install is wanted, open the install
      *  window now (true: brain.js serves the small gui_xml and the first guidata carries the trigger). */
     bootStart(build, want, ip, t = now()) {
-      if (!isRemote(ip) || inst(t)) return false;
+      if (!isRemote(ip) || rec(t) || inst(t)) return false;
       const genuine = probeAt && t - probeAt < BOOT_SPAN && pollsSinceProbe === 0;
       probeAt = 0;
       if (!genuine || !goodVersion(want) || want === running()) return false;
@@ -226,7 +294,15 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       if (norm(ip) !== st.ip) { if (st.ip) log(`firmware: the remote now starts from ${norm(ip)} (was ${st.ip})`); st.ip = norm(ip); polls.length = 0; }
       const was = st.running; st.running = v;
       let finished = null;
-      if (st.inst && v === st.inst.v) {
+      if (st.rec) {
+        const r = st.rec;
+        if (v === r.v) {
+          finished = r.build;
+          log(`RECOVERY OFFER: ${r.build} installed (the remote starts with ${v}); back to normal service, the manifest names ${r.build}'s own crc`);
+          st.done = { build: r.build, v, at: t, recovery: true }; st.rec = null;
+        } else if (r.fetched) recEnd(`the remote started with ${v}, not ${r.v}, after the download`, t);
+        else log(`RECOVERY OFFER: the remote's app started (runs ${v}); the offer waits for the recovery mode`);
+      } else if (st.inst && v === st.inst.v) {
         finished = st.inst.build;
         log(`INSTALL MODE: ${st.inst.build} installed (the remote starts with ${v}); back to normal service`);
         st.done = { build: st.inst.build, v, at: t }; st.inst = null;
@@ -240,6 +316,7 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The tr2version for this guidata answer: the running version, or once, the offered one (the trigger). */
     tr2version(build, want, ip, t = now()) {
+      if (rec(t)) return running();
       const m = inst(t);
       if (m) return isRemote(ip) && m.gui ? m.v : running();
       if (isRemote(ip) && st.bootTrigger && armed(t) && st.armedFor === want) {
@@ -266,17 +343,29 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** The remote fetched the whole app image. A second fetch in one window means the first did not install. */
     appFetched(ip, t = now()) {
+      const r = rec(t);
+      if (r) { r.gets++; save(); if (r.gets >= RECOVERY_GETS) recEnd(`the app image was fetched ${r.gets} times`, t); return; }
       const m = isRemote(ip) ? inst(t) : null;
       if (m) { m.appGets++; save(); if (m.appGets >= 2) instFail(`the remote fetched the app image ${m.appGets} times (the first download did not install)`, t); return; }
       if (!isRemote(ip) || !armed(t)) return;
       st.appGets = (st.appGets ?? 0) + 1; save();
       if (st.appGets >= 2) this.fail(`the remote fetched the app image ${st.appGets} times in one window (the first download did not install)`, t);
     },
+    /** The whole app image of `build` went to `ip` (the response finished to its last byte). */
+    appDone(ip, build, t = now()) {
+      const r = rec(t);
+      if (!r || build !== r.build || r.fetched) return;
+      r.fetched = t; save();
+      log(`RECOVERY OFFER: the whole ${r.build} app image went to ${norm(ip)}; every manifest keeps offering ${r.v} (its crc) until the remote's app starts and reports its version`);
+    },
+    /** The recovery offer, or null (see RECOVERY_ARM above). */
+    recovery(t = now()) { return rec(t); },
     /** The remote's own log upload (guilogger), while a window is open: its download failures end the window. */
     remoteLog(text, ip, t = now()) {
       if (!isRemote(ip)) return;
       const m = /Giving up: Out of memory|Failed to append (gzip )?http chunk|Could not allocate memory for response|Failed to download (NEEO|recovery|bootloader) image|wifi_memoryErr=[1-9]\d*/.exec(String(text));
       if (!m) return;
+      if (st.rec) { log(`RECOVERY OFFER: the remote's log says "${m[0]}"`); return; }
       if (st.inst) { log(`INSTALL MODE: the remote's log says "${m[0]}"`); return; }
       if (armed(t)) { this.fail(`the remote says "${m[0]}"`, t); return; }
       // 21 Dec: the remote uploads its log minutes after the window closed (19:12 for 19:09, 20:35 for 20:31): its
@@ -291,12 +380,14 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     },
     /** True while an install is under way or would start but for the remote's memory being busy (see hold above). */
     hold(want, t = now()) {
-      if (inst(t)) return true;
+      if (rec(t) || inst(t)) return true;
       if (armed(t)) return true;
       return enabled() && goodVersion(want) && want !== running() && docked(t) && !(st.failed ?? []).some((x) => x.v === want && t - x.at < FAIL_HOLD);
     },
     /** The <v> for a manifest served now: the offered version inside an install window, else the running one. */
     manifestVersion(want, ip, t = now()) {
+      const r = rec(t);
+      if (r) return want === r.v && recOffer(ip, t) ? r.v : running();
       const m = inst(t);
       if (m) return isRemote(ip) && m.gui && want === m.v ? want : running();
       return isRemote(ip) && armed(t) && st.armedFor === want ? want : running();
@@ -308,10 +399,14 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
     /** The build whose files (crc) a manifest may name now: install mode's (once its gui went), an auto window's, else
      *  undefined = the running build (brain.js); 'stock' = stock. Never fw-patch's outside a window: the start-up integrity check would see
      *  another crc than its own image and download the app at every start (21 Dec 21:15). */
-    servedBuild(t = now()) { const m = inst(t); if (m) return m.gui ? m.build : undefined; return armed(t) ? st.armedBuild : undefined; },
+    servedBuild({ ip, kind } = {}, t = now()) {
+      const r = rec(t);
+      if (r) return kind === 'neeo.xml' ? (recOffer(ip, t) ? r.build : undefined) : r.build;   // the image files: the offered build's
+      const m = inst(t); if (m) return m.gui ? m.build : undefined; return armed(t) ? st.armedBuild : undefined;
+    },
     /** True while an install may be restarting the remote (the crash guard waits). */
-    installing(t = now()) { return !!inst(t) || (!!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000); },
-    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), boot: armed(t) && !!st.boot, install: st.inst ? { ...st.inst } : null, armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
+    installing(t = now()) { return !!rec(t) || !!inst(t) || (!!st.armedFor && t - st.armedAt < WINDOW + 10 * 60_000); },
+    state(t = now()) { return { running: running(), reported: st.running, ip: st.ip, docked: docked(t), armed: armed(t), boot: armed(t) && !!st.boot, install: st.inst ? { ...st.inst } : null, recovery: st.rec ? { ...st.rec } : null, armedBuild: st.armedBuild, armedAt: st.armedAt || null, done: st.done, tries: st.tries.length, failed: st.failed ?? [] }; }
   };
 }
 

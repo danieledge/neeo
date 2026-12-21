@@ -1,18 +1,18 @@
 // node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG, INSTALL_ARM, INSTALL_MAX } from '../src/fwauto.js';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG, INSTALL_ARM, INSTALL_MAX, RECOVERY_ARM, RECOVERY_MAX, RECOVERY_GETS, APP_QUIET } from '../src/fwauto.js';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const S = 1000, M = 60 * S, IP = '10.0.0.5', SER = 'made-up-serial';
 /** A fresh state machine with a clock we move; `on` = the switch. */
 function make(t0 = 1_000_000_000, { on = true, busy = () => null, start = '0.53.8', file = null, servable = () => null } = {}) {
-  let t = t0, word = null, iword = null; const lines = [];
-  const a = createFwAuto({ file, now: () => t, log: (l) => lines.push(l), enabled: () => on, busy, servable, bootWord: () => word, installWord: () => iword });
+  let t = t0, word = null, iword = null, rword = null; const lines = [];
+  const a = createFwAuto({ file, now: () => t, log: (l) => lines.push(l), enabled: () => on, busy, servable, bootWord: () => word, installWord: () => iword, recoveryWord: () => rword });
   a.started(start, IP, SER);
-  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; }, arm: (w) => { word = w ? { word: w, at: t } : null; }, install: (w, at = t) => { iword = w ? { word: w, at } : null; } };
+  return { a, lines, at: () => t, go: (ms) => { t += ms; }, set on(v) { on = v; }, arm: (w) => { word = w ? { word: w, at: t } : null; }, install: (w, at = t) => { iword = w ? { word: w, at } : null; }, recovery: (w, at = t) => { rword = w ? { word: w, at } : null; } };
 }
 /** A genuine boot as the remote does it (21 Dec 09:29): probe gui_xml, checkAirkey + manifest, then the serial fetch
  *  with no poll in between. Returns bootStart's answer. */
@@ -355,5 +355,97 @@ test('install mode survives the remote\'s restarts and this server\'s (kept in f
     const y = make(1_000_000_000 + M, { start: '0.54.10', file }); // the server restarted
     assert.equal(y.a.install()?.build, 'v12'); assert.equal(y.a.servedBuild(), 'v12');
     assert.equal(y.a.started('0.54.12', IP, SER), 'v12');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// 21 Dec 21:51: the RECOVERY OFFER (data/brain/fw-recovery), for the bootloader menu's recovery mode
+const REC_IP = '10.0.0.77'; // the recovery may come from another address: it has no serial and sends no gui_xml
+test('recovery offer: armed by the word; every manifest offers the build and its files, whoever asks; guidata never', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  x.go(5 * M); // the remote is off: nothing from it for minutes
+  x.recovery('v13');
+  const r = x.a.recovery();
+  assert.equal(r.build, 'v13'); assert.equal(r.v, '0.54.13');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: armed for v13 \(0\.54\.13\); the remote runs 0\.54\.10/.test(l)));
+  assert.equal(x.a.servedBuild({ ip: REC_IP, kind: 'neeo.xml' }), 'v13');
+  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.13');
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13');
+  assert.equal(x.a.servedBuild({ ip: REC_IP, kind: 'neeo_release.bin' }), 'v13');
+  assert.equal(x.a.tr2version('v10', '0.54.10', IP), '0.54.10', 'guidata never triggers the app');
+  assert.equal(x.a.install(), null); assert.equal(x.a.bootStart('v13', '0.54.13', IP), false, 'no other window meanwhile');
+  assert.equal(x.a.installing(), true); assert.equal(x.a.hold('0.54.10'), true);
+  x.a.appFetched(REC_IP); x.a.appDone(REC_IP, 'v13');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: the whole v13 app image went to 10\.0\.0\.77/.test(l)));
+  // the new app's first start: probe, then its start-up integrity check asks the manifest BEFORE the serial fetch
+  x.go(90 * S); x.a.probe(IP);
+  assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), 'v13', 'after the download: v13\'s crc even with the app awake');
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13', 'so v13\'s integrity check sees its own version');
+  assert.equal(x.a.started('0.54.13', IP, SER), 'v13', 'installed');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: v13 installed/.test(l)));
+  assert.equal(x.a.recovery(), null); assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), undefined, 'the running build (fw-running = v13)');
+  assert.equal(x.a.running(), '0.54.13'); assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13');
+  assert.equal(x.a.recovery(), null, 'the same writing of fw-recovery does not arm again');
+});
+
+test('recovery offer: the app awake on its dock gets the running version until the download; the app\'s own start does not end it', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  x.recovery('v13'); x.a.recovery();
+  x.a.poll(IP);
+  assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), undefined, 'the app on the dock: its own build');
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.10');
+  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.10', 'whoever asks, while the app is awake');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: a manifest asked by .* while the remote's app is awake/.test(l)));
+  x.a.started('0.54.10', IP, SER);
+  assert.ok(x.a.recovery(), 'the app booted: the offer waits for the recovery mode');
+  x.go(APP_QUIET + S);
+  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.13', 'a minute of silence (turned off): offered');
+});
+
+test('recovery offer ends: a start with another version after the download, 30 minutes, 4 downloads, an old or unknown word', () => {
+  const x = make(1_000_000_000, { start: '0.54.10' });
+  x.recovery('v13'); x.a.recovery(); x.a.appFetched(REC_IP); x.a.appDone(REC_IP, 'v13');
+  assert.equal(x.a.started('0.54.10', IP, SER), null);
+  assert.equal(x.a.recovery(), null);
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER FAILED: v13 \(0\.54\.13\): the remote started with 0\.54\.10/.test(l)));
+  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.10'); assert.equal(x.a.servedBuild({ ip: REC_IP, kind: 'neeo.xml' }), undefined);
+  // the fallback: the word written again, then the bootloader menu's OK installs /flash/image (v13, written by the
+  // recovery): the new app boots (probe, then its manifest) and must see its own version, not the old build's
+  x.go(2 * M); x.recovery('v13'); assert.ok(x.a.recovery());
+  x.a.probe(IP);
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13', 'a booting app is not held back');
+  assert.equal(x.a.started('0.54.13', IP, SER), 'v13');
+  const y = make(1_000_000_000, { start: '0.54.10' });
+  y.recovery('v13'); y.a.recovery(); y.go(RECOVERY_MAX - S); assert.ok(y.a.recovery());
+  y.go(2 * S); assert.equal(y.a.recovery(), null, '30 minutes without a download');
+  const z = make(1_000_000_000, { start: '0.54.10' });
+  z.recovery('v13'); z.a.recovery(); z.a.appDone(REC_IP, 'v13');
+  z.go(RECOVERY_MAX - S); assert.ok(z.a.recovery(), 'after the download, until a start');
+  z.go(2 * S); assert.equal(z.a.recovery(), null, '30 minutes after the download without a start');
+  const w = make(1_000_000_000, { start: '0.54.10' });
+  w.recovery('v13'); w.a.recovery();
+  for (let i = 1; i < RECOVERY_GETS; i++) w.a.appFetched(REC_IP);
+  assert.ok(w.a.recovery(), 'the recovery may try again');
+  w.a.appFetched(REC_IP); assert.equal(w.a.recovery(), null);
+  const v = make(1_000_000_000, { start: '0.54.10' });
+  v.recovery('v13', v.at() - RECOVERY_ARM - S); assert.equal(v.a.recovery(), null);
+  v.recovery('v9'); assert.equal(v.a.recovery(), null);
+  v.recovery('v10'); assert.equal(v.a.recovery(), null, 'it runs v10 already');
+  v.on = false; v.recovery('v13'); assert.equal(v.a.recovery(), null); v.on = true;
+  v.recovery('v13'); v.a.appDone(REC_IP, 'v12'); assert.equal(v.a.recovery().fetched, 0, 'another build\'s image is not the download');
+});
+
+test('recovery offer replaces install mode, and survives this server\'s restart (kept in fw-auto.json)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-rec-'));
+  try {
+    const file = path.join(dir, 'fw-auto.json');
+    const x = make(1_000_000_000, { start: '0.54.10', file });
+    x.install('v12'); assert.ok(x.a.install());
+    x.recovery('v13'); assert.equal(x.a.install(), null, 'install mode ended');
+    assert.equal(x.a.recovery().build, 'v13'); x.a.appDone(REC_IP, 'v13');
+    const kept = JSON.parse(readFileSync(file, 'utf8')).rec;
+    assert.equal(kept.build, 'v13'); assert.ok(kept.fetched);
+    const y = make(1_000_000_000 + M, { start: '0.54.13', file }); // the server restarted; then the remote starts with v13
+    assert.ok(y.lines.some((l) => /^RECOVERY OFFER: v13 installed/.test(l)));
+    assert.equal(y.a.recovery(), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

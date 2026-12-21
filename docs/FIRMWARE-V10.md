@@ -127,6 +127,14 @@ the 7th answer (2 min) carried `tr2version="0.54.10"`, the ones before and after
 `<v>0.54.10</v>` with v10's crc; two query-less gui_xml fetches were not counted as boots; a start reporting 0.54.10
 recorded v10 as running, after which guidata and the manifest both said 0.54.10.
 
+### 2.3 Recovery offer (21 Dec, after install mode's 21:45 and 21:51 tries)
+
+Install mode worked, but the download still ran out of memory: a running v10 holds one Generic300k slot more than v8
+from boot, its start-up logo (FIRMWARE-V13.md §1). So no app-driven install can work from v10. `data/brain/fw-recovery`
+= a build word arms the **recovery offer** for the bootloader menu's recovery mode: every manifest offers that build,
+the offer keeps going through the new app's first start, and that start ends it. The details, steps and log lines are in
+FIRMWARE-V13.md §3.
+
 ## 3. Risks
 
 - **Field-tested once** (§5). The bootloader menu install (POWER 15 s, POWER + MUTE, OK) stays the fallback, and

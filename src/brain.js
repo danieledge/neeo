@@ -349,17 +349,24 @@ export const fwAuto = createFwAuto({
   // 21 Dec: data/brain/fw-boot = a build word (e.g. v12): install it at the remote's next genuine boot (fwauto bootStart)
   bootWord: () => { try { const f = new URL('../data/brain/fw-boot', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } },
   // 21 Dec 21:15: data/brain/fw-install = a build word (e.g. v12): INSTALL MODE for 30 minutes from its writing (fwauto)
-  installWord: () => { try { const f = new URL('../data/brain/fw-install', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
+  installWord: () => { try { const f = new URL('../data/brain/fw-install', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } },
+  // 21 Dec, 21:51: data/brain/fw-recovery = a build word (e.g. v13): the RECOVERY OFFER for 30 minutes from its writing
+  // (fwauto): every manifest offers that build, for the bootloader menu's recovery mode
+  recoveryWord: () => { try { const f = new URL('../data/brain/fw-recovery', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
 });
-/** The build whose manifest and files the remote is served (21 Dec 21:15): install mode's or an auto window's, else the
- *  build it runs (data/brain/fw-running), never fw-patch's: a manifest with the running version but another build's crc
- *  made the start-up integrity check download the app every 5 s. null = stock. fw-running unknown: fw-patch's, as before. */
-export function fwServedBuild() {
-  const b = fwAuto.servedBuild();
+/** The build whose manifest and files the remote is served (21 Dec 21:15): the recovery offer's, install mode's or an
+ *  auto window's, else the build it runs (data/brain/fw-running), never fw-patch's: a manifest with the running version
+ *  but another build's crc made the start-up integrity check download the app every 5 s. null = stock. fw-running
+ *  unknown: fw-patch's, as before. `ip` and `kind` (neeo.xml or an image file) are the request's (the recovery offer). */
+export function fwServedBuild(ip, kind) {
+  const b = fwAuto.servedBuild({ ip, kind });
   if (b !== undefined) return b === 'stock' ? null : b;
   try { const w = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); if (w === 'stock') return null; if (Object.hasOwn(FW_BUILDS, w)) return FW_BUILDS[w]; } catch { /* not known */ }
   return fwPatchWhich();
 }
+// 21 Dec: data/brain/fw-recovery is looked at every 5 s, so the offer is armed (its files checked, which takes a moment)
+// before the recovery mode asks: that asks the manifest once, with nothing from the remote before it
+setInterval(() => { try { fwAuto.recovery(); } catch (e) { log(`recovery offer check failed: ${e.message}`); } }, 5000).unref();
 // while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
 setUiHold(() => fwAuto.hold(offered().want));
 setSinkLog((l) => log(l));
@@ -399,7 +406,8 @@ async function fwCheckServable(build) {
 function manifestNow(buf, want, ip) {
   const v = fwAuto.manifestVersion(want, ip);
   const out = Buffer.from(manifestWithVersion(buf.toString('latin1'), v), 'latin1');
-  if (v !== '0.53.8' || !out.equals(buf)) log(`firmware manifest: <v>${v}</v>${fwAuto.install()?.gui ? ' (INSTALL MODE)' : fwAuto.armed() ? ' (install window)' : ' (the version the remote runs)'}`);
+  const r = fwAuto.recovery();
+  if (v !== '0.53.8' || !out.equals(buf)) log(`firmware manifest: <v>${v}</v>${r && v === r.v ? ` (RECOVERY OFFER, asked by ${String(ip ?? '').replace(/^::ffff:/, '')})` : fwAuto.install()?.gui ? ' (INSTALL MODE)' : fwAuto.armed() ? ' (install window)' : ' (the version the remote runs)'}`);
   return out;
 }
 const FW_BY_VERSION = Object.fromEntries(Object.entries(FW_VERSIONS).map(([b, v]) => [v, b]));
@@ -799,6 +807,7 @@ async function serveFw(req, res, url, build) {
   // 17 Dec, the Firmware screen (ui.js `fwinfo`): which build the remote last fetched the app image of, and when
   if (kind === 'neeo_release.bin') try { writeFileSync(new URL('../data/brain/fw-served.json', import.meta.url), JSON.stringify({ build, crc: gate.crc, who, at: Date.now() })); } catch {}
   if (kind === 'neeo_release.bin' && !local(req)) fwAuto.appFetched(who);
+  if (kind === 'neeo_release.bin' && !local(req) && !req.headers.range) res.once('finish', () => fwAuto.appDone(who, build)); // the whole image went
   const g = kind === 'neeo.xml' ? { ...gate, manifest: manifestNow(gate.manifest, buildVersion(build), who) } : gate;
   relayHttp(req, res, (buf, r) => {
     if (r.headers['content-encoding']) throw new FwRefused(`${kind}: the brain sent it ${r.headers['content-encoding']}-encoded`);
@@ -869,6 +878,8 @@ async function serveFwLocal(req, res, url, build) {
   }
   const type = kind === 'neeo.xml' ? 'text/xml' : 'application/octet-stream';
   const r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  // 21 Dec: the whole app image (or the part that ends it) went: the recovery offer keeps its manifest until the next start
+  if (kind === 'neeo_release.bin' && !local(req) && (!r || !r[2] || +r[2] >= want.length - 1)) res.once('finish', () => fwAuto.appDone(who, build ?? 'stock'));
   if (r && +r[1] < want.length) {
     const a = +r[1], b = Math.min(r[2] ? +r[2] : want.length - 1, want.length - 1);
     res.writeHead(206, 'Partial Content', ['Date', new Date().toUTCString(), 'Content-Type', type, 'Content-Length', String(b - a + 1), 'Content-Range', `bytes ${a}-${b}/${want.length}`, ...BASE_HEADERS]);
@@ -938,7 +949,7 @@ export async function handle(req, res, noUpstream = false) {
     const pv = local(req) ? url.searchParams.get('zzfwpatch') : null;
     const preview = pv === '1' ? 'poc' : pv && Object.hasOwn(FW_BUILDS, pv) ? FW_BUILDS[pv] : null;
     if (preview) { url.searchParams.delete('zzfwpatch'); req.url = url.pathname + url.search; }
-    const build = preview ?? fwServedBuild(); // 21 Dec 21:15: the running build's crc unless an install is on
+    const build = preview ?? fwServedBuild(req.socket.remoteAddress, FW_PATH.exec(url.pathname)[1]); // 21 Dec 21:15: the running build's crc unless an install is on
     if (standalone()) return serveFwLocal(req, res, url, build);
     if (build && await serveFw(req, res, url, build)) return;
     // the brain's own manifest (stock offered, or the patch refused): its <v> too is the one fwauto says

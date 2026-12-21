@@ -193,6 +193,54 @@ if (CASE === 'install-mode') {
   out({ ok: true, before, tBefore, probe: { enc: probe.enc, small: /Installing firmware/.test(probe.body), len: probe.body.length }, after, tAfter: tr2(g.body), gEnc: g.enc,
     serialSmall: /Installing firmware/.test(serial.body), failed, tFailed: tr2(g2.body), reload: /ReloadGUI\(\)/.test(g2.body), fullEnc: full.enc });
 }
+if (CASE === 'recovery-offer') {
+  // 21 Dec 21:51: data/brain/fw-recovery = v13, for the bootloader menu's recovery mode; the remote runs v10. The real
+  // firmware files (git-ignored) are copied in when this machine has them (REL_FW), else the case is skipped.
+  const { existsSync, cpSync, readFileSync } = await import('node:fs');
+  const { createHash } = await import('node:crypto');
+  const { networkInterfaces } = await import('node:os');
+  const lan = Object.values(networkInterfaces()).flat().find((a) => a?.family === 'IPv4' && !a.internal)?.address;
+  if (!lan) out({ ok: true, skipped: 'no LAN address to send from' });
+  const FW = process.env.REL_FW;
+  if (!FW || !['stock', 'v10', 'v13'].every((b) => existsSync(path.join(FW, b, b === 'stock' ? 'bootloader_release.bin' : 'verify.json')))) out({ ok: true, skipped: 'no firmware files here' });
+  for (const b of ['stock', 'v10', 'v13']) cpSync(path.join(FW, b), path.join(ROOT, 'data', 'firmware', b), { recursive: true });
+  const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
+    + '<appConfig powerSaveTimeout="30"/><font-styles></font-styles>'
+    + '<popupStyle id="PowerOffConfirm"></popupStyle><popupStyle id="charging_screen"></popupStyle>'
+    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen></doc>';
+  for (const [f, v] of [['standalone', 'on\n'], ['mode', 'ours\n'], ['upstream', 'no-such-host.invalid\n'], ['fw-patch', 'v12\n'], ['fw-running', 'v10\n'], ['last-brain-gui.xml', BRAIN],
+    ['last-brain-guidata.xml', '<update><screenContent id="active"></screenContent><version tr2version="0.54.10"/></update>'], ['fw-recovery', 'v13\n']]) writeFileSync(brainFile(f), v);
+  writeFileSync(brainFile('fw-auto.json'), JSON.stringify({ running: '0.54.10', ip: lan, serial: null, tries: [], failed: [] }));
+  const folder = /<f>(\/[0-9a-f]{40})\//.exec(readFileSync(path.join(FW, 'stock', 'neeo.xml'), 'latin1'))[1];
+  const brain = await mod('brain.js');
+  const srv = http.createServer(brain.handle);
+  await new Promise((r) => srv.listen(0, lan, r));
+  const get = (p) => new Promise((resolve) => http.get({ host: lan, port: srv.address().port, path: p }, (r) => {
+    const parts = []; r.on('data', (d) => parts.push(d)); r.on('end', () => resolve({ status: r.statusCode, body: Buffer.concat(parts) }));
+  }).on('error', (e) => resolve({ status: 0, body: Buffer.from(e.message) })));
+  const man = async () => { const b = (await get(`${folder}/neeo.xml`)).body.toString('latin1'); return { v: /<v>([^<]+)/.exec(b)?.[1], crc: /<crc>([^<]+)/.exec(b)?.[1] }; };
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  const crc13 = JSON.parse(readFileSync(path.join(FW, 'v13', 'build.json'), 'utf8')).crc, crc10 = JSON.parse(readFileSync(path.join(FW, 'v10', 'build.json'), 'utf8')).crc;
+  brain.fwAuto.recovery(); await wait(300); // what the 5 s check does: the files are checked, then the offer arms
+  const armed = brain.fwAuto.recovery()?.build ?? null;
+  const airkey = (await get('/projects/checkAirkey?airkey=1234abcd')).body.toString();
+  const zeroconf = (await get('/projects/home/tr2/zero_conf_xml?a')).status;
+  const m1 = await man();
+  const appImg = (await get(`${folder}/neeo_release.bin`)).body;
+  const recImg = (await get(`${folder}/recovery_release.bin`)).body, blImg = (await get(`${folder}/bootloader_release.bin`)).body;
+  await wait(50);
+  const fetched = !!brain.fwAuto.recovery()?.fetched;
+  // the new app's first start: the probe, then its integrity check's manifest, then the serial fetch
+  await get('/projects/home/tr2/gui_xml');
+  const m2 = await man();
+  await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.13&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  const running = readFileSync(brainFile('fw-running'), 'utf8').trim();
+  const m3 = await man();
+  srv.close();
+  out({ ok: true, armed, airkey, zeroconf, m1, crc13, crc10, app: sha(appImg) === JSON.parse(readFileSync(path.join(FW, 'v13', 'build.json'), 'utf8')).sha256,
+    rec: recImg.equals(readFileSync(path.join(FW, 'stock', 'recovery_release.bin'))), bl: blImg.equals(readFileSync(path.join(FW, 'stock', 'bootloader_release.bin'))),
+    fetched, m2, running, m3, after: brain.fwAuto.recovery() });
+}
 if (CASE === 'served-default') {
   // no install on: the manifest's crc is the running build's (fw-running), not fw-patch's
   writeFileSync(brainFile('fw-patch'), 'v12\n'); writeFileSync(brainFile('fw-running'), 'v10\n');

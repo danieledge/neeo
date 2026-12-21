@@ -188,6 +188,22 @@ test('manifest crc: by default the running build (fw-running), never fw-patch\'s
   assert.equal(r.running, 'v10'); assert.equal(r.stock, null, 'stock'); assert.equal(r.unknown, 'v12', 'not known: fw-patch, as before');
 });
 
+test('recovery offer (data/brain/fw-recovery = v13): any manifest offers v13 and its crc, stock recovery and bootloader; after the download the new app\'s check sees v13; its start ends it', () => {
+  const r = relCase('recovery-offer', { extra: { REL_FW: at('data', 'firmware') } });
+  assert.equal(r.crashed, undefined, r.crashed);
+  if (r.skipped) return;
+  assert.equal(r.armed, 'v13', 'armed once its files passed the checks');
+  assert.equal(r.airkey, 'OK', 'the recovery\'s "is the brain alive" check: checkAirkey answered');
+  assert.equal(r.zeroconf, 404, 'zero_conf_xml (only after an mDNS discovery, which this server does not announce)');
+  assert.deepEqual(r.m1, { v: '0.54.13', crc: r.crc13 });
+  assert.ok(r.app, 'the v13 image'); assert.ok(r.rec && r.bl, 'the stock recovery and bootloader bytes');
+  assert.ok(r.fetched, 'the whole image went');
+  assert.deepEqual(r.m2, { v: '0.54.13', crc: r.crc13 }, 'the new app\'s start-up check, before it reports its version: v13\'s own');
+  assert.equal(r.running, 'v13', 'fw-running follows the start');
+  assert.deepEqual(r.m3, { v: '0.54.13', crc: r.crc13 }, 'normal service: the running build');
+  assert.equal(r.after, null);
+});
+
 test('standalone fallbacks: a gui_xml that does not build serves the last good one; a guidata part the checks refuse is left out', () => {
   const r = relCase('fallbacks');
   assert.equal(r.crashed, undefined, r.crashed);
