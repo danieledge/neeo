@@ -63,19 +63,23 @@ async function refreshPlayers() {
   music.players = new Map(all.map((p) => [p.player_id, p]));
   changed('music', 'rooms');
 }
-async function refreshQueue() {
+// 21 Dec: the queue's items are asked for at once, beside the queue itself, from the player's own queue (its id is the
+// player's id, as seen on the house), starting at the index the last queue event gave; they are asked again only if
+// the queue turns out to be another one or to have moved. Was: a 400 ms wait, then the queue, then the items.
+export async function refreshQueue() {
   try {
-    const q = await ma.activeQueue(MUSIC.player);
+    const guess = Math.max(0, music.queue?.current_index ?? 0);
+    const [q, first] = await Promise.all([ma.activeQueue(MUSIC.player), ma.queueItems(MUSIC.player, guess, 60).catch(() => null)]);
     music.queue = q;
     const start = Math.max(0, q?.current_index ?? 0);
-    music.queueItems = q ? await ma.queueItems(q.queue_id, start, 60) : [];
+    music.queueItems = !q ? [] : first && q.queue_id === MUSIC.player && start === guess ? first : await ma.queueItems(q.queue_id, start, 60);
     music.queueStart = start;
     music.queueAt = Date.now();
     changed('queue', 'music');
   } catch (e) { console.warn('[ma] queue', e.message); }
 }
 let queueTimer = null;
-const queueSoon = () => { clearTimeout(queueTimer); queueTimer = setTimeout(refreshQueue, 400); };
+const queueSoon = () => { clearTimeout(queueTimer); queueTimer = setTimeout(refreshQueue, 100); };
 
 function onMa(msg) {
   const d = msg.data;

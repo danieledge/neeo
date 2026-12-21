@@ -159,6 +159,17 @@ const checks = {
       for (const max of [10, 40, 200]) if (clean(s, max) !== old(s, max)) bad.push([s, max, clean(s, max), old(s, max)]);
     return { bad };
   },
+  // E: the queue and its items are asked for together; the items again only when the queue had moved
+  async queue() {
+    const { maSent, setQueueAt } = H, out = {};
+    for (const [name, at] of [['same', 0], ['moved', 3]]) {
+      H.ctl.music.queue = { ...(H.ctl.music.queue ?? {}), current_index: 0 };
+      setQueueAt(at); maSent.length = 0;
+      await H.ctl.refreshQueue();
+      out[name] = { sent: maSent.map((m) => `${m.command}${m.args.offset != null ? '@' + m.args.offset : ''}`), first: H.ctl.music.queueItems[0]?.queue_item_id, start: H.ctl.music.queueStart };
+    }
+    return out;
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

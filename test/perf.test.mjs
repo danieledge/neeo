@@ -101,6 +101,13 @@ test('C: clean() with its ASCII shortcut gives the same text', () => {
   assert.deepEqual(perf(['clean']).results.clean, { bad: [] });
 });
 
+test('E: queue and items asked for together, the items again only if the queue moved', () => {
+  const { results } = perf(['queue']);
+  assert.deepEqual(results.queue.same, { sent: ['player_queues/get_active_queue', 'player_queues/items@0'], first: 'q1', start: 0 });
+  assert.equal(results.queue.moved.sent.at(-1), 'player_queues/items@3');
+  assert.equal(results.queue.moved.start, 3);
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

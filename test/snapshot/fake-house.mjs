@@ -51,7 +51,12 @@ const LIB = {
   tracks: TRACKS
 };
 const ALL = [...Object.values(LIB).flat()];
+export const maSent = []; // every MA command the fake answered, in order
+let queueAt = 0; // the queue's current index (tests move it)
+export const setQueueAt = (i) => { queueAt = i; };
 const MA_READ = {
+  'player_queues/get_active_queue': (a) => ({ queue_id: a.player_id, current_index: queueAt, shuffle_enabled: false, items: TRACKS.length }),
+  'player_queues/items': (a) => TRACKS.slice(a.offset ?? 0).map((t) => ({ queue_item_id: `q${t.item_id}`, name: t.name, media_item: t })),
   'music/recently_played_items': () => TRACKS.slice(0, 5),
   'music/item_by_uri': (a) => ALL.find((x) => x.uri === a.uri) ?? TRACKS[0],
   'music/albums/album_tracks': () => TRACKS.slice(0, 4),
@@ -75,6 +80,7 @@ class FakeWebSocket {
     const lib = /^music\/(\w+)\/library_items$/.exec(m.command);
     const fn = lib ? () => (m.args?.favorite ? (LIB[lib[1]] ?? []).slice(0, 1) : LIB[lib[1]] ?? []) : MA_READ[m.command];
     if (!fn) { violations.push(`MA ${m.command}`); return reply({ message_id: m.message_id, error_code: 99, details: 'not allowed in snapshot tests' }); }
+    maSent.push({ command: m.command, args: m.args ?? {} });
     reply({ message_id: m.message_id, result: fn(m.args ?? {}) });
   }
   close() { this.readyState = 3; }
