@@ -131,7 +131,9 @@ test('B: scene steps run side by side, in order within a chain; lights at 0 % go
 test('K: a warm-up run with its screens built once a run does the same work', () => {
   const w = perf(['warmcost']).results.warmcost;
   console.log('# warmcost', JSON.stringify(w));
-  assert.deepEqual({ done: w.done, layouts: w.layouts, had: w.had, tried: w.tried }, { done: true, layouts: 6, had: 12, tried: 12 }); // as before the change
+  // layouts 6 -> 8 on 21 Dec: WARM_AREA_MAX 12 000 warms Lights and the Queue too
+  assert.deepEqual({ done: w.done, layouts: w.layouts, had: w.had, tried: w.tried }, { done: true, layouts: 8, had: 12, tried: 12 });
+  assert.ok(w.maxLen <= 11_700, `a warm-up answer of ${w.maxLen} B: larger than the remote has taken (11.7 kB)`);
   assert.equal(w.maxPics, 3, 'J: up to three pictures offered in one answer');
 });
 

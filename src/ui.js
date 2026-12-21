@@ -2632,7 +2632,11 @@ function aheadNow(t, parts) {
 //   - `warmup` takes the place of `prefetch` and `prebuild` (they are not read while it is set). `nowarmlayout` beside
 //     it: pictures only.
 // A run starts when gui_xml is fetched (reload, boot, reconnect: uiReset), or when the word is first seen.
-const WARM_IDLE = 5000, WARM_AWAKE = 120_000, WARM_OFFERS = 60, WARM_AREA_MAX = 9000;
+// WARM_AREA_MAX: 21 Dec, 9000 -> 12 000. At 9000 the Lights layout (zlights_live, 11 665 B in the house) and the
+// Queue's (9.5 kB) were never warmed and their first visits carried them; the remote already takes that answer
+// (11.7 kB) on a first visit. Measured in the fake house with the house config: the largest warm-up answer is then
+// 11.3 kB (Lights; Home's, sent before as well, is 11.1 kB), no larger than the first visits the remote handled.
+const WARM_IDLE = 5000, WARM_AWAKE = 120_000, WARM_OFFERS = 60, WARM_AREA_MAX = 12_000;
 const SLOT_COUNT = { 32768: 500, 65536: 160, 139000: 40, 300000: 16, 720000: 16, 1200000: 3 };
 const WARM_CAP = { 32768: 120, 65536: 60, 139000: 30, 300000: 8, 720000: 8, 1200000: 0 };
 const SLOT_CLASSES = Object.keys(SLOT_COUNT).map(Number);
