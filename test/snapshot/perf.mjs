@@ -188,6 +188,29 @@ const checks = {
     const w = ui.uiWarmup();
     return { polls: ms.length, median: +ms[ms.length >> 1].toFixed(2), p90: +ms[Math.floor(ms.length * 0.9)].toFixed(2), done: w?.done, layouts: w?.layouts, had: w?.had, tried: w?.tried, maxPics };
   },
+  // I: the record of the remote's pictures survives a gui_xml fetch, is checked, and one refetch drops only that one
+  held() {
+    const held = () => Object.values(ui.uiSlots()).reduce((a, b) => a + b, 0), said = [];
+    ui.setUiLog((l) => { if (/^sleep check: after/.test(l)) said.push(l.replace(/.*: /, '')); });
+    const fetchAll = (x) => { for (const m of x.matchAll(/(neeo\/c\/[0-9a-f]{16})/g)) { ui.uiFetchStart(m[1]); ui.uiFetched(m[1], 5); } };
+    const poll = (n = 1, fetch = true) => { let x = ''; for (let i = 0; i < n; i++) { advance(1000); x = ui.uiGuidata(); if (fetch) fetchAll(x); } return x; };
+    ui.uiAction('zzon.home.0'); poll(6);
+    ui.uiAction('zzon.np.1'); poll(6);
+    const before = held();
+    ui.uiReset('reload');
+    const afterReset = held();
+    poll(20, false);                                    // nothing asked again: the check says it survived
+    const afterCheck = held();
+    const one = [...ui.uiGuidata({ peek: 'home' }).matchAll(/(neeo\/c\/[0-9a-f]{16})/g)].map((m) => m[1]).find((u) => true);
+    ui.uiFetchStart(one); ui.uiFetched(one, 5);         // asked again outside a check: that one only (then held again)
+    const afterOne = held();
+    ui.uiReset('reload');
+    let probe = null;
+    for (let i = 0; i < 25 && !probe; i++) { advance(1000); const x = ui.uiGuidata(); probe = /<element key="kn0" type="image">(neeo\/c\/[0-9a-f]{16})/.exec(x)?.[1]; }
+    if (probe) { ui.uiFetchStart(probe); ui.uiFetched(probe, 5); }
+    poll(20, false);
+    return { before, afterReset, afterCheck, afterOne, probe: !!probe, said };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

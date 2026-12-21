@@ -126,6 +126,13 @@ test('K: a warm-up run with its screens built once a run does the same work', ()
   assert.equal(w.maxPics, 3, 'J: up to three pictures offered in one answer');
 });
 
+test('I: the record of the remote\'s pictures is kept over a gui_xml fetch and checked', () => {
+  const h = perf(['held']).results.held;
+  assert.ok(h.before > 0);
+  assert.deepEqual({ ...h, before: 0 }, { before: 0, afterReset: h.before, afterCheck: h.before, afterOne: h.before, probe: true,
+    said: ['no refetch, its picture cache survived', 'its picture cache did NOT survive'] });
+});
+
 // 4: the LZ4 encoder before 21 Dec, kept to prove the faster one writes the same bytes
 function lz4Old(src, stride = 0) {
   const n = src.length, out = [], table = new Int32Array(1 << 16).fill(-1);

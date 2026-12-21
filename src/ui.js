@@ -124,6 +124,9 @@ const lastAt = new Map();
 const throttle = (k, ms) => { const now = Date.now(); if (now - (lastAt.get(k) ?? 0) < ms) return false; lastAt.set(k, now); return true; };
 
 // ── state ─────────────────────────────────────────────────────────────
+// 21 Dec: a picture offered (preloaded) and not asked for within NEVER_ASKED_MS was on the remote already. Was 1.5 s;
+// the remote's request follows the offer within 0.86 s at p99 (1.24 s at most) in the house's log
+const NEVER_ASKED_MS = 900;
 const S = {
   theme: (() => { try { return readFileSync(new URL('../data/brain/theme-last', import.meta.url), 'utf8').trim() === 'day' ? 'day' : 'night'; } catch { return 'night'; } })(), // locked when gui_xml is built: the native parts can't change until the next reload. 19 Dec: kept across restarts (data/brain/theme-last), so the pictures match the layout the remote already has
   cur: 'home', lastUser: 0, sent: new Map(), pokeId: 0, pokeAt: 0, doorPushed: 0,
@@ -2206,7 +2209,10 @@ function onCards(xml) {
   });
 }
 /** gui_xml was fetched: the remote starts on Home with empty live areas. */
-export function uiReset(why = 'reload') { S.has.clear(); S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.warm.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+// 21 Dec: what the remote holds (S.has, S.warm) is kept over a gui_xml fetch: the remote keeps its pictures then (a
+// third review found 69 % of the warm-up's offers and 45 % of predict's never fetched, as the remote had them). The
+// sleep check's test picture checks it (S.wake below) instead of taking the remote to be empty.
+export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
 
 // ── in-place updates ──────────────────────────────────────────────────
 // A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
@@ -2329,14 +2335,14 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
       continue;
     }
     let flipped = false;
-    if (st.pend && (st.pend.got || (!st.pend.started && t - st.pend.at > 1500) || t - st.pend.at > 5000)) {
+    if (st.pend && (st.pend.got || (!st.pend.started && t - st.pend.at > NEVER_ASKED_MS) || t - st.pend.at > 5000)) {
       // the preloaded picture has arrived (or the remote never asked for it: it has it already): show it
       st.v = st.pend.url; st.at = t; st.pend = null; flipped = true;
       out.push(`<element key="${k}">${st.v}</element>`);
       if (live && k === `${id}.i0`) liveFlip(t);
     }
     if (!st.pend && v !== st.v) {
-      if (!flipped && t - (S.warm.get(v) ?? 0) < 600_000) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // the remote has it already
+      if (!flipped && (S.has.has(v) || t - (S.warm.get(v) ?? 0) < 600_000)) { st.v = v; st.at = t; out.push(`<element key="${k}">${v}</element>`); } // the remote has it already
       else if (budget && budget.n >= budget.max) continue; // a screen one press away: the next answer
       else { if (budget) budget.n++; st.pend = { url: v, at: t, got: 0, started: 0 }; waiting = true; out.push(`<element key="kp.${k}" type="image">${v}</element>`); }
     } else if (st.pend) waiting = true;
@@ -2346,7 +2352,7 @@ function syncVars(id, vars, t, { fresh = false, direct = false, live = false, bu
 }
 const urlIn = (xml) => (xml ? / image="(neeo\/c\/[0-9a-f]{16})"/.exec(xml)?.[1] ?? null : null);
 /** May this picture be sent ahead of need? Not one the remote has or was offered in the last ten minutes. */
-const offer = (u, t) => { if (!u || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); return true; };
+const offer = (u, t) => { if (!u || S.has.has(u) || t - (S.warm.get(u) ?? 0) < 600_000 || t - (S.offered.get(u) ?? 0) < 600_000) return false; S.offered.set(u, t); return true; };
 /** The pictures the next press of PLAY/PAUSE or NEXT will show, most wanted first (three go out an answer):
  *  the other face of the amber circle; on Home the hero card in the other play state, and for the next queue item the
  *  hero card and the Music tile ("N up next"); Now playing's cover of the next item (sharp: the radio is idle now).
@@ -2466,12 +2472,28 @@ function hasNote(u, t) {
   const c = picClass(u); if (!c) return;
   S.has.delete(u); S.has.set(u, { c, at: t });
   if (hasCount(c) > SLOT_COUNT[c]) for (const [k, v] of S.has) if (v.c === c) { S.has.delete(k); break; }
+  heldSave();
 }
+// 21 Dec: the record of what the remote holds is kept in a file beside card-specs.json (card URLs are hashes of their
+// content, so a URL means the same picture after a restart); checked by the sleep check after the next gui_xml fetch
+const HELD_FILE = new URL('../data/brain/held-pictures.json', import.meta.url);
+let heldTimer = null;
+function heldSave() {
+  heldTimer ??= setTimeout(() => { heldTimer = null; try { writeFileSync(HELD_FILE, JSON.stringify([...S.has]), { mode: 0o600 }); } catch { /* only a record */ } }, 5000);
+  heldTimer.unref?.();
+}
+function heldLoad() {
+  try { for (const [u, v] of JSON.parse(readFileSync(HELD_FILE, 'utf8'))) if (cardSpec(u.split('/').pop()) && v?.c) S.has.set(u, v); } catch { /* none yet */ }
+}
+heldLoad();
+if (S.has.size) S.wake = { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why: 'server start' };
 /** The remote asks for a picture we believe it has. Just after a sleep that is the sleep check's answer; during a
  *  warm-up run it means the class is fuller than we think. */
 function refetched(u, now) {
   const c = S.has.get(u).c;
-  if (S.wake && !S.wake.said) { S.wake.re++; return; }
+  if (S.wake && !S.wake.said) { S.wake.re++; if (u === S.wake.probe) S.wake.probeRe = true; S.wake.reUrls = [...(S.wake.reUrls ?? []), u]; return; }
+  S.has.delete(u); // 21 Dec: only this one is known to be gone
+  heldSave();
   const w = S.wu;
   if (w && !w.done && !w.full.has(c)) { w.full.add(c); logger(`warmup: the remote asked again for a picture it had (${u}, ${c} B class): that class is taken as full, no more of it is warmed`); }
 }
@@ -2487,9 +2509,14 @@ function sleepCheck(t) {
   const k = S.wake, on = uiOptions().has('warmup');
   if (k && !k.said && t - k.at >= 15_000 && (!on || k.re > 0 || (k.probeAt && t - k.probeAt >= 3000) || t - k.at >= 60_000)) {
     k.said = true;
-    logger(`sleep check: ${Math.round(k.gap / 1000)} s without a poll, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ' (one offered as a test)' : ''}: ${k.re ? 'its picture cache did NOT survive' : 'no refetch, its picture cache survived'}`);
-    if (k.re) {
+    // 21 Dec: the cache is taken as lost when the test picture was asked for again, or three or more were; one or two
+    // asked again (a class that was fuller than we thought) are dropped alone
+    const lost = k.probeRe || k.re >= 3;
+    logger(`sleep check: ${k.why ? `after a gui_xml fetch (${k.why})` : `${Math.round(k.gap / 1000)} s without a poll`}, then the remote asked again for ${k.re} of the ${k.held} pictures it had${k.probeAt ? ` (one offered as a test${k.probeRe ? ', asked for' : ', not asked for'})` : ''}: ${lost ? 'its picture cache did NOT survive' : k.re ? 'only those dropped, the rest kept' : 'no refetch, its picture cache survived'}`);
+    if (!lost && k.re) { for (const u of k.reUrls ?? []) S.has.delete(u); heldSave(); }
+    if (lost) {
       for (const [u, v] of S.has) if (v.at < k.at) S.has.delete(u);
+      heldSave();
       // 21 Dec: if the pictures did not survive, the layouts are not trusted either (this replaced the 15-minute resend)
       for (const [id, v] of S.sent) if (v.at < k.at) S.sent.delete(id);
       if (on) { for (const [u, at] of S.warm) if (at < k.at) S.warm.delete(u); S.offered.clear(); S.wu = null; S.wuWhy = 'pictures lost in sleep'; }
@@ -2616,8 +2643,8 @@ function predictStep(t, parts) {
 export const uiPredictStats = () => ({ offers: PF.offers, got: PF.got, had: PF.had, bytes: PF.bytes });
 // 21 Dec: the remote fetches pictures on three threads (CCollector_0/1/2 in its own log, guilogger.log), not one: the
 // warm-up and the screen behind the focus offer up to PICS_AT_ONCE pictures an answer (keys kn0..kn2), each still within
-// its slot class's warm-up cap. A picture offered and not asked for within NEVER_ASKED_MS was on the remote already.
-const PICS_AT_ONCE = 3, NEVER_ASKED_MS = 1500;
+// its slot class's warm-up cap.
+const PICS_AT_ONCE = 3;
 // 21 Dec: a warm-up step built every warm-up screen again to find one untried layout or picture (~46 ms an answer on
 // the house, against ~7 ms for a plain poll). Now each screen's areas and picture list are built once and kept for
 // RUN_PARTS_MS within the run, then built again (so a change of track or page is still seen).
@@ -2802,6 +2829,7 @@ export function uiGuidata({ peek } = {}) {
     const shown = new Set(); for (const [k, st] of S.vars) if (k.startsWith(`k.z${S.cur}_live`)) shown.add(st.v);
     const u = [...S.has].reverse().find(([x, v]) => v.c <= 139000 && v.at < S.wake.at && !shown.has(x))?.[0];
     S.wake.probeAt = t;
+    S.wake.probe = u;
     if (u) { parts.push(`<element key="kn0" type="image">${u}</element>`); waiting = true; } else S.wake.probeAt = t - 3000;
   } else if (w && !checking && quiet && t - S.lastUser >= WARM_IDLE) {
     try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
