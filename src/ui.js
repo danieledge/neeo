@@ -107,13 +107,33 @@ function exec(a) {
     if (Date.now() - (lastRun.get(a) ?? 0) < 5000) { logger(`ignored (same play within 5 s) ${a}`); return Promise.resolve(); }
     lastRun.clear(); lastRun.set(a, Date.now());
   }
-  if (isDry()) { logger(`dry-run ${a}`); dryHook?.(a); return Promise.resolve(); }
+  if (isDry()) { logger(`dry-run ${a}`); return settle(Promise.resolve(dryHook?.(a))); }
   logger(`run ${a}`);
   // 21 Dec (Daniel: an artist did not play): when Spotify rate-limits Music Assistant, a play or a room change waits
   // 15-40 s with nothing on the remote. A music action still running after 4 s now says so, until it ends.
   const slow = MUSIC_ACT.test(a) ? setTimeout(() => say(SLOW_MUSIC, 60_000), 4000) : null;
   const done = () => { clearTimeout(slow); if (S.toast?.text === SLOW_MUSIC) S.toast = null; };
-  return run(a).then(done, (e) => { done(); logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
+  return settle(run(a)).then(done, (e) => { done(); logger(`run ${a} failed: ${e.message}`); if (INSTANT) dropOptimistic(a); say(failedText(a)); });
+}
+// 21 Dec: with firmware v11+ the first poll after a key comes ~0.1 s after it, before Home Assistant or Music Assistant
+// has reported the change, and only Now playing's optimistic state (npPending) kept the remote polling fast. Now every
+// action counts: while one is under way, and for ACT_SETTLE_MS after the last one ends, guidata asks the remote back at
+// once (uiGuidata's `waiting`), so Speakers' join / leave / volume, a light, a scene's levels or a queue jump show
+// within a poll of HA / MA reporting them. An action still running after ACT_MAX_MS no longer counts (a stuck call
+// must not keep the remote awake).
+const ACT_SETTLE_MS = 1000, ACT_MAX_MS = 15_000;
+const ACT = { busy: new Map(), seq: 0, endAt: 0 }; // id -> when it started; when the last one ended
+function settle(p) {
+  const id = ++ACT.seq;
+  ACT.busy.set(id, Date.now());
+  const end = () => { ACT.busy.delete(id); ACT.endAt = Date.now(); };
+  p.then(end, end);
+  return p;
+}
+/** An action is under way, or one ended less than ACT_SETTLE_MS ago: its result is still to show on the remote. */
+export function uiActing(t = Date.now()) {
+  for (const [id, at] of ACT.busy) if (t - at >= ACT_MAX_MS) ACT.busy.delete(id);
+  return ACT.busy.size > 0 || t - ACT.endAt < ACT_SETTLE_MS;
 }
 const MUSIC_ACT = /^(music|play|playfrom|queue|room\.|spotify|all\.pause)/, SLOW_MUSIC = 'Music is slow - Spotify may be busy';
 /** 21 Dec (reliability review): a failed action used to show nothing on the remote; now a short line says so. */
@@ -2971,6 +2991,8 @@ export function uiGuidata({ peek } = {}) {
   }
   // an optimistic play/pause, skip or volume is waiting for Music Assistant: ask the remote back soon for the real state
   if (npPending() && (S.cur === 'np' || S.cur === 'home')) waiting = true;
+  // any action under way or just ended (exec / settle): ask the remote back soon, whatever screen it is on
+  if (uiActing(t)) waiting = true;
   // the search's pause or Music Assistant's answer is under way: come back soon for its results
   if (S.cur === 'search' && SR.pending()) waiting = true;
   // Ahead of the next key (round 9), only while nothing is on its way for the screen the remote is on, the remote is

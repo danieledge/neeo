@@ -286,3 +286,10 @@ test('Q4: a keypress on Search sets its words and key labels in place, no rebuil
   assert.equal(r.letterButtons, 0, 'no letter group as a button text');
   assert.equal(r.letterVars, true, 'ABC as a textView variable');
 });
+
+test('P3: while an action runs, and for a second after it ends, the remote is asked back in every answer', () => {
+  const r = perf(['acting']).results.acting;
+  console.log('# acting', JSON.stringify(r));
+  assert.deepEqual(r, { idleActing: false, idleFresh: false, run: 'room.vol+', busyActing: true, busyFresh: true,
+    stuck: false, lightRun: 'light', lightActing: true, settling: true, settled: false });
+});

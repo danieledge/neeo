@@ -412,6 +412,29 @@ const checks = {
     const peek = ui.uiGuidata({ peek: 'np' });
     return { layout, hiddenVals, signs: (peek.match(/<button hidden="[01]"/g) ?? []).length };
   },
+  // P3: an action under way (here one that does not end until released), and for a second after it ends, asks the
+  // remote back in every answer (a new poke id each time); then the poke goes back to every 2 s
+  async acting() {
+    let release = null; const runs = [];
+    ui.setDryHook((a) => { runs.push(a); return new Promise((r) => { release = r; }); });
+    const pokeId = (x) => x.match(/<pushAction actionID="(\d+)" callback="TriggerAction\('zzpoke'\)"/)?.[1] ?? null;
+    const ids = (n) => { const out = []; for (let i = 0; i < n; i++) { advance(300); out.push(pokeId(ui.uiGuidata())); } return out; };
+    ui.uiAction('zzon.rooms.0'); for (let i = 0; i < 8; i++) { advance(30_000); ui.uiGuidata(); } // 4 minutes on: no poke, no ahead()
+    const idle = { acting: ui.uiActing(), ids: ids(3) };
+    ui.uiAction('zzr.vu.1');
+    const busy = { run: runs[0] ?? null, acting: ui.uiActing(), ids: ids(4) };
+    advance(16_000); const stuck = ui.uiActing();
+    ui.uiAction('zzon.lights.0'); advance(3000); ui.uiGuidata();
+    ui.uiAction('zzlt.set.0.50');
+    const light = { run: runs.at(-1), acting: ui.uiActing() };
+    release(); await new Promise((r) => setTimeout(r, 0));
+    advance(600); const settling = ui.uiActing();
+    advance(500); const settled = ui.uiActing();
+    ui.setDryHook(null);
+    const fresh = (a) => a.every((x) => x) && new Set(a).size === a.length;
+    return { idleActing: idle.acting, idleFresh: fresh(idle.ids), run: busy.run?.split(':')[0], busyActing: busy.acting, busyFresh: fresh(busy.ids),
+      stuck, lightRun: light.run?.split(':')[0], lightActing: light.acting, settling, settled };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
