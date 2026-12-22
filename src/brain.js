@@ -17,6 +17,7 @@ import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
+import { liveFrame, LIVE_RE, setLiveLog } from './live.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
@@ -146,6 +147,7 @@ const mode = () => { if (standalone()) return 'ours'; const t = switchText(MODE)
 const local = (req) => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? '');
 setUiLog((l) => log(`ui ${l}`));
 setCardLog((l) => log(`card ${l}`)); // round 12: the bytes `jpeg` and `rgb3` save, per picture
+setLiveLog((l) => log(`ui ${l}`));
 
 // Headers spelled exactly like the brain's nginx (the remote matches names case-sensitively)
 const REMOTE_HEADERS = ['Server', 'nginx', 'Connection', 'keep-alive'];
@@ -702,6 +704,15 @@ async function serveOurs(req, res, url) {
       log(`ours ${who} ${req.method} ${req.url} -> guidata ${body.length}B [${cur}]${content ? ' +content' : ''}${push ? ' +push' : ''} ${ms}ms${gz ? ` (gzip ${gz.length}B)` : ''}${key}${was ? ` (after ${was} quiet polls not written)` : ''}${local(req) ? '' : loopNote()}`);
       if (!local(req)) { idleLog.skipped = 0; idleLog.cur = cur; }
     }
+    return true;
+  }
+  // v15's live picture (src/live.js, docs/FIRMWARE-V15.md): each request the newest camera frame as a JPEG, or 204 to
+  // end the remote's loop (its last frame stays on the screen). Each frame is a line only every 10 (live.js logs those).
+  if (LIVE_RE.test(url.pathname)) {
+    const r = await liveFrame(url.pathname, { from: req.socket.remoteAddress, remote: lastPollIp }).catch((e) => ({ status: 204, why: `failed: ${e.message}` }));
+    if (r.status === 200) sendRemote(res, 'application/x-lzip', r.body);
+    else res.writeHead(204, 'No Content', ['Date', new Date().toUTCString(), 'Content-Length', '0', ...REMOTE_HEADERS]).end();
+    if (r.status !== 200) log(`ours ${who} ${req.method} ${req.url} -> 204 (${r.why}) ${Date.now() - t0}ms`);
     return true;
   }
   const c = url.pathname.match(/^\/neeo\/c\/([0-9a-f]{16})$/);

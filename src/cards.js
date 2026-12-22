@@ -180,6 +180,12 @@ export function render(hash) {
   return p;
 }
 
+/** A card's raw RGBA pixels ({ data, width, height }, transparent where nothing is drawn): live.js lays one over each
+ *  live camera frame (the name band, the LIVE badge, the edge). Drawn each call, not kept. */
+export async function cardRaw(c) {
+  const { data, info } = await sharp(Buffer.from((await svgFor(c)).svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
 /** A card as a PNG (this machine's ?png, to look at one): drawn again, not kept. */
 export async function cardPng(hash) {
   const c = specs.get(hash);
