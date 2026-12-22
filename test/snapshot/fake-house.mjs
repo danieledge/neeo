@@ -55,6 +55,7 @@ export const maSent = []; // every MA command the fake answered, in order
 let queueAt = 0; // the queue's current index (tests move it)
 export const setQueueAt = (i) => { queueAt = i; };
 const MA_READ = {
+  'players/all': () => [], // 22 Dec: asked at the handshake when music.sonos_ids is on (src/ma.js)
   'player_queues/get_active_queue': (a) => ({ queue_id: a.player_id, current_index: queueAt, shuffle_enabled: false, items: TRACKS.length }),
   'player_queues/items': (a) => TRACKS.slice(a.offset ?? 0).map((t) => ({ queue_item_id: `q${t.item_id}`, name: t.name, media_item: t })),
   'music/recently_played_items': () => TRACKS.slice(0, 5),

@@ -46,7 +46,8 @@ export const MUSIC = {
   rooms: S.music?.rooms ?? [], // the Rooms screen, in this order; unknown/unavailable ones are skipped
   roomsFromMa: S.providers.music === 'music_assistant' && (S.music?.rooms_from_ma ?? false), // also list every other available MA speaker after these
   downstairs: S.music?.downstairs ?? [], // the Speakers screen and "pause everything", the room's own first
-  haEntity: S.music?.ha_entity ?? null // the same speaker in HA (AirPlay with the TV on = TV sound), or null
+  haEntity: S.music?.ha_entity ?? null, // the same speaker in HA (AirPlay with the TV on = TV sound), or null
+  sonosIds: S.providers.music === 'music_assistant' && (S.music?.sonos_ids ?? false) // src/ma.js "Sonos ids"
 };
 
 const A = S.apple_tv;

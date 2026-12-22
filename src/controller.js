@@ -26,6 +26,7 @@ export function changed(...tags) {
   if (flushTimer) return;
   flushTimer = setTimeout(() => { const t = pendingTags; pendingTags = new Set(); flushTimer = null; bus.emit('change', t); }, 150);
 }
+ma.followSonosIds(MUSIC.sonosIds); // music.sonos_ids (src/ma.js "Sonos ids")
 const toast = (text) => bus.emit('toast', text);
 
 // ── Music Assistant state ────────────────────────────────────────────

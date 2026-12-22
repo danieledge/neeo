@@ -196,6 +196,7 @@ export const SCHEMA = obj('the config', {
     volume_step: optional(num('volume step of VOL+ / VOL-', { min: 1, max: 20, int: true }), 3),
     rooms: optional(list('players on the Rooms screen, in order', obj('a player', { id: str('Music Assistant player id'), name: str('its name') })), []),
     rooms_from_ma: optional(bool('also list every other available Music Assistant player'), true),
+    sonos_ids: optional(bool('name Sonos rooms by their Sonos id (RINCON_...) even when Music Assistant gives the room another player id'), false),
     downstairs: optional(list('the speakers of the Speakers screen and of "pause everything", this room\'s first', str('a Music Assistant player id')), [])
   }), null),
   apple_tv: optional(obj('the Apple TV (optional: without it the TV screen is the TV alone)', {

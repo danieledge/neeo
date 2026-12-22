@@ -86,6 +86,8 @@ music:
     - { id: lounge_speaker, name: Lounge }
     - { id: kitchen_speaker, name: Kitchen }
   rooms_from_ma: true         # (optional, true) then every other available Music Assistant player
+  sonos_ids: false            # (optional, false) true: the ids above may be Sonos ids (RINCON_...). Music Assistant can give a
+                              #   Sonos room a new random player id (pl...) when it leaves a surround or bonded set; this follows it
   downstairs:                 # (optional) the Speakers screen and "pause everything" (MUTE held): the room's own first
     - lounge_speaker
     - kitchen_speaker

@@ -24,6 +24,42 @@ const listeners = new Set();
 const statusListeners = new Set();
 
 export const maUrl = MA_URL;
+
+// ── Sonos ids (22 Dec) ────────────────────────────────────────────────
+// The house config names Sonos rooms by their Sonos id (RINCON_...). Music Assistant 2.11 deletes the Living Room
+// player each time the Amp joins the soundbar (Movie) and makes a new one with a random id (pl + 12 hex) when it
+// leaves, so after the first Movie switch MA no longer knew RINCON_542A1BE8219A01400 and the remote said "Music is
+// offline". The new player still lists the Sonos id among its `protocols`, so this client learns which player owns
+// each Sonos id and translates at the boundary: Sonos id -> current player id going out (args), and back coming in
+// (results and events). The rest of the server only ever sees the config's ids. A player whose own id is the Sonos
+// id needs no entry. Optional (music.sonos_ids, off by default): most houses never see this.
+const toMa = new Map(), fromMa = new Map();
+let follow = false;
+export function followSonosIds(on) { follow = !!on; if (!follow) { toMa.clear(); fromMa.clear(); } }
+function forget(playerId) {
+  const sonosId = fromMa.get(playerId);
+  if (sonosId) { fromMa.delete(playerId); if (toMa.get(sonosId) === playerId) toMa.delete(sonosId); }
+}
+export function learn(p) {
+  if (!follow || !p?.player_id) return;
+  if (toMa.has(p.player_id)) { fromMa.delete(toMa.get(p.player_id)); toMa.delete(p.player_id); } // the Sonos id is a player again
+  if (!Array.isArray(p.protocols)) return;
+  for (const x of p.protocols) {
+    if (x?.domain !== 'sonos' || !x.protocol_id || x.protocol_id === p.player_id) continue;
+    const was = toMa.get(x.protocol_id);
+    if (was && was !== p.player_id) fromMa.delete(was);
+    toMa.set(x.protocol_id, p.player_id); fromMa.set(p.player_id, x.protocol_id);
+  }
+}
+/** A copy of v with every string that is exactly a key of map replaced (ids are unique, so nothing else matches). */
+export function swapIds(v, map) {
+  if (!map.size || v == null) return v;
+  if (typeof v === 'string') return map.get(v) ?? v;
+  if (Array.isArray(v)) return v.map((x) => swapIds(x, map));
+  if (typeof v === 'object') { const o = {}; for (const k in v) o[k] = swapIds(v[k], map); return o; }
+  return v;
+}
+export const _sonosIds = { toMa, fromMa, forget }; // tests
 const HANDSHAKE_MS = 10_000, IDLE_MS = 30_000, PING_MS = 10_000;
 
 function setUp(v) {
@@ -82,11 +118,21 @@ function connect() {
         authed = true; clearTimeout(handshake);
         ws = sock; backoff = 1000;
         hb = setInterval(heartbeat, PING_MS);
-        resolve();
-        setUp(true);
+        if (!follow) { resolve(); setUp(true); return; }
+        // Learn the Sonos ids before anyone calls (at most 5 s), so the first queue / player call already finds its room.
+        const lid = `l${++seq}`, finish = () => { resolve(); setUp(true); };
+        const lt = setTimeout(() => { pending.delete(lid); finish(); }, 5_000);
+        pending.set(lid, { resolve: (r) => { clearTimeout(lt); if (Array.isArray(r)) r.forEach(learn); finish(); }, reject: () => { clearTimeout(lt); finish(); }, timer: lt });
+        try { sock.send(JSON.stringify({ message_id: lid, command: 'players/all', args: {} })); } catch { clearTimeout(lt); pending.delete(lid); finish(); }
         return;
       }
-      if (msg.event) { for (const l of listeners) { try { l(msg); } catch (e) { console.warn('[ma] event listener', e.message); } } return; }
+      if (msg.event) {
+        if (msg.event === 'player_added' || msg.event === 'player_updated') learn(msg.data);
+        else if (msg.event === 'player_removed') forget(msg.object_id);
+        const out = fromMa.size ? swapIds(msg, fromMa) : msg;
+        for (const l of listeners) { try { l(out); } catch (e) { console.warn('[ma] event listener', e.message); } }
+        return;
+      }
       const p = msg.message_id ? pending.get(msg.message_id) : undefined;
       if (!p) return;
       if (msg.partial) { p.partial = [...(p.partial ?? []), ...(Array.isArray(msg.result) ? msg.result : [])]; return; }
@@ -110,10 +156,15 @@ export async function maCall(command, args = {}, timeoutMs = maTimeout(command))
   const sock = ws;
   if (!sock || sock.readyState !== WebSocket.OPEN) throw new Error('MA not connected');
   const id = `n${++seq}`;
+  const done = (r) => {
+    if (command === 'players/all' && Array.isArray(r)) r.forEach(learn);
+    else if (command === 'players/get') learn(r);
+    return swapIds(r, fromMa);
+  };
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error(`MA ${command} timed out`)); }, timeoutMs);
-    pending.set(id, { resolve, reject, timer });
-    try { sock.send(JSON.stringify({ message_id: id, command, args })); }
+    pending.set(id, { resolve: (r) => resolve(done(r)), reject, timer });
+    try { sock.send(JSON.stringify({ message_id: id, command, args: swapIds(args, toMa) })); }
     catch (e) { clearTimeout(timer); pending.delete(id); reject(e); }
   });
 }
