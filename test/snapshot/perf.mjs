@@ -469,14 +469,16 @@ const checks = {
     const spawn = () => { const p = new EventEmitter(); p.stdout = new PassThrough(); p.stderr = new PassThrough(); p.kill = () => {}; spawned.push(p); return p; };
     const file = new URL('../data/brain/fw-running', new URL(`file://${H.ROOT}/src/`));
     const out = {};
-    for (const fw of ['v14', 'v15', 'v13']) {
-      fs.writeFileSync(file, `${fw}\n`);
+    live.setLiveRemote(() => '10.0.0.5');
+    const poll = (ip) => live.liveAs(ip, () => ui.uiGuidata());
+    for (const [fw, ip] of [['v14', '10.0.0.5'], ['v15', '10.0.0.5'], ['v13', '10.0.0.5'], ['v15other', '10.0.0.66']]) {
+      fs.writeFileSync(file, `${fw.slice(0, 3)}\n`);
       live.liveReset();
       live.setLiveDeps({ spawn, resolve: async () => ({ url: 'rtsps://console.example:7441/x', label: 'fake' }), fw: file });
-      ui.uiAction('zzon.home.0'); advance(3000); ui.uiGuidata();
+      ui.uiAction('zzon.home.0'); advance(3000); poll(ip);
       ui.uiAction('zzon.cam.0');
       let x = '';
-      for (let i = 0; i < 4; i++) { advance(900); x += ui.uiGuidata(); }
+      for (let i = 0; i < 4; i++) { advance(900); x += poll(ip); }
       out[fw] = { live: /image="neeo\/live\/\d+\/[0-9a-f]{32}\.live"/.test(x), stills: /neeo\/c\/[0-9a-f]{16}|Getting a picture/.test(x) };
       await new Promise((r) => setTimeout(r, 0));
     }

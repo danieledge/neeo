@@ -305,11 +305,12 @@ test('P4: answers to the remote\'s own requests carry no Access-Control-* header
   assert.deepEqual(perf(['cors']).results.cors, { status: 200, length: '2', server: 'nginx', acao: 0, notFound: 404, notFoundAcao: 3 });
 });
 
-test('v15 live camera: the live address only when fw-running is v15 (v14, v13: the stills as now)', () => {
-  const { results } = perf(['livecam'], { env: { UNIFI_PROTECT_URL: 'https://console.example', UNIFI_PROTECT_USERNAME: 'made-up', UNIFI_PROTECT_PASSWORD: 'made-up' } });
+test('v15 live camera: the live address only when fw-running is v15 and only for the verified remote (v14, v13: the stills as now)', () => {
+  const { results } = perf(['livecam'], { env: { UNIFI_PROTECT_URL: 'https://console.example', UNIFI_PROTECT_USERNAME: 'made-up', UNIFI_PROTECT_PASSWORD: 'made-up', UNIFI_PROTECT_FINGERPRINT: 'AB'.repeat(32) } });
   const r = results.livecam;
   assert.deepEqual(r.v15, { live: true, stills: false });
   assert.equal(r.v14.live, false); assert.equal(r.v14.stills, true);
   assert.equal(r.v13.live, false); assert.equal(r.v13.stills, true);
+  assert.equal(r.v15other.live, false, 'a poll from another address than the verified remote never gets a live address');
   assert.equal(r.ffmpeg, 1, 'one frame source, for the v15 visit only');
 });

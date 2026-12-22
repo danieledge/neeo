@@ -187,10 +187,21 @@ It is sent as a baseline JPEG at quality 70 (`toJpeg`).
 After a failure, the screens show the stills for 30 s. ffmpeg is stopped 8 s after a session ends.
 
 **Security.**
-- Frames go only to the address the remote polls from.
-- The Protect credentials come from the environment only. They are sent only to a console whose certificate matches
-  `UNIFI_PROTECT_FINGERPRINT`. Without a pin, the normal CA check applies, which the console's self-signed certificate
-  fails, so the screens show the stills.
+- **Only the remote** gets the live picture. Its address is the remote's fixed address from the config:
+  `remote.address`, a DHCP reservation, or `NEEO_REMOTE_IP`, which wins.
+  - The address of the remote's last start is not used, because the serial that start shows travels in plain HTTP.
+  - Neither set: no live picture.
+  - `brain.js` builds each gui_xml and guidata answer for its caller (`liveAs`). A live address is made, kept or ended
+    only for that caller.
+  - Frames are served only to that address.
+  - Without a configured address, the screens show stills and every frame request gets 204.
+- **The Protect login** (credentials from the environment only) goes only to a console whose certificate matches
+  `UNIFI_PROTECT_FINGERPRINT`. Without a pin, nothing is tried and the screens show stills.
+- **The stream.** ffmpeg never talks TLS to the console itself.
+  - Node opens the TLS connection to port 7441 and checks the certificate against the same pin before any byte goes
+    either way.
+  - ffmpeg then reads RTSP through a loopback tunnel: 127.0.0.1, a random port, one connection only (`pinnedTunnel`).
+  - Without a pin, or with another certificate, no stream starts.
 - The stream address (its alias is a key) and the credentials never go into a log. They are also cut out of ffmpeg's
   error text.
 
@@ -241,6 +252,9 @@ session's log lines will show it.
 6. **The size check uses only the byte count.** A frame of a different shape with the same byte count would be copied.
    The server always sends 448 × 336.
 7. **The lock's result is not checked.** The stock code asserts instead.
+8. **The tunnelled stream.** ffmpeg sends plain RTSP (`rtsp://127.0.0.1:<port>/<alias>?enableSrtp`, with
+   `-rtsp_transport tcp`) through Node's TLS connection. On the wire this is what rtsps sends, but the request URIs name
+   127.0.0.1. It is not yet tested against Protect. **Watch:** the "first frame" log line.
 
 ## 6. Install plan
 
@@ -265,3 +279,5 @@ does not have it.
   sync-secrets.
 - `UNIFI_PROTECT_URL` defaults to `https://172.24.1.1` in `tools/deploy-nas`.
 - `tools/deploy-nas` writes all four to `neeo.env` only when the fingerprint is set.
+- The live picture needs the remote's fixed address in `data/config.yaml`, under `remote:`, as
+  `address: 172.24.20.123` (its UniFi DHCP reservation). `NEEO_REMOTE_IP` overrides it.

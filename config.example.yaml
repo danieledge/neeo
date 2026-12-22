@@ -21,6 +21,9 @@ brain:
 remote:
   ip: 192.168.1.31            # (optional) the remote's address, for the Firmware screen's Wi-Fi ping. Once the remote
                               #   has fetched firmware from us, the address it came from is used instead.
+  # address: 192.168.1.31     # (optional) the remote's FIXED address (give it a DHCP reservation): the only address the
+                              #   live camera picture (firmware v15) is served to. Left out: no live picture, stills.
+                              #   Env NEEO_REMOTE_IP wins.
 
 # ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
 # All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.

@@ -175,7 +175,7 @@ export function useRoom(i) {
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };
 export const TIMEZONE = S.server.timezone ?? undefined; // undefined = the system's
 export const BRAIN = { ip: process.env.NEEO_BRAIN_IP ?? S.brain.ip ?? '', homeScreen: S.brain.home_screen ?? '' };
-export const REMOTE = { ip: S.remote.ip ?? '' };
+export const REMOTE = { ip: S.remote.ip ?? '', address: process.env.NEEO_REMOTE_IP ?? S.remote.address ?? '' };
 
 export const PORT = Number(process.env.NEEO_PORT ?? S.server.port);
 /** This machine's first non-internal IPv4 address: the default for PUBLIC_HOST. */

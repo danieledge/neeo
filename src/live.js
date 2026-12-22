@@ -18,8 +18,18 @@
 // address, on a session address with a random 128-bit id.
 // The RTSPS address works without a login (its alias is the key), so it is never written to a log, nor are the
 // credentials.
+// 22 Dec (commit security review):
+//   - who: only the remote, by its configured fixed address (remote.address in the config, env NEEO_REMOTE_IP wins).
+//     Not the address of its last start: the serial it shows travels in plain HTTP.
+//     brain.js names the caller of each gui_xml / guidata it builds (liveAs); a live address is made and kept only
+//     for that caller, and frames go only to it. No verified address known: stills and 204 (fail closed).
+//   - the stream: ffmpeg never talks TLS to the console itself. Node opens the TLS connection to port 7441, checks the
+//     console's certificate against UNIFI_PROTECT_FINGERPRINT before a byte goes either way, and ffmpeg reads RTSP
+//     through a loopback tunnel (127.0.0.1, a random port, one connection). No pin: no stream (and no login).
 import { spawn as nodeSpawn } from 'node:child_process';
 import https from 'node:https';
+import tls from 'node:tls';
+import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { toJpeg } from './fourzl.js';
@@ -61,7 +71,16 @@ export function fwLive(file = fwFile ?? FW_FILE) {
 // ── UniFi Protect ──────────────────────────────────────────────────────────────────────────────────────────────────
 const env = () => ({ url: (process.env.UNIFI_PROTECT_URL ?? '').replace(/\/$/, ''), user: process.env.UNIFI_PROTECT_USERNAME ?? '', pass: process.env.UNIFI_PROTECT_PASSWORD ?? '' });
 /** Protect is configured (all three from the environment). */
-export const liveConfigured = () => { const e = env(); return !!(e.url && e.user && e.pass); };
+export const liveConfigured = () => { const e = env(); return !!(e.url && e.user && e.pass && fpWant().length === 64); };
+
+// ── who may have it: the remote only ───────────────────────────────────────────────────────────────────────────────
+let remoteOf = () => null; // brain.js: the remote's configured fixed address (remote.address / NEEO_REMOTE_IP)
+export const setLiveRemote = (f) => { remoteOf = f ?? (() => null); };
+const norm = (ip) => String(ip ?? '').replace(/^::ffff:/, '') || null;
+let caller = null; // the address the answer being built goes to (brain.js, liveAs)
+const callerOk = () => { const r = norm(remoteOf()); return !!r && norm(caller) === r; };
+/** Build an answer (gui_xml, guidata) for `ip`: live addresses only if it is the verified remote. */
+export function liveAs(ip, fn) { const was = caller; caller = ip; try { return fn(); } finally { caller = was; } }
 
 // Fail closed (22 Dec security review): the credentials go only to a verified console. With UNIFI_PROTECT_FINGERPRINT
 // (the SHA-256 of the console's certificate, as openssl or a browser shows it, colons optional) the certificate must be
@@ -115,13 +134,48 @@ export function matchCamera(entity, name, list) {
   const base = slug(String(entity).replace(/^camera\./, '')).replace(/_(high|medium|low)(_resolution)?(_channel)?$/, '').replace(/_(insecure|package_camera)$/, '');
   return list.find((c) => slug(c.name) === base) ?? list.find((c) => slug(c.name) === slug(name)) ?? null;
 }
-/** { url, label } of a camera's Low RTSPS stream, or throws with why not (the URL never goes into a message). */
+/** A TLS connection to host:port whose certificate is the pinned one, offered to ffmpeg as plain TCP on
+ *  127.0.0.1:<random port> for one connection. Resolves { port, close } only once the certificate has been checked;
+ *  nothing is read from or written to the console before that. */
+export function pinnedTunnel(host, port, want, { connect = tls.connect, acceptMs = 10_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!/^[0-9A-F]{64}$/.test(want ?? '')) return reject(new Error('no certificate pin (UNIFI_PROTECT_FINGERPRINT): no stream'));
+    const up = connect({ host, port, rejectUnauthorized: false, ...(net.isIP(host) ? {} : { servername: host }) });
+    up.pause();
+    let srv = null, down = null, tm = null;
+    const close = () => { clearTimeout(tm); try { srv?.close(); } catch { /* closed */ } up.destroy(); down?.destroy(); };
+    up.once('error', (e) => { close(); reject(new Error(`stream TLS: ${e.message}`)); });
+    up.once('secureConnect', () => {
+      const got = (up.getPeerCertificate()?.fingerprint256 ?? '').replace(/:/g, '').toUpperCase();
+      if (got !== want) { close(); return reject(new Error('stream: not the pinned certificate (nothing sent)')); }
+      srv = net.createServer({ pauseOnConnect: true }, (c) => {
+        srv.close(); clearTimeout(tm); // one connection only
+        if (down || !['127.0.0.1', '::ffff:127.0.0.1'].includes(c.remoteAddress)) { c.destroy(); return; }
+        down = c;
+        c.pipe(up); up.pipe(c);
+        c.on('error', close); up.on('error', close); c.on('close', close); up.on('close', close);
+        c.resume(); up.resume();
+      });
+      srv.maxConnections = 1;
+      srv.on('error', (e) => { close(); reject(e); });
+      srv.listen(0, '127.0.0.1', () => {
+        tm = setTimeout(close, acceptMs); tm.unref?.();
+        resolve({ port: srv.address().port, close });
+      });
+    });
+  });
+}
+/** { url, label, close } of a camera's Low RTSPS stream, through a pinned tunnel, or throws with why not (the URL never
+ *  goes into a message). */
 async function protectStream(entity, name) {
+  if (fpWant().length !== 64) throw new Error('no certificate pin (UNIFI_PROTECT_FINGERPRINT): no stream');
   const c = matchCamera(entity, name, await protectCameras());
   if (!c) throw new Error(`no Protect camera matches ${entity}`);
   if (!c.low) throw new Error(c.has ? `Protect camera "${c.name}": RTSP is off for its Low quality stream (Protect: the camera, Settings, Advanced, RTSP: Low)` : `Protect camera "${c.name}" has no Low channel`);
   const host = new URL(env().url).hostname;
-  return { url: `rtsps://${host}:7441/${c.low}?enableSrtp`, label: `Protect "${c.name}" Low` };
+  const t = await pinnedTunnel(host, 7441, fpWant());
+  // RTSP over the tunnel's TCP is what rtsps is (RTSP inside TLS, media interleaved with -rtsp_transport tcp)
+  return { url: `rtsp://127.0.0.1:${t.port}/${c.low}?enableSrtp`, label: `Protect "${c.name}" Low (pinned TLS)`, close: t.close };
 }
 
 // ── the frame source ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,12 +187,13 @@ const FRAME = LIVE_W * LIVE_H * 3;
 function startSource(entity, name) {
   const src = { entity, label: entity, frame: null, seq: 0, at: 0, dead: false, why: '', proc: null, waiters: new Set(), started: Date.now(), killT: null };
   const wake = () => { for (const w of src.waiters) w(); src.waiters.clear(); };
-  const die = (why) => { if (src.dead) return; src.dead = true; src.why = why; wake(); };
+  const die = (why) => { if (src.dead) return; src.dead = true; src.why = why; wake(); try { src.close?.(); } catch { /* closed */ } }; // the tunnel goes with it
   src.wake = wake;
   src.die = die;
   src.stop = () => { clearTimeout(src.killT); die('stopped'); try { src.proc?.kill('SIGKILL'); } catch { /* gone */ } };
-  resolver(entity, name).then(({ url, label }) => {
-    if (src.dead) return;
+  resolver(entity, name).then(({ url, label, close }) => {
+    src.close = close;
+    if (src.dead) { close?.(); return; }
     src.label = label;
     const p = spawn('ffmpeg', ffmpegArgs(url), { stdio: ['ignore', 'pipe', 'pipe'] });
     src.proc = p;
@@ -180,7 +235,7 @@ function endSession(why) {
  *  configured, or a failure in the last FAIL_MS. overlay = { name, ops, r, c0, c1 }: the card ops to lay over each
  *  frame (transparent card of 448 x 336) and the rounded corners' radius and page colours (top, bottom). */
 export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) {
-  if (!entity || !fwLive() || !liveConfigured()) return null;
+  if (!entity || !callerOk() || !fwLive() || !liveConfigured()) return null;
   const s = L.sess;
   // no key for 2 min: the session that ended keeps its address (the remote shows its last frame), no new one starts;
   // the next key makes a new session (a new address: the remote fetches it and its loop starts again)
@@ -199,11 +254,11 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
   return L.sess.url;
 }
 /** May a camera screen show the live picture now (v15, Protect configured, no failure in the last FAIL_MS)? */
-export const liveReady = (t = Date.now()) => fwLive() && liveConfigured() && !(L.failAt && t - L.failAt < FAIL_MS);
+export const liveReady = (t = Date.now()) => callerOk() && fwLive() && liveConfigured() && !(L.failAt && t - L.failAt < FAIL_MS);
 /** Every poll: the camera on screen (null: not a live screen now), and whether a key came in the last IDLE_MS. */
 export function liveKeep(entity, lastKey, t = Date.now()) {
   const s = L.sess;
-  if (!s || s.over) return;
+  if (!s || s.over || !callerOk()) return; // only the remote's own polls keep it or end it
   if (entity !== s.entity) return endSession('left the screen');
   if (t - lastKey >= IDLE_MS) return endSession('no key for 2 min');
   L.keepAt = t;
@@ -277,11 +332,11 @@ const waitFrame = (src, after, ms) => new Promise((resolve) => {
  *  remote's own address (`from`, as brain.js last saw it poll) gets frames; any other gets 204. Also
  *  logs every 10 frames the rate and how long the remote took between an answer and its next request (its decode,
  *  copy and redraw, and the new connection). */
-export async function liveFrame(pathname, { from = null, remote = null } = {}) {
+export async function liveFrame(pathname, { from = null } = {}) {
   const m = LIVE_RE.exec(pathname);
   if (!m) return null;
-  const id = m[2], t0 = Date.now();
-  if (!remote || String(from ?? '').replace(/^::ffff:/, '') !== remote) return { status: 204, why: 'not the remote' };
+  const id = m[2], t0 = Date.now(), remote = norm(remoteOf());
+  if (!remote || norm(from) !== remote) return { status: 204, why: remote ? 'not the remote' : 'no remote address configured (remote.address)' };
   let s = L.sess;
   if (!s || s.id !== id || s.over) return { status: 204, why: s?.id === id ? s.over : 'not the current session' };
   const src = L.src;

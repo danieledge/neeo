@@ -166,7 +166,8 @@ export const SCHEMA = obj('the config', {
     home_screen: optional(str('test mode: the id of the brain\'s room screen that HOME and BACK return to'), null)
   }), {}),
   remote: optional(obj('the remote itself', {
-    ip: optional(str('the remote\'s IP, for the Firmware screen\'s Wi-Fi ping before it has fetched firmware'), null)
+    ip: optional(str('the remote\'s IP, for the Firmware screen\'s Wi-Fi ping before it has fetched firmware'), null),
+    address: optional(str('the remote\'s fixed address (a DHCP reservation): the only address the live camera picture (firmware v15) goes to; left out: no live picture, stills (env NEEO_REMOTE_IP wins)', { pattern: /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/, hint: 'an IPv4 address' }), null)
   }), {}),
   providers: optional(obj('which service serves each role (src/providers/)', {
     music: optional(oneOf('the music role: music_assistant (library, queue, speakers) or ha (a media_player: now playing only)', ['music_assistant', 'ha']), 'music_assistant'),

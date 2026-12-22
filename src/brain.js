@@ -17,12 +17,12 @@ import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
-import { liveFrame, LIVE_RE, setLiveLog } from './live.js';
+import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs } from './live.js';
 import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { DOORBELL, BRAIN } from './config.js';
+import { DOORBELL, BRAIN, REMOTE } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { setSinkLog } from './providers/sink.js';
@@ -371,6 +371,10 @@ export function fwServedBuild(ip, kind) {
 setInterval(() => { try { fwAuto.recovery(); } catch (e) { log(`recovery offer check failed: ${e.message}`); } }, 5000).unref();
 // while an install is due or under way: no warm-up, predict or ahead pictures and layouts (ui.js), no gzip (below)
 setUiHold(() => fwAuto.hold(offered().want));
+// v15 live picture (src/live.js): only the remote's configured fixed address (remote.address, env NEEO_REMOTE_IP wins).
+// Not the address of its last start: the serial that start shows travels in plain HTTP, so anyone who has seen it could
+// claim to be the remote (22 Dec security review). None configured: stills and 204.
+setLiveRemote(() => REMOTE.address || null);
 setSinkLog((l) => log(l));
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
@@ -643,7 +647,7 @@ async function serveOurs(req, res, url) {
     // answer is built, so the About screen in it names the build the remote runs now
     const start = !local(req) && url.searchParams.has('serial');
     if (start) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); }
-    let xml = buildGuiOrLast(brainXml, { keepTheme: reconnect }), what = 'our gui_xml', plain = false;
+    let xml = liveAs(req.socket.remoteAddress, () => buildGuiOrLast(brainXml, { keepTheme: reconnect })), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
@@ -670,7 +674,7 @@ async function serveOurs(req, res, url) {
     let ours;
     // 21 Dec: while an install window is open nothing of ours goes (the remote shows its own update screen and needs
     // every byte of memory for the 1 MB app image)
-    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded && !fwAuto.armed() && !fwAuto.install() ? uiGuidata() : ''; }
+    try { ours = local(req) ? uiGuidata({ peek: url.searchParams.get('zzpeek') ?? (uiCurrent() === 'sys' ? 'home' : uiCurrent()) }) : oursLoaded && !fwAuto.armed() && !fwAuto.install() ? liveAs(req.socket.remoteAddress, () => uiGuidata()) : ''; }
     catch (e) { ours = oursFailed(e); }
     // auto-recovery: once, a reload of the whole interface (the remote then fetches our gui_xml)
     // 19 Dec: data/brain/reload-now (made by hand or a tool) = ask the remote to reload once, as Settings > Reload does
@@ -709,7 +713,7 @@ async function serveOurs(req, res, url) {
   // v15's live picture (src/live.js, docs/FIRMWARE-V15.md): each request the newest camera frame as a JPEG, or 204 to
   // end the remote's loop (its last frame stays on the screen). Each frame is a line only every 10 (live.js logs those).
   if (LIVE_RE.test(url.pathname)) {
-    const r = await liveFrame(url.pathname, { from: req.socket.remoteAddress, remote: lastPollIp }).catch((e) => ({ status: 204, why: `failed: ${e.message}` }));
+    const r = await liveFrame(url.pathname, { from: req.socket.remoteAddress }).catch((e) => ({ status: 204, why: `failed: ${e.message}` }));
     if (r.status === 200) sendRemote(res, 'application/x-lzip', r.body);
     else res.writeHead(204, 'No Content', ['Date', new Date().toUTCString(), 'Content-Length', '0', ...REMOTE_HEADERS]).end();
     if (r.status !== 200) log(`ours ${who} ${req.method} ${req.url} -> 204 (${r.why}) ${Date.now() - t0}ms`);

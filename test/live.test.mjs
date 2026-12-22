@@ -3,17 +3,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Duplex } from 'node:stream';
+import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fwLive, liveUrl, liveKeep, liveFrame, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { fwLive, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
 import { jpegInfo } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
 const fw = path.join(dir, 'fw-running');
 const REMOTE = '10.0.0.5', CAM = 'camera.made_up_drive', FRAME = LIVE_W * LIVE_H * 3;
 const lines = [];
+// as brain.js builds an answer: for the poll's address (the verified remote unless said otherwise)
+const liveUrl = (...a) => liveAs(REMOTE, () => liveUrlAny(...a));
+const liveKeep = (...a) => liveAs(REMOTE, () => liveKeepAny(...a));
+const FP = 'AB'.repeat(32);
 setLiveLog((l) => lines.push(l));
 test.after(() => { liveReset(); setLiveDeps(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -37,6 +42,8 @@ function setup(build = 'v15') {
   process.env.UNIFI_PROTECT_URL = 'https://console.example';
   process.env.UNIFI_PROTECT_USERNAME = 'made-up-user';
   process.env.UNIFI_PROTECT_PASSWORD = 'made-up-pass';
+  process.env.UNIFI_PROTECT_FINGERPRINT = FP;
+  setLiveRemote(() => REMOTE);
   const f = fakeFfmpeg();
   setLiveDeps({ spawn: f.spawn, resolve: async () => ({ url: URL_STREAM, label: 'Protect "Drive" Low' }), fw });
   lines.length = 0;
@@ -45,7 +52,7 @@ function setup(build = 'v15') {
 const OV = { name: 'Drive', ops: [{ o: 'r', x: 0, y: 300, w: 448, h: 36, r: 14, c: '#000000', op: 0.55, bo: true }], r: 14, c0: '#102030', c1: '#102030' };
 const tick = () => new Promise((r) => setImmediate(r));
 const pathOf = (u) => `/${u}`;
-const get = (u, from = REMOTE) => liveFrame(pathOf(u), { from, remote: REMOTE });
+const get = (u, from = REMOTE) => liveFrame(pathOf(u), { from });
 
 test('fwLive: v15 and later only (fw-running), never stock, v14 or other words', () => {
   for (const [w, ok] of [['v15', true], ['v16', true], ['v14', false], ['v10', false], ['stock', false], ['v3w', false], ['on', false], ['', false]]) {
@@ -67,12 +74,57 @@ test('the address: one per visit, not guessable (32 hex), ends in "live"', async
   assert.ok(!lines.join('\n').includes(u.split('/').pop()), 'the session id is not logged');
 });
 
-test('not v15, or Protect not configured: no live address (the stills stay)', () => {
+test('not v15, Protect not configured or no certificate pin: no live address (the stills stay)', () => {
   setup('v14');
   assert.equal(liveUrl(CAM, OV), null);
   setup('v15'); delete process.env.UNIFI_PROTECT_URL;
   assert.equal(liveUrl(CAM, OV), null);
   assert.equal(liveReady(), false);
+  setup('v15'); delete process.env.UNIFI_PROTECT_FINGERPRINT;
+  assert.equal(liveUrl(CAM, OV), null, 'no pin: no login, no stream');
+});
+
+test('only the verified remote: no address for another caller or with no verified address; its polls alone keep it', async () => {
+  const f = setup();
+  assert.equal(liveAs('10.0.0.66', () => liveUrlAny(CAM, OV)), null, 'another address');
+  assert.equal(liveUrlAny(CAM, OV), null, 'built outside a request (no caller)');
+  const u = liveUrl(CAM, OV);
+  assert.ok(u);
+  await tick();
+  liveAs('10.0.0.66', () => liveKeepAny(null, Date.now()));
+  assert.equal(liveState().sess.over, null, 'a poll from elsewhere does not end it');
+  const p = get(u); f.procs[0].frame(9); assert.equal((await p).status, 200);
+  setLiveRemote(() => null);
+  assert.equal((await get(u)).status, 204, 'no verified remote address: 204');
+  assert.equal(liveAs(REMOTE, () => liveUrlAny(CAM, OV)), null, 'and no live address');
+});
+
+/** A fake TLS socket to the console: what it was sent, and a certificate. */
+function fakeTls(fp) {
+  const sent = [];
+  const d = new Duplex({ read() {}, write(c, e, cb) { sent.push(Buffer.from(c)); cb(); } });
+  d.getPeerCertificate = () => ({ fingerprint256: fp.match(/../g).join(':') });
+  setImmediate(() => d.emit('secureConnect'));
+  return { d, sent };
+}
+test('pinnedTunnel: another certificate is refused before a byte goes; the pinned one is offered on 127.0.0.1 for one connection', async () => {
+  const bad = fakeTls('CD'.repeat(32));
+  await assert.rejects(pinnedTunnel('console.example', 7441, FP, { connect: () => bad.d }), /not the pinned certificate/);
+  assert.equal(bad.sent.length, 0);
+  await assert.rejects(pinnedTunnel('console.example', 7441, '', { connect: () => fakeTls(FP).d }), /no certificate pin/);
+  const good = fakeTls(FP);
+  const t = await pinnedTunnel('console.example', 7441, FP, { connect: () => good.d });
+  const c = net.connect(t.port, '127.0.0.1');
+  const got = [];
+  c.on('data', (b) => got.push(b));
+  await new Promise((r) => c.once('connect', r));
+  c.write('OPTIONS rtsp://x RTSP/1.0\r\n\r\n');
+  good.d.push('RTSP/1.0 200 OK\r\n\r\n');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.match(Buffer.concat(good.sent).toString(), /^OPTIONS/);
+  assert.match(Buffer.concat(got).toString(), /^RTSP\/1.0 200/);
+  await assert.rejects(new Promise((res, rej) => { const c2 = net.connect(t.port, '127.0.0.1'); c2.on('error', rej); c2.on('connect', () => { c2.on('close', () => rej(new Error('closed'))); }); }), /ECONNREFUSED|closed/);
+  t.close(); c.destroy();
 });
 
 test('frames: each request the newest frame as a baseline JPEG the remote decodes; another address gets 204', async () => {
