@@ -9,6 +9,10 @@
 //     picture's size (448 x 336, raw RGB); only the newest frame is kept;
 //   - each request on the session's address gets the newest frame not yet sent (held up to HOLD_MS for one), with the
 //     name band and LIVE badge laid over it and the corners in the page's colour, as a baseline JPEG (toJpeg);
+//     on v16 or later (docs/FIRMWARE-V16.md) as "livez" instead: half the camera's detail (each 2 x 2 block one
+//     colour), the band and badge at full detail, as a 2-bytes-a-pixel 4ZL (RGB565, format 2, no dither). Every frame
+//     of a session in the same form, the first too: the remote copies each frame over the stored one only when the
+//     byte sizes match (448 x 336 x 2). LZ4 decodes far faster than JPEG on the remote, for 2 to 3 times the bytes;
 //   - 204 (no picture: the remote's loop ends, its last frame stays on the screen) once the session is over: the
 //     remote left the screen, went quiet (asleep, out of range: no poll for KEEP_MS), no key for IDLE_MS (2 min), the
 //     stream failed or stalled. ffmpeg is stopped then (a little later, in case the screen is opened again).
@@ -32,7 +36,7 @@ import tls from 'node:tls';
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { toJpeg } from './fourzl.js';
+import { toJpeg, packOff } from './fourzl.js';
 import { cardRaw } from './cards.js';
 
 export const LIVE_W = 448, LIVE_H = 336;
@@ -53,20 +57,25 @@ export const setLiveLog = (f) => { log = f; };
 let spawn = nodeSpawn; // tests: a fake ffmpeg
 let resolver = protectStream; // tests: a fake Protect
 let fwFile = null; // tests: another fw-running
-export const setLiveDeps = ({ spawn: s, resolve: r, fw } = {}) => { spawn = s ?? nodeSpawn; resolver = r ?? protectStream; fwFile = fw ?? null; fwSeen = { at: 0, ok: false, file: null }; };
+export const setLiveDeps = ({ spawn: s, resolve: r, fw } = {}) => { spawn = s ?? nodeSpawn; resolver = r ?? protectStream; fwFile = fw ?? null; fwSeen = { at: 0, n: 0, file: null }; };
 
 // ── firmware ───────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Does the remote run a build with the live picture (v15 or later)? From data/brain/fw-running (read every 5 s). */
+/** The build the remote runs, as a number (v16 -> 16), or 0 (stock, unknown, another word). From data/brain/fw-running
+ *  (read every 5 s). */
 const FW_FILE = new URL('../data/brain/fw-running', import.meta.url);
-let fwSeen = { at: 0, ok: false, file: null };
-export function fwLive(file = fwFile ?? FW_FILE) {
+let fwSeen = { at: 0, n: 0, file: null };
+export function fwRunning(file = fwFile ?? FW_FILE) {
   const t = Date.now();
-  if (fwSeen.file === String(file) && t - fwSeen.at < 5000) return fwSeen.ok;
-  let ok = false;
-  try { const m = /^v(\d+)$/.exec(readFileSync(file, 'utf8').trim()); ok = !!m && Number(m[1]) >= 15; } catch { /* not known: stills */ }
-  fwSeen = { at: t, ok, file: String(file) };
-  return ok;
+  if (fwSeen.file === String(file) && t - fwSeen.at < 5000) return fwSeen.n;
+  let n = 0;
+  try { const m = /^v(\d+)$/.exec(readFileSync(file, 'utf8').trim()); n = m ? Number(m[1]) : 0; } catch { /* not known: stills */ }
+  fwSeen = { at: t, n, file: String(file) };
+  return n;
 }
+/** Does the remote run a build with the live picture (v15 or later)? */
+export const fwLive = (file) => fwRunning(file) >= 15;
+/** Does it draw the live picture alone, so frames go as livez (v16 or later)? */
+export const fwLivez = (file) => fwRunning(file) >= 16;
 
 // ── UniFi Protect ──────────────────────────────────────────────────────────────────────────────────────────────────
 const env = () => ({ url: (process.env.UNIFI_PROTECT_URL ?? '').replace(/\/$/, ''), user: process.env.UNIFI_PROTECT_USERNAME ?? '', pass: process.env.UNIFI_PROTECT_PASSWORD ?? '' });
@@ -219,7 +228,7 @@ function startSource(entity, name) {
 const L = { sess: null, n: 0, src: null, keepAt: 0, failAt: 0, why: '', overlays: new Map() };
 /** Tests. */
 export const liveState = () => ({ sess: L.sess && { ...L.sess }, src: L.src && { entity: L.src.entity, seq: L.src.seq, dead: L.src.dead, why: L.src.why }, failAt: L.failAt, why: L.why });
-export function liveReset() { L.src?.stop(); L.sess = null; L.src = null; L.failAt = 0; L.why = ''; L.keepAt = 0; L.overlays.clear(); cams = { at: 0, list: null }; fwSeen = { at: 0, ok: false, file: null }; }
+export function liveReset() { L.src?.stop(); L.sess = null; L.src = null; L.failAt = 0; L.why = ''; L.keepAt = 0; L.overlays.clear(); cams = { at: 0, list: null }; fwSeen = { at: 0, n: 0, file: null }; }
 
 function endSession(why) {
   const s = L.sess;
@@ -248,9 +257,11 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
     L.src = startSource(entity, overlay?.name ?? '');
   } else clearTimeout(L.src.killT);
   const n = ++L.n, id = randomBytes(16).toString('hex'); // not guessable (22 Dec security review)
-  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.live`, overlay, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], over: null, stats: t };
+  // the form is fixed for the session (the remote's loop stops at the first frame of another byte size)
+  const z = fwLivez();
+  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.live`, overlay, z, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], over: null, stats: t };
   L.keepAt = t;
-  log(`live ${entity} #${n}: session started`);
+  log(`live ${entity} #${n}: session started (${z ? 'livez: half detail, 4ZL RGB565' : 'JPEG'})`);
   return L.sess.url;
 }
 /** May a camera screen show the live picture now (v15, Protect configured, no failure in the last FAIL_MS)? */
@@ -310,12 +321,29 @@ export function compose(frame, ov) {
   }
   return out;
 }
-const enc = new Map(); // session id + frame seq -> Promise<jpeg>
+/** livez: half the detail, each 2 x 2 block of the frame (raw RGB) one colour, their average. LZ4 then finds every odd
+ *  row whole in the row above it, and the remote's picture keeps its size (448 x 336, 2 bytes a pixel). */
+export function halfDetail(frame, W = LIVE_W, H = LIVE_H) {
+  const out = Buffer.allocUnsafe(W * H * 3), row = W * 3;
+  for (let y = 0; y < H; y += 2) {
+    for (let x = 0; x < W; x += 2) {
+      const a = (y * W + x) * 3;
+      for (let k = 0; k < 3; k++) {
+        const v = (frame[a + k] + frame[a + 3 + k] + frame[a + row + k] + frame[a + row + 3 + k] + 2) >> 2;
+        out[a + k] = out[a + 3 + k] = out[a + row + k] = out[a + row + 3 + k] = v;
+      }
+    }
+  }
+  return out;
+}
+const enc = new Map(); // session id + frame seq -> Promise<picture>
 async function jpegOf(s, src, seq, frame) {
   const k = `${s.id}:${seq}`;
   let p = enc.get(k);
   if (!p) {
-    p = overlayFor(s.overlay).then((ov) => toJpeg(compose(frame, ov), LIVE_W, LIVE_H, { quality: QUALITY, raw: { width: LIVE_W, height: LIVE_H, channels: 3 } }));
+    p = overlayFor(s.overlay).then((ov) => (s.z
+      ? packOff(compose(halfDetail(frame), ov), LIVE_W, LIVE_H, 2, { dither: false, rgb565: true })
+      : toJpeg(compose(frame, ov), LIVE_W, LIVE_H, { quality: QUALITY, raw: { width: LIVE_W, height: LIVE_H, channels: 3 } })));
     enc.set(k, p);
     while (enc.size > 4) enc.delete(enc.keys().next().value);
   }
@@ -328,7 +356,7 @@ const waitFrame = (src, after, ms) => new Promise((resolve) => {
   src.waiters.add(done);
 });
 
-/** A request for a live address: { status: 200, body } (a JPEG) or { status: 204 } (the remote's loop ends). Only the
+/** A request for a live address: { status: 200, body } (a JPEG, or on v16 a livez 4ZL) or { status: 204 } (the remote's loop ends). Only the
  *  remote's own address (`from`, as brain.js last saw it poll) gets frames; any other gets 204. Also
  *  logs every 10 frames the rate and how long the remote took between an answer and its next request (its decode,
  *  copy and redraw, and the new connection). */
@@ -358,7 +386,7 @@ export async function liveFrame(pathname, { from = null } = {}) {
   s.frames++; s.lastSeq = seq; s.lastAt = t; s.bytes += body.length; s.sentAt = t;
   if (s.frames % 10 === 0) {
     const fps = (10 * 1000) / Math.max(1, t - s.stats), gap = s.gaps.length ? Math.round(s.gaps.reduce((a, b) => a + b, 0) / s.gaps.length) : 0;
-    log(`live ${s.entity} #${s.n}: ${s.frames} frames, ${fps.toFixed(2)} fps over the last 10, ${Math.round(s.bytes / s.frames)} B a frame, remote ${gap} ms from an answer to its next request (decode, copy, redraw, connect)`);
+    log(`live ${s.entity} #${s.n}: ${s.frames} frames, ${fps.toFixed(2)} fps over the last 10, ${Math.round(s.bytes / s.frames)} B a frame (${s.z ? 'livez' : 'JPEG'}), remote ${gap} ms from an answer to its next request (decode, copy, redraw, connect)`);
     s.stats = t;
   }
   return { status: 200, body, ms: t - t0 };

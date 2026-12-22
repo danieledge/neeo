@@ -47,9 +47,11 @@ let poolBroken = !!process.env.NEEO_NO_PIXEL_WORKERS, jobs = 0;
 function worker() {
   if (pool.length < POOL) {
     const wk = new Worker(new URL('./pixel-worker.js', import.meta.url));
-    wk.unref(); wk.busy = 0; wk.waiting = new Map();
+    wk.busy = 0; wk.waiting = new Map();
     wk.on('message', ({ id, out, error }) => { const p = wk.waiting.get(id); wk.waiting.delete(id); wk.busy--; if (!wk.busy) wk.unref(); error ? p.reject(new Error(error)) : p.resolve(Buffer.from(out.buffer, out.byteOffset, out.byteLength)); });
     wk.on('error', (e) => { poolBroken = true; for (const p of wk.waiting.values()) p.reject(e); wk.waiting.clear(); });
+    wk.unref(); // after the listeners: adding a 'message' listener refs the port again, and a worker made but never
+    // used (the second of the pool) then kept a test or a tool from exiting
     pool.push(wk);
   }
   return pool.reduce((a, b) => (b.busy < a.busy ? b : a));

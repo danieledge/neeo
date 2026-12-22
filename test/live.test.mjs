@@ -8,8 +8,8 @@ import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fwLive, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
-import { jpegInfo } from '../src/fourzl.js';
+import { fwLive, fwRunning, fwLivez, halfDetail, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { jpegInfo, from4zl, picKind } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
 const fw = path.join(dir, 'fw-running');
@@ -144,6 +144,60 @@ test('frames: each request the newest frame as a baseline JPEG the remote decode
   assert.notDeepEqual(r2.body, r1.body, 'a newer frame');
   assert.equal((await get(u, '10.0.0.99')).status, 204, 'only the remote gets frames');
   assert.equal((await get(u.replace(/[0-9a-f]{32}/, 'f'.repeat(32)))).status, 204, 'a guessed id gets nothing');
+});
+
+// v16 (docs/FIRMWARE-V16.md): livez frames, a 2-byte 4ZL of half the camera's detail, every frame of the session
+const noisy = (seed) => { const b = Buffer.alloc(FRAME); let x = seed; for (let i = 0; i < FRAME; i++) { x = (x * 1103515245 + 12345) >>> 0; b[i] = x >>> 24; } return b; };
+test('fwRunning / fwLivez: the build number; livez only from v16 on', () => {
+  for (const [w, n] of [['v15', 15], ['v16', 16], ['v17', 17], ['v14', 14], ['stock', 0], ['v3w', 0], ['', 0]]) {
+    writeFileSync(fw, `${w}\n`); setLiveDeps({ fw });
+    assert.equal(fwRunning(), n, w); assert.equal(fwLivez(), n >= 16, w); assert.equal(fwLive(), n >= 15, w);
+  }
+});
+
+test('halfDetail: each 2 x 2 block one colour, the rounded average of its four pixels', () => {
+  const W = 4, H = 2, f = Buffer.from([0, 0, 0, 4, 4, 4, 10, 20, 30, 10, 20, 30, 1, 1, 1, 2, 2, 2, 10, 20, 30, 11, 21, 31]);
+  assert.deepEqual([...halfDetail(f, W, H)], [2, 2, 2, 2, 2, 2, 10, 20, 30, 10, 20, 30, 2, 2, 2, 2, 2, 2, 10, 20, 30, 10, 20, 30]);
+});
+
+test('v16: every frame, the first too, a livez 4ZL (format 2, 448 x 336 x 2 = the bytes the remote copies); the camera at half detail, the band at full; v15 stays on JPEG', async () => {
+  const f = setup('v16');
+  const u = liveUrl(CAM, OV);
+  assert.match(lines.join('\n'), /session started \(livez/);
+  await tick();
+  const bodies = [];
+  for (let i = 0; i < 3; i++) {
+    const p = get(u);
+    setTimeout(() => f.procs[0].stdout.write(noisy(i + 1)), 10);
+    const r = await p;
+    assert.equal(r.status, 200);
+    bodies.push(r.body);
+  }
+  for (const b of bodies) {
+    assert.equal(picKind(b), '4zl');
+    assert.equal(b[13], 2, 'format 2: RGB565');
+    const d = from4zl(b);
+    assert.equal(d.w, LIVE_W); assert.equal(d.h, LIVE_H); assert.equal(d.raw, LIVE_W * LIVE_H * 2);
+    // the camera's part (left of the corners, above the band at y 300): every 2 x 2 block one colour
+    let blocks = 0;
+    for (let y = 20; y < 290; y += 2) for (let x = 20; x < 420; x += 2) {
+      const at = (yy, xx) => d.data.readUInt32BE((yy * LIVE_W + xx) * 4);
+      assert.ok(at(y, x) === at(y, x + 1) && at(y, x) === at(y + 1, x) && at(y, x) === at(y + 1, x + 1), `block ${x},${y}`);
+      blocks++;
+    }
+    assert.ok(blocks > 20000);
+    assert.ok(b.length < LIVE_W * LIVE_H * 2 * 0.75, `${b.length} B: LZ4 takes the doubled rows`);
+  }
+  // fw-running changing in the middle of a session does not change its form (the remote's sizes must match)
+  writeFileSync(fw, 'v15\n'); setLiveDeps({ spawn: f.spawn, resolve: async () => ({ url: URL_STREAM, label: 'x' }), fw });
+  const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(9)), 10);
+  assert.equal(picKind((await p).body), '4zl');
+  // v15: JPEG as before
+  const g = setup('v15');
+  const u15 = liveUrl(CAM, OV);
+  await tick();
+  const q = get(u15); g.procs[0].frame(40);
+  assert.equal(picKind((await q).body), 'jpeg');
 });
 
 test('the session ends with 204: left the screen; a new visit gets a new address', async () => {
