@@ -1,7 +1,7 @@
 // node --test test/     Firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG, INSTALL_ARM, INSTALL_MAX, RECOVERY_ARM, RECOVERY_MAX, RECOVERY_GETS, APP_QUIET } from '../src/fwauto.js';
+import { createFwAuto, withTr2version, DOCK_SPAN, QUIET, WINDOW, RETRY, FAIL_HOLD, BOOT_ARM, BOOT_DOCKED, LATE_LOG, INSTALL_ARM, INSTALL_MAX, RECOVERY_ARM, RECOVERY_MAX, RECOVERY_GETS, BOOT_STEP } from '../src/fwauto.js';
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -359,7 +359,7 @@ test('install mode survives the remote\'s restarts and this server\'s (kept in f
 });
 
 // 21 Dec 21:51: the RECOVERY OFFER (data/brain/fw-recovery), for the bootloader menu's recovery mode
-const REC_IP = '10.0.0.77'; // the recovery may come from another address: it has no serial and sends no gui_xml
+const REC_IP = '10.0.0.77'; // a manifest from another address still gets the offer; downloads count from the remote's only
 test('recovery offer: armed by the word; every manifest offers the build and its files, whoever asks; guidata never', () => {
   const x = make(1_000_000_000, { start: '0.54.10' });
   x.go(5 * M); // the remote is off: nothing from it for minutes
@@ -374,8 +374,8 @@ test('recovery offer: armed by the word; every manifest offers the build and its
   assert.equal(x.a.tr2version('v10', '0.54.10', IP), '0.54.10', 'guidata never triggers the app');
   assert.equal(x.a.install(), null); assert.equal(x.a.bootStart('v13', '0.54.13', IP), false, 'no other window meanwhile');
   assert.equal(x.a.installing(), true); assert.equal(x.a.hold('0.54.10'), true);
-  x.a.appFetched(REC_IP); x.a.appDone(REC_IP, 'v13');
-  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: the whole v13 app image went to 10\.0\.0\.77/.test(l)));
+  x.a.appFetched(IP); x.a.appDone(IP, 'v13');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: the whole v13 app image went to 10\.0\.0\.5/.test(l)));
   // the new app's first start: probe, then its start-up integrity check asks the manifest BEFORE the serial fetch
   x.go(90 * S); x.a.probe(IP);
   assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), 'v13', 'after the download: v13\'s crc even with the app awake');
@@ -387,23 +387,26 @@ test('recovery offer: armed by the word; every manifest offers the build and its
   assert.equal(x.a.recovery(), null, 'the same writing of fw-recovery does not arm again');
 });
 
-test('recovery offer: the app awake on its dock gets the running version until the download; the app\'s own start does not end it', () => {
+test('recovery offer: no time window (22 Dec 19:49): the manifest right after the app\'s last poll is offered too; the log tells the app\'s start from the recovery\'s pattern', () => {
   const x = make(1_000_000_000, { start: '0.54.10' });
   x.recovery('v13'); x.a.recovery();
-  x.a.poll(IP);
-  assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), undefined, 'the app on the dock: its own build');
-  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.10');
-  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.10', 'whoever asks, while the app is awake');
-  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: a manifest asked by .* while the remote's app is awake/.test(l)));
+  x.a.poll(IP); x.go(55 * S);
+  assert.equal(x.a.servedBuild({ ip: IP, kind: 'neeo.xml' }), 'v13', 'the manifest and the image files: one build');
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: manifest 0\.54\.13 to 10\.0\.0\.5: no gui_xml probe before it: the recovery mode/.test(l)), x.lines.join('\n'));
+  x.go(M); x.a.probe(IP); x.go(BOOT_STEP - S);
+  assert.equal(x.a.manifestVersion('0.54.13', IP), '0.54.13');
+  assert.ok(x.lines.some((l) => /^RECOVERY OFFER: manifest 0\.54\.13 to 10\.0\.0\.5: the app's start/.test(l)));
   x.a.started('0.54.10', IP, SER);
   assert.ok(x.a.recovery(), 'the app booted: the offer waits for the recovery mode');
-  x.go(APP_QUIET + S);
-  assert.equal(x.a.manifestVersion('0.54.13', REC_IP), '0.54.13', 'a minute of silence (turned off): offered');
+  x.a.appFetched(REC_IP); x.a.appDone(REC_IP, 'v13');
+  assert.equal(x.a.recovery().gets, 0, 'a fetch from another address does not count (security review)');
+  assert.equal(x.a.recovery().fetched, 0);
 });
 
 test('recovery offer ends: a start with another version after the download, 30 minutes, 4 downloads, an old or unknown word', () => {
   const x = make(1_000_000_000, { start: '0.54.10' });
-  x.recovery('v13'); x.a.recovery(); x.a.appFetched(REC_IP); x.a.appDone(REC_IP, 'v13');
+  x.recovery('v13'); x.a.recovery(); x.a.appFetched(IP); x.a.appDone(IP, 'v13');
   assert.equal(x.a.started('0.54.10', IP, SER), null);
   assert.equal(x.a.recovery(), null);
   assert.ok(x.lines.some((l) => /^RECOVERY OFFER FAILED: v13 \(0\.54\.13\): the remote started with 0\.54\.10/.test(l)));
@@ -418,20 +421,20 @@ test('recovery offer ends: a start with another version after the download, 30 m
   y.recovery('v13'); y.a.recovery(); y.go(RECOVERY_MAX - S); assert.ok(y.a.recovery());
   y.go(2 * S); assert.equal(y.a.recovery(), null, '30 minutes without a download');
   const z = make(1_000_000_000, { start: '0.54.10' });
-  z.recovery('v13'); z.a.recovery(); z.a.appDone(REC_IP, 'v13');
+  z.recovery('v13'); z.a.recovery(); z.a.appDone(IP, 'v13');
   z.go(RECOVERY_MAX - S); assert.ok(z.a.recovery(), 'after the download, until a start');
   z.go(2 * S); assert.equal(z.a.recovery(), null, '30 minutes after the download without a start');
   const w = make(1_000_000_000, { start: '0.54.10' });
   w.recovery('v13'); w.a.recovery();
-  for (let i = 1; i < RECOVERY_GETS; i++) w.a.appFetched(REC_IP);
+  for (let i = 1; i < RECOVERY_GETS; i++) w.a.appFetched(IP);
   assert.ok(w.a.recovery(), 'the recovery may try again');
-  w.a.appFetched(REC_IP); assert.equal(w.a.recovery(), null);
+  w.a.appFetched(IP); assert.equal(w.a.recovery(), null);
   const v = make(1_000_000_000, { start: '0.54.10' });
   v.recovery('v13', v.at() - RECOVERY_ARM - S); assert.equal(v.a.recovery(), null);
   v.recovery('v9'); assert.equal(v.a.recovery(), null);
   v.recovery('v10'); assert.equal(v.a.recovery(), null, 'it runs v10 already');
   v.on = false; v.recovery('v13'); assert.equal(v.a.recovery(), null); v.on = true;
-  v.recovery('v13'); v.a.appDone(REC_IP, 'v12'); assert.equal(v.a.recovery().fetched, 0, 'another build\'s image is not the download');
+  v.recovery('v13'); v.a.appDone(IP, 'v12'); assert.equal(v.a.recovery().fetched, 0, 'another build\'s image is not the download');
 });
 
 test('recovery offer replaces install mode, and survives this server\'s restart (kept in fw-auto.json)', () => {
@@ -441,7 +444,7 @@ test('recovery offer replaces install mode, and survives this server\'s restart 
     const x = make(1_000_000_000, { start: '0.54.10', file });
     x.install('v12'); assert.ok(x.a.install());
     x.recovery('v13'); assert.equal(x.a.install(), null, 'install mode ended');
-    assert.equal(x.a.recovery().build, 'v13'); x.a.appDone(REC_IP, 'v13');
+    assert.equal(x.a.recovery().build, 'v13'); x.a.appDone(IP, 'v13');
     const kept = JSON.parse(readFileSync(file, 'utf8')).rec;
     assert.equal(kept.build, 'v13'); assert.ok(kept.fetched);
     const y = make(1_000_000_000 + M, { start: '0.54.13', file }); // the server restarted; then the remote starts with v13

@@ -207,7 +207,7 @@ if (CASE === 'recovery-offer') {
   const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
     + '<appConfig powerSaveTimeout="30"/><font-styles></font-styles>'
     + '<popupStyle id="PowerOffConfirm"></popupStyle><popupStyle id="charging_screen"></popupStyle>'
-    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen></doc>';
+    + '<screen id="loading"></screen><screen id="0"></screen><screen id="settings"></screen><screen type="Custom" id="systeminfo"></screen></doc>';
   for (const [f, v] of [['standalone', 'on\n'], ['mode', 'ours\n'], ['upstream', 'no-such-host.invalid\n'], ['fw-patch', 'v12\n'], ['fw-running', 'v10\n'], ['last-brain-gui.xml', BRAIN],
     ['last-brain-guidata.xml', '<update><screenContent id="active"></screenContent><version tr2version="0.54.10"/></update>'], ['fw-recovery', 'v13\n']]) writeFileSync(brainFile(f), v);
   writeFileSync(brainFile('fw-auto.json'), JSON.stringify({ running: '0.54.10', ip: lan, serial: null, tries: [], failed: [] }));
@@ -233,13 +233,16 @@ if (CASE === 'recovery-offer') {
   // the new app's first start: the probe, then its integrity check's manifest, then the serial fetch
   await get('/projects/home/tr2/gui_xml');
   const m2 = await man();
-  await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.13&recversion=1.1.14&blversion=0.0.1&hwversion=1');
+  const { gunzipSync } = await import('node:zlib');
+  const first = (await get('/projects/home/tr2/gui_xml?serial=SERIAL&appversion=0.54.13&recversion=1.1.14&blversion=0.0.1&hwversion=1')).body;
+  const firstXml = (first[0] === 0x1f ? gunzipSync(first) : first).toString('utf8');
+  const about = /Patched (v\d+)/.exec(firstXml)?.[1] ?? null;
   const running = readFileSync(brainFile('fw-running'), 'utf8').trim();
   const m3 = await man();
   srv.close();
   out({ ok: true, armed, airkey, zeroconf, m1, crc13, crc10, app: sha(appImg) === JSON.parse(readFileSync(path.join(FW, 'v13', 'build.json'), 'utf8')).sha256,
     rec: recImg.equals(readFileSync(path.join(FW, 'stock', 'recovery_release.bin'))), bl: blImg.equals(readFileSync(path.join(FW, 'stock', 'bootloader_release.bin'))),
-    fetched, m2, running, m3, after: brain.fwAuto.recovery() });
+    fetched, m2, running, about, m3, after: brain.fwAuto.recovery() });
 }
 if (CASE === 'served-default') {
   // no install on: the manifest's crc is the running build's (fw-running), not fw-patch's

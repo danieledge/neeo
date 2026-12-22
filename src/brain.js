@@ -637,10 +637,14 @@ async function serveOurs(req, res, url) {
     // 20 Dec (black corners round the Home banner at dusk): a reconnect does not make the remote apply a new layout,
     // so the theme stays the one its page already has; choosing again there painted night corners on a day page
     const reconnect = !away && crashGuard(req, url) === 'reconnect';
+    // 22 Dec (About said "Patched v10" on v13's first start): the start's version is recorded (fw-running) BEFORE the
+    // answer is built, so the About screen in it names the build the remote runs now
+    const start = !local(req) && url.searchParams.has('serial');
+    if (start) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); }
     let xml = buildGuiOrLast(brainXml, { keepTheme: reconnect }), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (url.searchParams.has('serial')) { lastStartIp = req.socket.remoteAddress; remoteBooted(url); const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
     // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
     // 21 Dec 21:15: INSTALL MODE: every gui_xml, with a query or not, after a POWER hold or not
     const instMode = !local(req) && !!fwAuto.install();
@@ -859,6 +863,13 @@ async function fwLocalGate(folder, build) {
   fwLocalCache = { key, gate };
   return gate;
 }
+/** A request's header names in order, with the values of the harmless ones (never a query, a cookie or a token). */
+const reqShape = (req) => {
+  const keep = new Set(['host', 'user-agent', 'accept', 'accept-encoding', 'connection', 'range', 'content-length']);
+  const r = req.rawHeaders ?? [], out = [];
+  for (let i = 0; i + 1 < r.length; i += 2) out.push(keep.has(r[i].toLowerCase()) ? `${r[i]}: ${String(r[i + 1]).slice(0, 60)}` : r[i]);
+  return `[${out.join(' | ')}] HTTP/${req.httpVersion}`;
+};
 async function serveFwLocal(req, res, url, build) {
   const kind = FW_PATH.exec(url.pathname)[1], who = req.socket.remoteAddress, folder = url.pathname.slice(0, 41);
   let want, crc = null;
@@ -879,7 +890,10 @@ async function serveFwLocal(req, res, url, build) {
   const type = kind === 'neeo.xml' ? 'text/xml' : 'application/octet-stream';
   const r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
   // 21 Dec: the whole app image (or the part that ends it) went: the recovery offer keeps its manifest until the next start
-  if (kind === 'neeo_release.bin' && !local(req) && (!r || !r[2] || +r[2] >= want.length - 1)) res.once('finish', () => fwAuto.appDone(who, build ?? 'stock'));
+  // 22 Dec (security review): only a full answer (no Range asked) counts as the whole image; fwauto also checks the address
+  if (kind === 'neeo_release.bin' && !local(req) && !req.headers.range) res.once('finish', () => fwAuto.appDone(who, build ?? 'stock'));
+  // 22 Dec: what the recovery mode's requests look like (header names and the harmless values), to tell it from the app
+  if (!local(req) && fwAuto.recovery()) log(`RECOVERY OFFER: ${kind} asked by ${String(who ?? '').replace(/^::ffff:/, '')} with headers ${reqShape(req)}`);
   if (r && +r[1] < want.length) {
     const a = +r[1], b = Math.min(r[2] ? +r[2] : want.length - 1, want.length - 1);
     res.writeHead(206, 'Partial Content', ['Date', new Date().toUTCString(), 'Content-Type', type, 'Content-Length', String(b - a + 1), 'Content-Range', `bytes ${a}-${b}/${want.length}`, ...BASE_HEADERS]);

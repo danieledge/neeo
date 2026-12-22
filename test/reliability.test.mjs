@@ -200,6 +200,7 @@ test('recovery offer (data/brain/fw-recovery = v13): any manifest offers v13 and
   assert.ok(r.fetched, 'the whole image went');
   assert.deepEqual(r.m2, { v: '0.54.13', crc: r.crc13 }, 'the new app\'s start-up check, before it reports its version: v13\'s own');
   assert.equal(r.running, 'v13', 'fw-running follows the start');
+  assert.equal(r.about, 'v13', 'and the About screen in that start\'s own gui_xml already says it (22 Dec: it said v10)');
   assert.deepEqual(r.m3, { v: '0.54.13', crc: r.crc13 }, 'normal service: the running build');
   assert.equal(r.after, null);
 });

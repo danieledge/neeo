@@ -68,8 +68,11 @@ with its own memory and its own small logo (480 x 36: Generic139k class). What i
 
 **The recovery offer** (`src/fwauto.js`, `data/brain/fw-recovery`):
 - Write a build word (`v13`). It is valid for 30 minutes from the file's time, used once, and checked every 5 s.
-- Once armed, every manifest offers that build's version and crc, whoever asks. The one exception, before the
-  download: while the old app is polling from its dock, it gets its own version.
+- Once armed, every manifest offers that build's version and crc, whoever asks, and the image files are that build's.
+  (22 Dec: a first version gave a manifest asked within a minute of the app's last poll the running version. That
+  gave the recovery's first manifest v10's crc, 55 s after the POWER hold, with v13's image, and its first try failed
+  its checks. Now there is no time window; the log names the pattern: "the app's start" when a gui_xml probe came just
+  before, else "the recovery mode (or an app waking up)", with the request's header names.)
 - Once the whole app image has gone, the manifest keeps offering v13 until the remote's app starts and reports its
   version. That way v13's own start-up integrity check sees v13, not v10, which would start an update back.
 - The start ends the offer:
@@ -81,7 +84,7 @@ with its own memory and its own small logo (480 x 36: Generic139k class). What i
 Steps (remote on its dock throughout):
 1. Hold POWER 15 s until the remote is off.
 2. On the server: `echo v13 > data/brain/fw-recovery` (prod: the NAS's `data/brain`). Wait for
-   `RECOVERY OFFER: armed for v13 (0.54.13)` in the log, and at least a minute since the remote's last poll.
+   `RECOVERY OFFER: armed for v13 (0.54.13)` in the log.
 3. Press POWER and MUTE together: the bootloader menu. Press **MENU** (recovery mode). Not OK, not BACK.
 4. Expected log lines:
    - `firmware manifest: <v>0.54.13</v> (RECOVERY OFFER, asked by …)`
