@@ -47,6 +47,7 @@ function phase1Config(file, dir) {
   const c = parse(readFileSync(file, 'utf8'));
   delete c.providers; delete c.ir;
   if (c.music) delete c.music.sonos_ids; // 22 Dec: newer than Phase 1, and MA-side only (no HA calls)
+  if (c.remote) delete c.remote.address; // 22 Dec: the live camera's address, newer than Phase 1
   if (c.tv) { delete c.tv.keys; delete c.tv.routes; delete c.tv.entity; }
   for (const s of c.house_scenes ?? []) s.steps = s.steps.filter((x) => x.do !== 'ir');
   const out = path.join(dir, 'config.yaml');
