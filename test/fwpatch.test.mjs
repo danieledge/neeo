@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', 'v15'], ['v15\n', 'v15'], ['V15', null], ['v16', null], ['v14 v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -669,6 +669,37 @@ test('v14 REFUSED: the app holder split again, or a cave byte changed', () => {
   const split = Buffer.from(v.patchedImage); app.copy(split, 0x16d12, 0x16d12, 0x16d30); reheader(split);   // v13's block
   refused(() => checkPatchedImage(split, app, fake(split), v.codePatches), /before the ROMFS/);
   const cave = Buffer.from(v.patchedImage); cave[0x7b408 + 2] ^= 0x01; reheader(cave);
+  refused(() => checkPatchedImage(cave, app, fake(cave), v.codePatches), /before the ROMFS/);
+});
+
+// v15 = v14 with the live picture (docs/FIRMWARE-V15.md): P32 (the picture loop's done -> P33), P33 and "0.54.15"
+test('v15: v14\'s pins with P21 carrying 0.54.15 plus P32 and P33, v14\'s ROMFS, passes the gate; FW_VERSIONS says 0.54.15', async () => {
+  const v = loadPatched('v15'), b = loadPatched('v14');
+  assert.equal(FW_BUILDS.v15, 'v15'); assert.equal(FW_VERSIONS.v15, '0.54.15'); assert.equal(buildVersion('v15'), '0.54.15');
+  const sites = [0xe150, 0x7b41c, 0x853d4];
+  assert.deepEqual(v.codePatches.filter((p) => !sites.includes(p.at)), b.codePatches.filter((p) => p.at !== 0x853d4));
+  assert.deepEqual(v.codePatches.filter((p) => sites.includes(p.at)).map((p) => p.at), sites);
+  const within = (i) => v.codePatches.some((p) => sites.includes(p.at) && i >= p.at && i < p.at + p.old.length / 2);
+  for (let i = 12; i < v.patchedImage.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(within(i), `byte ${i} differs from v14 outside the v15 sites`);
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.15\0');
+  assert.equal(v.patchedImage.subarray(0x7b41c + 0xdc, 0x7b41c + 0xe0).toString('latin1'), 'live', 'the cave\'s "live" word');
+  const R = STOCK.romOff;
+  assert.ok(v.patchedImage.subarray(R).equals(b.patchedImage.subarray(R)), 'the ROMFS and after: v14\'s (memory at start)');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v15/build.json')).crc);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot), 'recovery and bootloader: the stock bytes');
+  const m = parseManifest(manifestWithVersion(g.manifest.toString('latin1'), '0.54.15'));
+  assert.equal(m.crc, g.crc); assert.equal(m.rcrc, STOCK.recovery.crc); assert.equal(m.bcrc, STOCK.bootloader.crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v14), /before the ROMFS/);   // v14's pins do not cover v15
+});
+
+test('v15 REFUSED: the picture loop not hooked, or a cave byte changed', () => {
+  const v = loadPatched('v15');
+  const fake = (buf) => ({ ...v.verify, crc: '0x' + cksum(buf).toString(16).padStart(8, '0') });
+  const hook = Buffer.from(v.patchedImage); app.copy(hook, 0xe150, 0xe150, 0xe154); reheader(hook);   // stock bl done
+  refused(() => checkPatchedImage(hook, app, fake(hook), v.codePatches), /before the ROMFS/);
+  const cave = Buffer.from(v.patchedImage); cave[0x7b41c + 0x40] ^= 0x01; reheader(cave);
   refused(() => checkPatchedImage(cave, app, fake(cave), v.codePatches), /before the ROMFS/);
 });
 

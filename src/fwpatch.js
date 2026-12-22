@@ -136,10 +136,22 @@ CODE_PATCHES.v14 = sorted([...CODE_PATCHES.v13.filter((p) => p.at !== 0x853d4),
     'P31 the failure log line, then the ReloadGUI action (dead __aeabi_fadd body after P28)'),
   P(0x853d4, '302e35332e380000', '302e35342e313400', 'P21 the app version string "0.53.8" -> "0.54.14" (8-byte slot)')
 ]);
+// v15 = v14 with a live picture (docs/FIRMWARE-V15.md, tools/fw/build_v15.py): a picture whose address ends in "live"
+// keeps its picture thread: the same address is downloaded again and again and each new frame is copied over the stored
+// picture (same size, same slot, same cache entry) and redrawn, until the server answers 204 (or anything that is not a
+// picture of that size, or the picture left the cache); "0.54.15".
+CODE_PATCHES.v15 = sorted([...CODE_PATCHES.v14.filter((p) => p.at !== 0x853d4),
+  P(0xe150, 'faf7f2ff', '6df064f9', 'P32 the picture loop: the queue item\'s "done" goes through P33'),
+  P(0x7b41c,
+    '20f0010040ea03007047490040eb000010f4000fa2f10102edd1b0fa80fcacf1080cb2eb0c0200fa0cf0aabf00ebc25052421843bcbfd0401843704792f0000f81f4000106bf80f400000132013bb5e74fea41037fea226c18bf7fea236c21d092ea030f04d092f0000f08bf0846704790ea010f1cbf0020704712f07f4f04d1400028bf40f00040704712f100723cbf00f50000704700f0004343f0fe4040f4000070477fea226216bf08467fea23630146420206bf5fea412390ea010f40f4800070474ff0000304e000bf10f0004348bf40425fea000c08bf704743f0964301464ff000001ce0',
+    '2de9ff418846364f4a69042a60d30b69134453f8043c314a934259d1d7f8940194f7eaff07f2141095f752fc002000900190384608f10c016a4695f72ff92046694692f7c5fc0546009810b103685b689847002d3cd02348ebf710fcd7f8b000406800f6d00606f1240008f10c01cdf775feb16af26a1144884222d006692846cdf7b0fd02903046cdf7acfd0299884217d1706803689b689847014668680668f66a0022029bb0470e48ebf7fdfb284603685b689847d7f8b0004068bcf790fcace70848ebf7f0fb284603685b689847206841468df722febde8ff816c69766560140020f0220020',
+    'P33 the live picture loop (dead __aeabi_fadd/fsub bodies after P31, to 0x0815B500)'),
+  P(0x853d4, '302e35332e380000', '302e35342e313500', 'P21 the app version string "0.53.8" -> "0.54.15" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -239,7 +251,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py or verify_v14.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py or verify_v15.py) has not passed for this exact file');
   return crc;
 }
 
@@ -269,10 +281,12 @@ const DIR = new URL('../data/', import.meta.url);
  *  quicker picture wake-ups, no per-tick Wi-Fi RSSI variable and a drawing thread that sleeps until 2 ms before the
  *  vsync, reporting 0.54.12), `v13` = data/firmware/v13 (v12 with a start-up logo small enough for the 32k picture
  *  class, reporting 0.54.13), `v14` = data/firmware/v14 (v13 downloading the app image into one Generic1200k slot and
- *  reloading the project GUI after a failed update, reporting 0.54.14). Anything
+ *  reloading the project GUI after a failed update, reporting 0.54.14), `v15` = data/firmware/v15 (v14 with a live
+ *  picture: an address ending in "live" is fetched again and copied over itself until the server answers 204,
+ *  reporting 0.54.15). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
