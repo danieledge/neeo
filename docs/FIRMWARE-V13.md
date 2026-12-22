@@ -98,3 +98,23 @@ If it goes wrong:
 - **The remote comes back on 0.54.10** (`RECOVERY OFFER FAILED: … started with 0.54.10`): the recovery may still have
   written v13 to `/flash/image`. Write the word again, then use the bootloader menu with **OK** (reinstall
   `/flash/image`). The new app's first manifest then offers v13.
+
+## 4. Field result (22 Dec 2026, Verified)
+
+- **Installed** through recovery mode at 19:49 (POWER 15 s, POWER + MUTE, MENU), with `fw-recovery` = `v13` and
+  `fw-patch` = `v13`. At 19:56:39 the remote started with `appversion=0.54.13` and the server recorded `fw-running` v13.
+- **First try failed, second worked.** Recovery asked for the manifest 53 s after the old app's last request, so the
+  "app is awake" guard answered with v10's crc and the v13 image failed its check ("Failed to download firmware, press
+  OK to try again"). OK retried with the v13 manifest and all three files went in ~2.7 s. To fix: recovery must always
+  get the offered build's crc (the guard is for the app only).
+- **Recovery mode factory-resets the remote.** After "Verifying integrity" it showed "Resetting to factory settings",
+  then the built-in "Nice to meet you / GET STARTED" setup: `/flash/appconfig.xml` (Wi-Fi, brain address, pairing) was
+  cleared. It needed a re-pair through the real brain's radio: brain plugged in and pointed at us
+  (`overrideBrainHost`), GET STARTED, press the brain's top 1 s, PAIR. The firmware and our interface were unaffected.
+- After the reset the remote reports `blversion=58.32.1` (was `0.0.1`); it boots normally. Not yet explained.
+- The first gui_xml after the start still said "Patched v10" on About (built before `fw-running` changed); a reload
+  fixed it. To fix: record the new build before building that answer.
+- **Future installs:** v13 holds what v8 held at start, so the normal on-dock route (FIRMWARE-V10 §2) should work
+  again. Not yet proven: test it once with a build that differs only in its version string. Install mode is the
+  second route; recovery mode stays the last resort because of the reset.
+

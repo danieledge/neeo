@@ -146,6 +146,13 @@ Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet se
 
 - **Server:** MA **2.10.16**, schema 65, HA add-on, `MA_URL` = `http://172.24.20.159:8095`. WebSocket at `/ws`; the first frame is server info, then `auth` with `MA_TOKEN`. Events are pushed to every client: `player_updated`, `queue_updated`, `queue_items_updated`, and so on.
 - **Living room player:** the Sonos `RINCON_542A1BE8219A01400`. Its queue id is the same string. Family Room is `RINCON_542A1B51264001400`. There are also `universal_player` wrappers ("Living Room+", "Family Room+"); ignore them.
+- **The Living Room id changes after Movie mode (22 Dec, Verified).** MA 2.11 deletes the Amp's player when
+  sonos-mode bonds it to the soundbar as rears, and re-creates it as a random `pl…` id when it leaves; `players/get
+  RINCON_542A1BE8219A01400` then returns null and the remote said "Music is offline". The new player still lists the
+  Sonos id in its `protocols` (domain `sonos`). `music.sonos_ids: true` (setup page, Speakers; off by default) makes
+  `src/ma.js` learn Sonos id -> player id and translate at the boundary, so the config keeps the RINCON ids.
+- **MA lost every Sonos at 20:00 on 22 Dec**; the ha-dash session set MA's Sonos provider to manual IP addresses for
+  the seven speakers and restarted the add-on (homelab side).
 - **Player fields used:** `playback_state`/`state`, `volume_level` (0–100), `volume_muted`, `elapsed_time` and `elapsed_time_last_updated` (epoch seconds), `active_source` (`tv`, `line_in`, `airplay`, `spotify`, or the player id for an MA queue), `source_list`, `group_members`, `can_group_with`, `synced_to`.
 - **`current_media` fields used:** `title`, `artist`, `album`, `image_url`, `duration`, `queue_item_id`, and **`palette`** (`background_dark` and others; used to tint the Now Playing screen).
 - **Commands confirmed:**
@@ -1886,3 +1893,22 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 - **The item screen's BACK asks the server** now (`backVia: 'server'`), since Search opens it too.
 - **gui_xml +42 kB** (16 focus copies; the house 182 -> 224 kB). Watch screen opening times after the reload.
 - Real library (read-only check): 99 names indexed in 1 ms; `music/search` took 4.4 s ("Searching..." meanwhile).
+
+## 14. Wi-Fi move and re-pairing (22 Dec)
+
+- **Target SSID `Edge-IoT-24`** (2.4 GHz, WPA2-PSK, PMF off, IoT VLAN 20; same passphrase as `Edge-IoT`,
+  `WIFI_IOT_PASSWORD`). `BTWholeHome-KF6` (same VLAN) is being retired. DHCP reservations are by MAC, so the brain
+  stays .103 and the remote .123.
+- **The brain's Wi-Fi lives in two files:** `/steady/neeo/system/wireless/neeo.conf` (wpa_supplicant) and
+  `/steady/neeo/cp6/wifi.json` (what it hands the remote when pairing, plaintext). Changed by hand over SSH (user
+  `neeo`, sudo), new network at priority 10 and the old one kept at priority 1 as a fallback; backups
+  `*.bak-20261222`. Do not use the brain's `POST /v1/wifi/connect`: it replaces the whole config and deletes the
+  saved credentials on any failure. The IoT gateway does not answer ping: check reachability with HTTP to the NAS.
+- **`overrideBrainHost` is held in memory only** (`tempBrainHostOverride` in `/opt/cp6/cp6.js`): resend
+  `curl http://172.24.20.103:3000/projects/home/tr2/overrideBrainHost/172.24.1.245` after every brain restart and
+  just before a pairing.
+- **There is no Wi-Fi push:** the remote takes Wi-Fi details only when it pairs. Without a reset: make it lose the
+  server (stop `neeo-brain` briefly) so it shows "Something went wrong", then CHANGE BRAIN, press the brain's top 1 s,
+  PAIR. Pairing rewrites `/flash/appconfig.xml` only after the new Wi-Fi joins (decompile `0x080ef168`); only the
+  pairing settings reset (sleep timeout back to 300).
+
