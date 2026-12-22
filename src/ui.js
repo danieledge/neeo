@@ -1781,7 +1781,8 @@ for (const [name, on] of Object.entries(SCREENS_ON)) if (!on) delete SCREENS[nam
 function viewer(slot, ent, name, y, click) {
   const c = T();
   // v15 (src/live.js): the live picture, one address for the visit that the remote keeps fetching; else the stills
-  const lv = !liveOn() && liveView(ent, name, y, click, c);
+  // `nolive` in ui-options (read when used, no restart): stills, and a running live session ends (liveKeep below)
+  const lv = !liveOn() && !uiOptions().has('nolive') && liveView(ent, name, y, click, c);
   S.liveCam = lv ? S.cur : null;
   if (lv) return lv;
   if (liveOn()) {
@@ -2954,7 +2955,7 @@ export function uiGuidata({ peek } = {}) {
   // Near-live camera: a new frame is made only when the last one has reached the remote (or 5 s passed), and at
   // most every 450 ms, so HA is asked for about two snapshots a second at the very most.
   const live = liveOn(), L = S.live, t = Date.now();
-  liveKeep(S.cur === 'cam' ? CAMERAS[S.cam]?.id : S.cur === 'door' ? DOORBELL.camera : null, S.lastUser, t); // v15 live picture: still wanted?
+  liveKeep(uiOptions().has('nolive') ? null : S.cur === 'cam' ? CAMERAS[S.cam]?.id : S.cur === 'door' ? DOORBELL.camera : null, S.lastUser, t); // v15 live picture: still wanted?
   S.off = [];
   try { sleepCheck(t); } catch (e) { logger(`sleep check failed: ${e.message}`); }
   let hold = false;

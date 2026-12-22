@@ -313,4 +313,5 @@ test('v15 live camera: the live address only when fw-running is v15 and only for
   assert.equal(r.v13.live, false); assert.equal(r.v13.stills, true);
   assert.equal(r.v15other.live, false, 'a poll from another address than the verified remote never gets a live address');
   assert.equal(r.ffmpeg, 1, 'one frame source, for the v15 visit only');
+  assert.deepEqual(r.nolive, { live: false, stills: true }, '`nolive` in ui-options: stills on v15');
 });

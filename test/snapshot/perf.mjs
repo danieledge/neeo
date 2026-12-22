@@ -482,6 +482,14 @@ const checks = {
       out[fw] = { live: /image="neeo\/live\/\d+\/[0-9a-f]{32}\.live"/.test(x), stills: /neeo\/c\/[0-9a-f]{16}|Getting a picture/.test(x) };
       await new Promise((r) => setTimeout(r, 0));
     }
+    // `nolive` in ui-options: stills again on a v15 remote
+    const opt = new URL('../data/brain/ui-options', new URL(`file://${H.ROOT}/src/`)), had = realRead(opt, 'utf8');
+    fs.writeFileSync(file, 'v15\n'); live.liveReset(); live.setLiveDeps({ spawn, resolve: async () => ({ url: 'rtsps://console.example:7441/x', label: 'fake' }), fw: file });
+    fs.writeFileSync(opt, `${had} nolive`); await new Promise((r) => setTimeout(r, 1100));
+    ui.uiAction('zzon.home.0'); advance(3000); poll('10.0.0.5'); ui.uiAction('zzon.cam.0');
+    let y = ''; for (let i = 0; i < 4; i++) { advance(900); y += poll('10.0.0.5'); }
+    out.nolive = { live: /neeo\/live\//.test(y), stills: /neeo\/c\/[0-9a-f]{16}|Getting a picture/.test(y) };
+    fs.writeFileSync(opt, had);
     live.liveReset();
     out.ffmpeg = spawned.length;
     return out;
