@@ -461,6 +461,29 @@ const checks = {
     return { idleActing: idle.acting, idleFresh: fresh(idle.ids), run: busy.run?.split(':')[0], busyActing: busy.acting, busyFresh: fresh(busy.ids),
       stuck, lightRun: light.run?.split(':')[0], lightActing: light.acting, settling, settled };
   },
+  // v15 (docs/FIRMWARE-V15.md): the Camera screen shows the live address only when fw-running names v15 or later;
+  // v14 and before keep the stills exactly as now. A fake Protect and ffmpeg (nothing leaves the process).
+  async livecam() {
+    const { EventEmitter } = await import('node:events'), { PassThrough } = await import('node:stream');
+    const live = await H.mod('live.js'), spawned = [];
+    const spawn = () => { const p = new EventEmitter(); p.stdout = new PassThrough(); p.stderr = new PassThrough(); p.kill = () => {}; spawned.push(p); return p; };
+    const file = new URL('../data/brain/fw-running', new URL(`file://${H.ROOT}/src/`));
+    const out = {};
+    for (const fw of ['v14', 'v15', 'v13']) {
+      fs.writeFileSync(file, `${fw}\n`);
+      live.liveReset();
+      live.setLiveDeps({ spawn, resolve: async () => ({ url: 'rtsps://console.example:7441/x', label: 'fake' }), fw: file });
+      ui.uiAction('zzon.home.0'); advance(3000); ui.uiGuidata();
+      ui.uiAction('zzon.cam.0');
+      let x = '';
+      for (let i = 0; i < 4; i++) { advance(900); x += ui.uiGuidata(); }
+      out[fw] = { live: /image="neeo\/live\/\d+\/[0-9a-f]{32}\.live"/.test(x), stills: /neeo\/c\/[0-9a-f]{16}|Getting a picture/.test(x) };
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    live.liveReset();
+    out.ffmpeg = spawned.length;
+    return out;
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

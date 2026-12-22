@@ -27,6 +27,7 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
+import { liveUrl, liveKeep } from './live.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
@@ -755,7 +756,7 @@ const urlOf = (xml) => / image="([^"]+)"/.exec(xml)?.[1] ?? null;
 /** The picture places of the screen the remote is on: [slot, camera, kind]. */
 function stillSlots() {
   if (S.cur === 'cams') return CAMERAS.slice(0, 6).map((c, i) => [`cams.${i}`, c.id, i ? 'grid' : 'grid0']);
-  if (liveOn()) return [];
+  if (liveOn() || S.liveCam === S.cur) return [];
   if (S.cur === 'cam') return [['cam', CAMERAS[S.cam].id, 'view']];
   if (S.cur === 'door') return [['door', DOORBELL.camera, 'view']];
   if (S.cur === 'home' && doorActive()) return [['home.door', DOORBELL.camera, 'hero']];
@@ -1779,6 +1780,10 @@ for (const [name, on] of Object.entries(SCREENS_ON)) if (!on) delete SCREENS[nam
  *  near-live frames and their LIVE badge. */
 function viewer(slot, ent, name, y, click) {
   const c = T();
+  // v15 (src/live.js): the live picture, one address for the visit that the remote keeps fetching; else the stills
+  const lv = !liveOn() && liveView(ent, name, y, click, c);
+  S.liveCam = lv ? S.cur : null;
+  if (lv) return lv;
   if (liveOn()) {
     const f = camFrame(ent);
     return [ib(P, y, 448, 336, [...camPic(f, 448, 336, 14, name, camTime()), ...LIVE_BADGE(c)], click, { bg: c.surface, r: 14, p: true }),
@@ -1791,6 +1796,16 @@ function viewer(slot, ent, name, y, click) {
       : block(P, y, 448, 336, ...(!ha.connected ? HA_OFF : /^Couldn/.test(line) ? ['camera', 'No picture from this camera', 'OK tries again'] : ['camera', 'Getting a picture', 'One moment']), click, { r: 14 });
   });
   return [pic, tx(P, y + 344, 448, 26, line, hf('small'), c.ink2, 'Center')];
+}
+/** v15's live picture (src/live.js): a plain picture button on the live address (no card: each frame carries its name
+ *  band and badge, drawn by live.js from these ops over the picture, and the page's colour in the corners). */
+function liveView(ent, name, y, click, c) {
+  const r = 14, edge = { o: 'b', x: 0, y: 0, w: 448, h: 336, r, c: mix(c.surface2, '#ffffff', 0.06) };
+  const ops = [...camPic({ u: '' }, 448, 336, r, name, '').slice(1, 3), ...LIVE_BADGE(c), edge];
+  const url = liveUrl(ent, { name, ops, r, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + 336) / 800) }, { awake: Date.now() - S.lastUser < 120_000 });
+  if (!url) return null;
+  return [`<button image="${url}" placeholderText="LIVE" placeholderTextColor="${A(c.ink2)}" onClick="${esc(click)}" x="${P}" y="${y}" width="448" height="336" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="${r}"/>`,
+    tx(P, y + 344, 448, 26, 'Live', hf('small'), c.ink2, 'Center')];
 }
 export const screenNames = () => Object.keys(SCREENS);
 
@@ -2939,6 +2954,7 @@ export function uiGuidata({ peek } = {}) {
   // Near-live camera: a new frame is made only when the last one has reached the remote (or 5 s passed), and at
   // most every 450 ms, so HA is asked for about two snapshots a second at the very most.
   const live = liveOn(), L = S.live, t = Date.now();
+  liveKeep(S.cur === 'cam' ? CAMERAS[S.cam]?.id : S.cur === 'door' ? DOORBELL.camera : null, S.lastUser, t); // v15 live picture: still wanted?
   S.off = [];
   try { sleepCheck(t); } catch (e) { logger(`sleep check failed: ${e.message}`); }
   let hold = false;
