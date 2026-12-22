@@ -150,7 +150,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -638,6 +638,38 @@ test('v13: v12\'s pins with P21 carrying 0.54.13, the same code as v12 otherwise
   refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v12), /before the ROMFS/);   // v12's pins say 0.54.12
   const logo = JSON.parse(rd('v13/build.json')).logo;
   assert.ok(logo.decoded_bytes <= 32768 && logo.width * logo.height * 4 === logo.decoded_bytes, 'the logo decodes into the 32k class');
+});
+
+// v14 = v13 with the app image downloaded whole into one Generic1200k slot and a GUI reload after a failed update
+// (docs/FIRMWARE-V14.md): P29, P30, P31 and "0.54.14" in P21
+test('v14: v13\'s pins with P21 carrying 0.54.14 plus P29 to P31, v13\'s ROMFS, passes the gate; FW_VERSIONS says 0.54.14', async () => {
+  const v = loadPatched('v14'), b = loadPatched('v13');
+  assert.equal(FW_BUILDS.v14, 'v14'); assert.equal(FW_VERSIONS.v14, '0.54.14'); assert.equal(buildVersion('v14'), '0.54.14');
+  const sites = [0x16d12, 0x16d42, 0x7b408, 0x853d4];
+  assert.deepEqual(v.codePatches.filter((p) => !sites.includes(p.at)), b.codePatches.filter((p) => p.at !== 0x853d4));
+  assert.deepEqual(v.codePatches.filter((p) => sites.includes(p.at)).map((p) => p.at), sites);
+  const within = (i) => v.codePatches.some((p) => sites.includes(p.at) && i >= p.at && i < p.at + p.old.length / 2);
+  for (let i = 12; i < v.patchedImage.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(within(i), `byte ${i} differs from v13 outside the v14 sites`);
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.14\0');
+  assert.equal(v.patchedImage[0x16d12 + 2] | v.patchedImage[0x16d12 + 3] << 8, 0x0004, 'P29 strd r0, r0, [sp, #0x10]');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v14/build.json')).crc);
+  assert.ok(g.recovery.equals(rec) && g.bootloader.equals(boot), 'recovery and bootloader: the stock bytes');
+  const m = parseManifest(manifestWithVersion(g.manifest.toString('latin1'), '0.54.14'));
+  assert.equal(m.crc, g.crc); assert.equal(m.rcrc, STOCK.recovery.crc); assert.equal(m.bcrc, STOCK.bootloader.crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v13), /before the ROMFS/);   // v13's pins do not cover v14
+  const d = JSON.parse(rd('v14/build.json')).download;
+  assert.equal(d.v14_class, 'Generic1200k'); assert.equal(d.v13_class, 'Generic300k'); assert.ok(d.headroom > 100000);
+});
+
+test('v14 REFUSED: the app holder split again, or a cave byte changed', () => {
+  const v = loadPatched('v14');
+  const fake = (buf) => ({ ...v.verify, crc: '0x' + cksum(buf).toString(16).padStart(8, '0') });
+  const split = Buffer.from(v.patchedImage); app.copy(split, 0x16d12, 0x16d12, 0x16d30); reheader(split);   // v13's block
+  refused(() => checkPatchedImage(split, app, fake(split), v.codePatches), /before the ROMFS/);
+  const cave = Buffer.from(v.patchedImage); cave[0x7b408 + 2] ^= 0x01; reheader(cave);
+  refused(() => checkPatchedImage(cave, app, fake(cave), v.codePatches), /before the ROMFS/);
 });
 
 test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {
