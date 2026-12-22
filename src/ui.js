@@ -3180,7 +3180,7 @@ export function uiAction(id) {
     }
     if (SCREENS[verb]) {
       const entering = S.cur !== verb, k = a1 == null ? undefined : Number(a1);
-      if (entering) { enter(verb); S.visitAt = Date.now(); }
+      if (entering) { enter(verb); S.visitAt = Date.now(); S.openedAt = { name: verb, at: Date.now() }; }
       if (entering && verb in S.at) S.at[verb] = Date.now();
       const fix = S.backFix && Date.now() < S.backFix.until ? S.backFix : (S.backFix = null);
       S.cur = verb;
@@ -3196,6 +3196,10 @@ export function uiAction(id) {
     }
     return true;
   }
+  // 22 Dec (Daniel: "on Home ... it was controlling the Apple TV"): OK on Home's Apple TV place opens the Apple TV screen
+  // natively, and the same press then reaches that screen's OK key (zza.ok 2-9 ms after zzon.atv, seen 19-22 Dec), which
+  // pressed select on the Apple TV. An Apple TV OK within 150 ms of opening its screen is that press: dropped.
+  if (id === 'zza.ok' && S.openedAt?.name === 'atv' && Date.now() - S.openedAt.at < 150) { logger('zza.ok right after opening the Apple TV screen: the opening press, not sent'); return true; }
   if (id === 'zzpwlong') { lastAt.set('pwlong', Date.now()); globalThis.__neeoPwLong = Date.now(); return true; } // POWER held: the remote's own power-off question
   if (head === 'zzmn') {
     // MENU: the Apple TV's Home button in the same TV contexts as BACK; nothing anywhere else
