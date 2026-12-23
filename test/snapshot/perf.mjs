@@ -489,6 +489,22 @@ const checks = {
     ui.uiAction('zzon.home.0'); advance(3000); poll('10.0.0.5'); ui.uiAction('zzon.cam.0');
     let y = ''; for (let i = 0; i < 4; i++) { advance(900); y += poll('10.0.0.5'); }
     out.nolive = { live: /neeo\/live\//.test(y), stills: /neeo\/c\/[0-9a-f]{16}|Getting a picture/.test(y) };
+    // 23 Dec (the wobble): the presets. The picture's button takes the preset's size, centred in the 448 x 336 place,
+    // and the poke goes every preset.poke s while the live picture is on the screen (0: none)
+    const shape = (x) => { const m = /<button image="neeo\/live\/[^"]+" [^>]*x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/.exec(x); return m ? m.slice(1).map(Number) : null; };
+    const visit = async (words, polls) => {
+      fs.writeFileSync(opt, `${had} ${words}`); await new Promise((r) => setTimeout(r, 1100));
+      live.liveReset(); live.setLiveDeps({ spawn, resolve: async () => ({ url: 'rtsps://console.example:7441/x', label: 'fake' }), fw: file });
+      ui.uiAction('zzon.home.0'); advance(3000); poll('10.0.0.5'); ui.uiAction('zzon.cam.0');
+      let z = '', ids = new Set(), pokes = 0;
+      for (let i = 0; i < polls; i++) {
+        advance(900); const a = poll('10.0.0.5'); z += a;
+        for (const m of a.matchAll(/<pushAction actionID="(\d+)" callback="TriggerAction\('zzpoke'\)"/g)) { ids.add(m[1]); pokes++; }
+      }
+      return { shape: shape(z), pokeIds: ids.size, pokes };
+    };
+    out.presets = {};
+    for (const w of ['', 'livesharp', 'livetiny', 'livebalanced livepoke=0']) out.presets[w || 'default'] = await visit(w, 12);
     fs.writeFileSync(opt, had);
     live.liveReset();
     out.ffmpeg = spawned.length;

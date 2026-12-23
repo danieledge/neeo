@@ -209,7 +209,7 @@ export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };
 export const TIMEZONE = S.server.timezone ?? undefined; // undefined = the system's
 export const BRAIN = { ip: process.env.NEEO_BRAIN_IP || S.brain.ip || '', homeScreen: S.brain.home_screen ?? '' };
-export const REMOTE = { ip: S.remote.ip ?? '', address: process.env.NEEO_REMOTE_IP ?? S.remote.address ?? '', wifi: S.remote.wifi ?? [], dockScreen: S.remote.dock_screen ?? null };
+export const REMOTE = { ip: S.remote.ip ?? '', address: process.env.NEEO_REMOTE_IP ?? S.remote.address ?? '', wifi: S.remote.wifi ?? [], dockScreen: S.remote.dock_screen ?? null, live: S.remote.live ?? null };
 
 export const PORT = Number(process.env.NEEO_PORT ?? S.server.port);
 /** This machine's first non-internal IPv4 address: the default for PUBLIC_HOST. */

@@ -8,7 +8,7 @@ import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { liveMissing, fwLive, fwRunning, fwLivez, halfDetail, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { liveMissing, fwLive, fwRunning, fwLivez, halfDetail, blockDetail, livePrefs, liveShape, setLiveWords, setLiveConfig, frameDue, LIVE_PRESETS, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
 import { jpegInfo, from4zl, picKind } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
@@ -36,8 +36,10 @@ function fakeFfmpeg() {
   return { spawn, procs };
 }
 const URL_STREAM = 'rtsps://console.example:7441/MadeUpAlias?enableSrtp';
-function setup(build = 'v15') {
+// the tests before 23 Dec describe the `sharp` preset (448 x 336, half detail, no frame-rate hold): 22 Dec's behaviour
+function setup(build = 'v15', words = ['livesharp'], cfg = null) {
   liveReset();
+  setLiveWords(() => new Set(words)); setLiveConfig(cfg);
   writeFileSync(fw, `${build}\n`);
   process.env.UNIFI_PROTECT_URL = 'https://console.example';
   process.env.UNIFI_PROTECT_USERNAME = 'made-up-user';
@@ -272,4 +274,121 @@ test('liveMissing names what the live picture lacks (round 1, item 10)', () => {
     Object.assign(process.env, { UNIFI_PROTECT_URL: 'https://console.example', UNIFI_PROTECT_USERNAME: 'u', UNIFI_PROTECT_PASSWORD: 'p', UNIFI_PROTECT_FINGERPRINT: FP });
     assert.doesNotMatch(liveMissing({ cameras: 1, address: REMOTE, ffmpeg: true }) ?? '', /not set|remote\.address|ffmpeg/);
   } finally { for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); }
+});
+
+// ── 23 Dec: the wobble (docs/FIRMWARE-V16.md section 7): presets, cadence, size ─────────────────────────────────────
+test('livePrefs: smooth by default; the config picks a preset and changes knobs; option words win (a preset whole, or one knob); bad values ignored', () => {
+  const W = (...w) => new Set(w);
+  assert.deepEqual(livePrefs(W(), null), { name: 'smooth', ...LIVE_PRESETS.smooth, w: 320, h: 240, n: 4, from: 'default' });
+  assert.equal(livePrefs(W(), { preset: 'balanced' }).name, 'balanced');
+  const c = livePrefs(W(), { preset: 'balanced', fps: 2, size: 'tiny', detail: 'half', poke_s: 0 });
+  assert.deepEqual([c.name, c.fps, c.w, c.h, c.n, c.poke, c.from], ['balanced*', 2, 224, 168, 2, 0, 'config']);
+  // a preset word takes that preset whole (the config's knobs do not apply), single-knob words go over it
+  const o = livePrefs(W('livesharp'), { preset: 'balanced', fps: 2 });
+  assert.deepEqual([o.name, o.fps, o.w, o.n, o.from], ['sharp', 0, 448, 2, 'ui-options']);
+  const k = livePrefs(W('livetiny', 'livefps=1', 'livesize=medium', 'livedetail=full', 'livepoke=0'), null);
+  assert.deepEqual([k.name, k.fps, k.w, k.h, k.n, k.poke], ['tiny*', 1, 384, 288, 1, 0]);
+  const bad = livePrefs(W('livefps=99', 'livesize=huge', 'livedetail=x', 'livepoke=-1', 'livewhat'), { preset: 'nope' });
+  assert.deepEqual([bad.name, bad.fps, bad.size, bad.detail, bad.poke], ['smooth', 0.5, 'small', 'quarter', 10]);
+  // the last preset word wins; every size is a multiple of every block side
+  assert.equal(livePrefs(W('livesmooth', 'livesharp')).name, 'sharp');
+  for (const p of Object.keys(LIVE_PRESETS)) { const x = livePrefs(W(`live${p}`)); assert.equal(x.w % 4 + x.h % 4, 0); assert.equal(x.w * 3, x.h * 4); }
+});
+
+test('frameDue: 1 / fps after the last answer; fps 0 or the first frame: at once', () => {
+  assert.equal(frameDue(10_000, 0.5), 12_000);
+  assert.equal(frameDue(10_000, 1), 11_000);
+  assert.equal(frameDue(10_000, 0), 0);
+  assert.equal(frameDue(0, 1), 0);
+});
+
+test('blockDetail: each n x n block one colour, the rounded average; n 1 is the frame, n 2 is halfDetail', () => {
+  const W = 8, H = 4, f = Buffer.alloc(W * H * 3);
+  for (let i = 0; i < f.length; i++) f[i] = (i * 37) & 255;
+  assert.equal(blockDetail(f, 1, W, H), f);
+  assert.deepEqual(blockDetail(f, 2, W, H), halfDetail(f, W, H));
+  const q = blockDetail(f, 4, W, H);
+  for (const bx of [0, 4]) for (let k = 0; k < 3; k++) {
+    let sum = 0; for (let y = 0; y < 4; y++) for (let x = bx; x < bx + 4; x++) sum += f[(y * W + x) * 3 + k];
+    for (let y = 0; y < 4; y++) for (let x = bx; x < bx + 4; x++) assert.equal(q[(y * W + x) * 3 + k], Math.floor((sum + 8) / 16));
+  }
+});
+
+test('smooth (the default) on v16: every frame 320 x 240 at quarter detail (4 x 4 blocks), far fewer bytes; liveShape says so', async () => {
+  const f = setup('v16', []);
+  const u = liveUrl(CAM, OV);
+  assert.deepEqual(liveShape(CAM), { w: 320, h: 240 });
+  assert.match(lines.join('\n'), /session started \(livez: quarter detail, 4ZL RGB565\), preset smooth \(320x240, quarter detail, 0.5 fps at most, poke every 10 s; from default\)/);
+  await tick();
+  const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(3)), 10);
+  const r = await p;
+  const d = from4zl(r.body);
+  assert.equal(r.body[13], 2); assert.equal(d.w, 320); assert.equal(d.h, 240); assert.equal(d.raw, 320 * 240 * 2);
+  for (let y = 20; y < 180; y += 4) for (let x = 20; x < 290; x += 4) {
+    const at = (yy, xx) => d.data.readUInt32BE((yy * 320 + xx) * 4);
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) assert.equal(at(y + dy, x + dx), at(y, x), `block ${x},${y}`);
+  }
+  assert.ok(r.body.length < 320 * 240 * 2 * 0.4, `${r.body.length} B`);
+});
+
+test('the frame rate: a request is held until 1 / fps after the last answer; a change of fps applies at once', async () => {
+  let words = ['livesharp', 'livefps=5'];
+  const f = setup('v16');
+  setLiveWords(() => new Set(words));
+  const u = liveUrl(CAM, OV);
+  await tick();
+  const feed = setInterval(() => f.procs[0].stdout.write(noisy(Date.now() & 255)), 20);
+  try {
+    assert.equal((await get(u)).status, 200);
+    const t1 = Date.now(); assert.equal((await get(u)).status, 200); const d1 = Date.now() - t1;
+    assert.ok(d1 >= 180, `held ${d1} ms at 5 fps`);
+    words = ['livesharp']; // fps 0: no hold
+    await get(u);
+    const t2 = Date.now(); assert.equal((await get(u)).status, 200); const d2 = Date.now() - t2;
+    assert.ok(d2 < 150, `${d2} ms with no limit`);
+    // the session's end cuts a held request short (204)
+    words = ['livesharp', 'livefps=0.2'];
+    const held = get(u);
+    setTimeout(() => liveKeep(null, Date.now()), 50);
+    const t3 = Date.now(); assert.equal((await held).status, 204); assert.ok(Date.now() - t3 < 1000);
+  } finally { clearInterval(feed); }
+});
+
+test('a change of size or detail starts a new session (a new address: the remote\'s loop stops at another byte size); fps does not', async () => {
+  let words = ['livesharp'];
+  setup('v16');
+  setLiveWords(() => new Set(words));
+  const u = liveUrl(CAM, OV);
+  words = ['livesharp', 'livefps=1'];
+  assert.equal(liveUrl(CAM, OV), u, 'fps: the same session');
+  words = ['livesmooth'];
+  assert.deepEqual(liveShape(CAM), { w: 320, h: 240 });
+  const u2 = liveUrl(CAM, OV);
+  assert.notEqual(u2, u);
+  assert.match(lines.join('\n'), /over \(live preset changed to smooth\)/);
+  assert.equal((await get(u)).status, 204);
+  words = ['livesmooth', 'livedetail=half'];
+  assert.notEqual(liveUrl(CAM, OV), u2, 'detail: a new session');
+});
+
+test('the log: each session\'s end says its preset, bytes a frame, fps and the remote\'s time from an answer to its next request', async () => {
+  const f = setup('v16', ['livetiny', 'livefps=0']);
+  const u = liveUrl(CAM, OV);
+  await tick();
+  const feed = setInterval(() => f.procs[0].stdout.write(noisy(Date.now() & 255)), 15);
+  try { for (let i = 0; i < 3; i++) { assert.equal((await get(u)).status, 200); await new Promise((r) => setTimeout(r, 30)); } } finally { clearInterval(feed); }
+  liveKeep(null, Date.now());
+  const end = lines.find((l) => /over \(left the screen\)/.test(l));
+  assert.match(end, /after 3 frames in [\d.]+ s; preset tiny\* 224x168 quarter, \d+ B a frame \(livez\), [\d.]+ fps, remote \d+ ms average \/ \d+ ms most from an answer to its next request, held \d+ ms a request for the rate/);
+});
+
+test('frame requests keep the session as polls do (the poke may be off): no "no poll" end while frames are fetched', async () => {
+  const f = setup('v16');
+  const u = liveUrl(CAM, OV);
+  await tick();
+  const st0 = liveState();
+  assert.equal(st0.sess.over, null);
+  const p = get(u); f.procs[0].stdout.write(noisy(1));
+  assert.equal((await p).status, 200);
+  assert.equal(liveState().sess.over, null);
 });

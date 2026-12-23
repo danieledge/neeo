@@ -27,7 +27,7 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
-import { liveUrl, liveKeep, fwRunning } from './live.js';
+import { liveUrl, liveKeep, fwRunning, liveShape, livePrefs, setLiveConfig, setLiveWords } from './live.js';
 import { uiWordsWhenMissing, radioWhenMissing } from './defaults.js';
 import { applyKeyMap } from './ui/keymap.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
@@ -63,7 +63,9 @@ const ago = (t) => {
 
 // ── options, log, dry run ─────────────────────────────────────────────
 // data/brain/ui-options, read when used (no restart): dryrun, focusmem (focus memory, see focusMemory), noquick (no half-detail first pictures, see quickPic), livecam (round 8: the old near-live camera instead of stills, see liveOn), flat (cards carry their own background), nofocus (no
-// arrow-key variants), nodoorpush (no Wi-Fi jump to the doorbell screen), noradio (no radio jump either). data/brain/np-options: nopoke (and the Now Playing words of test mode).
+// arrow-key variants), nodoorpush (no Wi-Fi jump to the doorbell screen), noradio (no radio jump either),
+// livesmooth / livebalanced / livesharp / livetiny and livefps= / livedetail= / livesize= / livepoke= (the v15+ live
+// picture's preset and knobs, src/live.js livePrefs; docs/FIRMWARE-V16.md section 7). data/brain/np-options: nopoke (and the Now Playing words of test mode).
 // Round 12, each off unless written there, none changes gui_xml (no Reload): icons (the firmware's own icon font
 // instead of icon pictures, see "native icons"), shapes (the amber play circle and the - / + circles drawn by the
 // firmware), jpeg (camera stills, covers and programme art as baseline JPEG), rgb3 (other cards that hold a picture as
@@ -88,6 +90,8 @@ const optFile = (name) => {
   return set;
 };
 export const uiOptions = () => optFile('ui-options');
+// 23 Dec: the live picture's presets and knobs (src/live.js livePrefs): remote.live in the config, the option words win
+setLiveConfig(REMOTE.live); setLiveWords(uiOptions);
 // Round 15, option word `native` (needs the patched firmware, REMOTE-ASSETS 10): gui_xml then declares the new fonts and
 // its headers use them, so it is another layout: a remote that still has the other one is asked to Reload (Home's
 // foot). Read once, when the server starts: switch the word, then restart the server, then Reload on the remote.
@@ -1857,11 +1861,13 @@ function viewer(slot, ent, name, y, click) {
 /** v15's live picture (src/live.js): a plain picture button on the live address (no card: each frame carries its name
  *  band and badge, drawn by live.js from these ops over the picture, and the page's colour in the corners). */
 function liveView(ent, name, y, click, c) {
-  const r = 14, edge = { o: 'b', x: 0, y: 0, w: 448, h: 336, r, c: mix(c.surface2, '#ffffff', 0.06) };
-  const ops = [...camPic({ u: '' }, 448, 336, r, name, '').slice(1, 3), ...LIVE_BADGE(c), edge];
-  const url = liveUrl(ent, { name, ops, r, c0: mix(c.gradTop, c.gradBottom, (100 + y) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y + 336) / 800) }, { awake: Date.now() - S.lastUser < 120_000 });
+  // 23 Dec (the wobble): the picture may be smaller than its place (live.js LIVE_SIZES, the presets): centred in it
+  const { w, h } = liveShape(ent), x0 = P + (448 - w) / 2, y0 = y + (336 - h) / 2;
+  const r = 14, edge = { o: 'b', x: 0, y: 0, w, h, r, c: mix(c.surface2, '#ffffff', 0.06) };
+  const ops = [...camPic({ u: '' }, w, h, r, name, '').slice(1, 3), ...LIVE_BADGE(c), edge];
+  const url = liveUrl(ent, { name, ops, r, c0: mix(c.gradTop, c.gradBottom, (100 + y0) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y0 + h) / 800) }, { awake: Date.now() - S.lastUser < 120_000 });
   if (!url) return null;
-  return [`<button image="${url}" placeholderText="LIVE" placeholderTextColor="${A(c.ink2)}" onClick="${esc(click)}" x="${P}" y="${y}" width="448" height="336" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="${r}"/>`,
+  return [`<button image="${url}" placeholderText="LIVE" placeholderTextColor="${A(c.ink2)}" onClick="${esc(click)}" x="${x0}" y="${y0}" width="${w}" height="${h}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="${r}"/>`,
     tx(P, y + 344, 448, 26, 'Live', hf('small'), c.ink2, 'Center')];
 }
 export const screenNames = () => Object.keys(SCREENS);
@@ -3167,6 +3173,7 @@ export function uiGuidata({ peek } = {}) {
   // remote polling every ~2 s. No poke 90 s after the last real key or touch, so it can't keep the remote from sleeping.
   const o = optFile('np-options');
   const bp = S.backPush;
+  const v15 = !!S.liveCam && S.liveCam === S.cur, livePoke = v15 ? livePrefs().poke : 2; // v15's live picture on screen
   // a focus-memory jump only while the remote is still on the stop it entered at; any other jump only while the remote
   // is still on the screen it was asked from (so a late one is never a stale jump). Round 8: kept 10 s (was 4), because
   // a remote busy with pictures can be slow to poll; camera refreshes wait meanwhile (planStills).
@@ -3207,9 +3214,12 @@ export function uiGuidata({ peek } = {}) {
   } else if (doorActive() && S.doorPushed !== door.popupUntil && !uiOptions().has('nodoorpush')) {
     S.doorPushed = door.popupUntil;
     if (S.cur !== 'door') { parts.push(`<pushAction actionID="${++S.pokeId + Math.floor(Date.now() / 1000)}" callback="${hp}ChangeScreen('${DOOR_SCREEN}',1)"/>`); if (hp) VB.hidden = true; logger('doorbell push'); }
-  } else if (!o.has('nopoke') && (waiting || (SCREENS[S.cur]?.poke && Date.now() - S.lastUser < (live ? 120_000 : 90_000)))) {
-    // a new id at most every 2 s; on a live camera every answer, so the remote comes back in about half a second
-    if (Date.now() - S.pokeAt >= (live || waiting ? 0 : 2000)) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
+  } else if (!o.has('nopoke') && (waiting || (SCREENS[S.cur]?.poke && Date.now() - S.lastUser < (live || v15 ? 120_000 : 90_000))) && !(v15 && !waiting && !livePoke)) {
+    // a new id at most every 2 s; on a live camera every answer, so the remote comes back in about half a second.
+    // 23 Dec: while v15's live picture runs, every livePrefs().poke s (0: none): the frames need no poll (their
+    // requests keep the session, live.js tick), and fewer polls are less work on the remote while it draws them
+    const every = live || waiting ? 0 : v15 ? livePoke * 1000 : 2000;
+    if (Date.now() - S.pokeAt >= every) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
     parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
   }
   if (parts.some((x) => x.startsWith('<screenContent') || x.includes('type="image"'))) S.heavyAt = t;

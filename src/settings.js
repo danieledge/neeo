@@ -238,6 +238,16 @@ export const SCHEMA = obj('the config', {
       if (!v.ssid === !v.ssid_env) e.push(`${p}: give ssid or ssid_env (one of them)`);
       if (v.open && v.password_env) e.push(`${p}: an open network has no password_env`);
     } }), { max: 8 }), null),
+    // 23 Dec (docs/FIRMWARE-V16.md section 7, the wobble): the live camera picture's cadence and size. The option words
+    // in data/brain/ui-options (livesmooth, livebalanced, livesharp, livetiny, livefps=, livedetail=, livesize=,
+    // livepoke=) win over these, read when used (no restart)
+    live: optional(obj('the live camera picture (firmware v15 and later): how often and how big; option words in data/brain/ui-options switch it without a restart', {
+      preset: optional(oneOf('smooth (320 x 240, quarter detail, a frame every 2 s), balanced (448 x 336, quarter, 1 a second), sharp (448 x 336, half detail, as fast as the remote asks: 22 Dec\'s) or tiny (224 x 168, quarter, every 2 s)', ['smooth', 'balanced', 'sharp', 'tiny']), 'smooth'),
+      fps: optional(num('frames a second at most, over the preset (0: as fast as the remote asks)', { min: 0, max: 10 }), null),
+      detail: optional(oneOf('the camera\'s detail, over the preset: full, half (2 x 2 blocks) or quarter (4 x 4)', ['full', 'half', 'quarter']), null),
+      size: optional(oneOf('the picture\'s size, over the preset: full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168 (centred in its place)', ['full', 'medium', 'small', 'tiny']), null),
+      poke_s: optional(num('seconds between pokes (polls) while the picture runs, over the preset (0: none; 2: as other screens)', { min: 0, max: 10 }), null)
+    }), null),
     // firmware v18 (docs/FIRMWARE-V18.md): on the dock the screen stays on, its brightness from the room light
     dock_screen: optional(obj('the docked screen (firmware v18): the LCD stays on while the remote sits on its dock', {
       enabled: optional(bool('on: the screen stays on while docked (off: dark on the dock, as stock)'), false),
