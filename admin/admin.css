@@ -369,6 +369,8 @@ dialog.card p.bad { color: var(--bad); margin: 0; }
 /* ── the setup guide (admin/wizard/) ───────────────────── */
 .eyebrow.amber { color: var(--amber); }
 .wz { display: flex; flex-direction: column; gap: 18px; max-width: 1120px; padding-bottom: 88px; }
+/* a wide window: the guide takes more of it, in the middle (its pictures grow with the card) */
+@media (min-width: 1600px) { .main:has(> .wz) { max-width: 1480px; margin-inline: auto; } .wz { max-width: 1360px; margin-inline: auto; width: 100%; } .wz-remote.big { width: min(100%, 440px, calc((100dvh - 330px) * .58)); } }
 .wz-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .wz-count { font-family: var(--f-display); font-size: 15px; color: var(--ink1); margin-top: 2px; }
 .wz-steps { position: relative; padding: 0 2px; }
@@ -399,9 +401,20 @@ dialog.card p.bad { color: var(--bad); margin: 0; }
 .wz-pic { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; width: 100%; }
 .wz-pic figcaption { font-size: 13px; color: var(--ink2); text-align: center; }
 .wz-remote { position: relative; width: min(100%, 250px); filter: drop-shadow(0 24px 40px rgb(0 0 0 / .55)); }
+.wz-remote.big { width: min(100%, 400px, calc((100dvh - 330px) * .58)); min-width: min(100%, 260px); }
 .wz-remote.small { width: min(100%, 170px); filter: drop-shadow(0 12px 22px rgb(0 0 0 / .5)); }
 .wz-remote svg { display: block; width: 100%; height: 100%; }
-.wz-screen { position: absolute; border-radius: 2px; image-rendering: auto; }
+.wz-zoom { all: unset; position: absolute; cursor: zoom-in; border-radius: 1px; }
+.wz-zoom:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.wz-screen { display: block; width: 100%; height: 100%; }
+.wz-zoom-i { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgb(20 20 22 / .78); color: var(--ink0); opacity: 0; transition: opacity 140ms; }
+.wz-zoom:hover .wz-zoom-i, .wz-zoom:focus-visible .wz-zoom-i { opacity: 1; }
+.wz-lightbox { padding: 0; border: 0; background: transparent; width: min-content; max-width: calc(100vw - 16px); max-height: none; overflow: visible; }
+.wz-lightbox::backdrop { background: rgb(6 6 8 / .82); backdrop-filter: blur(3px); }
+.wz-lb-frame { padding: 14px; border-radius: 14px; background: linear-gradient(90deg, #8e9195, #c3c6ca 4%, #d4d6d9 30%, #c9cbce 62%, #b8bbbf 96%, #7f8286); box-shadow: 0 30px 80px rgb(0 0 0 / .6); }
+.wz-big { display: block; width: min(480px, calc(100vw - 64px), calc((100dvh - 140px) * .6)); height: auto; border: 12px solid #070708; border-radius: 5px; background: #000; }
+.wz-lb-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; }
+.wz-lb-bar p { margin: 0; color: var(--ink1); font-size: 14px; }
 .wz-remote .hk.on .ring { animation: wzpulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes wzpulse { 0%, 100% { opacity: .9; } 50% { opacity: .25; } }
 .wz-remote .dock .led { animation: wzpulse 2.4s ease-in-out infinite; }
@@ -497,8 +510,11 @@ dialog.card p.bad { color: var(--bad); margin: 0; }
 .wz-fwpics { display: flex; flex-direction: column; gap: 12px; width: 100%; }
 .wz-fwpics .eyebrow { margin: 6px 0 0; }
 .wz-remote.keys { width: 100%; }
-.wz-bandf { width: 100%; padding: 10px; border-radius: 22px; background: linear-gradient(90deg, #1b1c20, #2c2d32 12%, #25262b 50%, #2c2d32 88%, #18191c); box-shadow: inset 0 0 0 1px #3a3b41, 0 16px 30px rgb(0 0 0 / .4); }
-.wz-band { display: block; width: 100%; height: auto; border-radius: 12px; background: #000; }
+.wz-bandf { width: 100%; padding: 7px; border-radius: 8px; background: linear-gradient(90deg, #8e9195, #c3c6ca 4%, #d4d6d9 30%, #c9cbce 62%, #b8bbbf 96%, #7f8286); box-shadow: 0 16px 30px rgb(0 0 0 / .4); }
+.wz-band { display: block; width: 100%; height: auto; border: 8px solid #070708; border-radius: 4px; background: #000; }
+.wz-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: end; margin-top: 6px; max-width: 760px; }
+.wz-pair .wz-svg.brain svg { max-width: 300px; }
+.wz-pair .wz-remote { width: min(100%, 300px); }
 .wz-keyrow.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .wz-keyrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .wz-keyrow .wz-remote.small { width: 100%; }
@@ -533,7 +549,7 @@ dialog.card p.bad { color: var(--bad); margin: 0; }
 .wz-dlg h2 { font-size: 21px; }
 .wz-dlg .row { justify-content: flex-end; }
 .wz-dlg .ab { min-height: 48px; }
-@media (max-width: 1100px) { .wz-grid { grid-template-columns: minmax(0, 1fr) 240px; gap: 28px; } }
+@media (max-width: 1100px) { .wz-grid { grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; } }
 @media (max-width: 899px) {
   .side .nav[data-view="wizard"] { display: none; }
   .topbar .row { display: flex; gap: 2px; }
@@ -554,6 +570,13 @@ dialog.card p.bad { color: var(--bad); margin: 0; }
   .wz-grid.art-first .wz-art { order: -1; }
   .wz-art .wz-svg svg { max-height: 230px; }
   .wz-remote { width: min(62%, 220px); }
+  .wz-remote.big { width: min(92%, 380px); }
+  .wz-pair { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .wz-svc-h { flex-wrap: wrap; row-gap: 8px; }
+  .wz-svc-h > div { flex: 1 1 calc(100% - 56px); }
+  .wz-svc-h > div ~ * { margin-left: 52px; }
+  .wz-svc-h > div ~ * ~ * { margin-left: auto; }
+  .wz-pair .wz-remote { width: min(80%, 300px); }
   .wz-title { font-size: 27px; }
   .wz-why { font-size: 15.5px; }
   .wz-nav { position: fixed; left: 10px; right: 10px; bottom: calc(var(--navh) + var(--sab) + 10px); }

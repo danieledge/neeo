@@ -4,8 +4,8 @@
 // the stale-page hash), the brain's address through /admin/api/brain-ip, the pairing call through /admin/api/pair and
 // the mode through /admin/api/switch. Where the guide is (its progress) is kept on the server, in data/brain/wizard.json.
 // Text from the server or the config goes in as text, never as markup; the pictures are art.js's fixed SVG.
-import { remoteSvg, screenBox, brainSvg, welcomeSvg, servicesSvg, wifiSvg, doneSvg } from './art.js';
-import { drawBuiltin, drawPreview } from './screens.js';
+import { remoteSvg, screenBox, KEYS_BOX, brainSvg, welcomeSvg, servicesSvg, wifiSvg, doneSvg } from './art.js';
+import { mount, builtin, preview, message, painterOf } from './screens.js';
 
 let X; // { h, api, ico, toast, restart, go, timer }
 const W = { d: null, cfg: null, hash: null, i: 0, timer: null, starter: null, areas: null, pick: {}, area: '', dock: null, seq: 0 };
@@ -159,44 +159,56 @@ const field = (label, input, doc) => X.h('label', { class: 'f' }, X.h('span', {}
 const applyRow = () => (W.d.pendingApply ? X.h('div', { class: 'wz-apply' }, X.h('span', {}, 'Saved, not applied yet. The server reads its config when it starts.'),
   W.d.supervised ? X.h('button', { class: 'ab primary', onclick: X.restart }, X.ico('rotate-ccw', 18), 'Restart now') : X.h('span', { class: 'muted' }, 'Restart it by hand.')) : null);
 
-/** The remote picture with a screen in it: a built-in screen id, or a config to preview ({ config, screen }). */
-function remotePic({ screen = null, preview = null, hi = [], dock = false, badge = null, caption = null, small = false, crop = false } = {}) {
+/** The remote picture with a screen in it: a built-in screen id, or a config to preview ({ config, screen }). crop: the
+ *  top of the remote only (true), or its keys only ('keys'). A picture with a screen opens larger when pressed. */
+function remotePic({ screen = null, preview = null, hi = [], dock = false, badge = null, caption = null, small = false, crop = false, size = '' } = {}) {
   const box = screenBox({ dock, badge, crop });
   if (crop === 'keys') { // the keys only, no screen
-    const k = X.h('div', { class: 'wz-remote keys', style: `aspect-ratio:${(badge ? 300 : 220) / 300}` });
+    const k = X.h('div', { class: 'wz-remote keys', style: `aspect-ratio:${KEYS_BOX.w / KEYS_BOX.h}` });
     k.innerHTML = remoteSvg({ hi, badge, crop }); // fixed markup from art.js
     return X.h('div', { class: 'wz-pic' }, k, caption ? X.h('figcaption', {}, caption) : null);
   }
-  const pic = X.h('div', { class: `wz-remote${small ? ' small' : ''}${crop ? ' crop' : ''}`, style: `aspect-ratio:${box.ratio}` });
+  const pic = X.h('div', { class: `wz-remote${small ? ' small' : ''}${crop ? ' crop' : ''}${size ? ` ${size}` : ''}`, style: `aspect-ratio:${box.ratio}` });
   pic.innerHTML = remoteSvg({ hi, dock, badge, crop }); // fixed markup from art.js
-  const cv = X.h('canvas', { width: 480, height: 800, class: 'wz-screen', style: `left:${box.left * 100}%;top:${box.top * 100}%;width:${box.width * 100}%;height:${box.height * 100}%`, 'aria-hidden': 'true' });
-  pic.append(cv);
-  if (screen) drawBuiltin(cv, screen);
+  const cv = X.h('canvas', { width: 480, height: 800, class: 'wz-screen', 'aria-hidden': 'true' });
+  const zoom = X.h('button', { class: 'wz-zoom', style: `left:${box.left * 100}%;top:${box.top * 100}%;width:${box.width * 100}%;height:${box.height * 100}%`, 'aria-label': `Show this screen larger${caption ? `: ${caption}` : ''}`, onclick: () => enlarge(cv, caption?.replace(/ Press it to see it larger\.$/, '')) },
+    cv, X.h('span', { class: 'wz-zoom-i', 'aria-hidden': 'true' }, X.ico('eye', 16)));
+  pic.append(zoom);
+  if (screen) mount(cv, builtin(screen));
   else if (preview) previewInto(cv, preview);
-  else blank(cv, '');
+  else mount(cv, message(''));
   return X.h('div', { class: 'wz-pic' }, pic, caption ? X.h('figcaption', {}, caption) : null);
+}
+/** The screen of a picture, as large as the window allows (at most the remote's own 480 x 800). */
+function enlarge(cv, caption) {
+  const c = painterOf(cv);
+  if (!c) return;
+  const big = X.h('canvas', { width: 480, height: 800, class: 'wz-big', 'aria-label': caption ?? 'The remote\'s screen' });
+  const dlg = X.h('dialog', { class: 'wz-lightbox', onclick: (ev) => { if (ev.target === dlg) dlg.close(); } },
+    X.h('div', { class: 'wz-lb-frame' }, big),
+    X.h('div', { class: 'wz-lb-bar' }, caption ? X.h('p', {}, caption) : X.h('span'), X.h('button', { class: 'ab', onclick: () => dlg.close() }, X.ico('x', 18), 'Close')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  mount(big, c.paint, { h: c.h, y0: c.y0 });
 }
 /** A band of a built-in screen, large enough to read: y0 and h in the remote's pixels. */
 function screenPart(id, y0, h, caption) {
   const cv = X.h('canvas', { width: 480, height: h, class: 'wz-band', 'aria-hidden': 'true' });
-  drawBuiltin(cv, id, y0);
-  return X.h('div', { class: 'wz-pic' }, X.h('div', { class: 'wz-bandf' }, cv), caption ? X.h('figcaption', {}, caption) : null);
-}
-function blank(cv, text) {
-  const c = cv.getContext('2d');
-  c.fillStyle = '#000'; c.fillRect(0, 0, 480, 800);
-  if (text) { c.fillStyle = '#8a8780'; c.font = '600 26px Geist, system-ui, sans-serif'; c.textAlign = 'center'; text.split('\n').forEach((l, i) => c.fillText(l, 240, 380 + i * 36)); }
+  const f = X.h('div', { class: 'wz-bandf' }, cv);
+  mount(cv, builtin(id), { h, y0 });
+  return X.h('div', { class: 'wz-pic' }, f, caption ? X.h('figcaption', {}, caption) : null);
 }
 async function previewInto(cv, { config, screen = 'home' }) {
-  if (!config) { blank(cv, 'No preview:\nthe config does not load'); return; }
-  blank(cv, 'Drawing…');
+  if (!config) { mount(cv, message('No preview:\nthe config does not load')); return; }
+  if (!painterOf(cv)) mount(cv, message('Drawing…'));
   const my = ++W.seq;
   const r = await X.api('/admin/api/designer/preview', { config, theme: 'night', screen }).catch(() => ({ ok: false }));
   if (my !== W.seq && cv.dataset.live === '1') return;
-  if (!r.ok) { blank(cv, 'No preview yet:\nthe config has a problem'); return; }
-  await drawPreview(cv, r);
+  if (!r.ok) { mount(cv, message('No preview yet:\nthe config has a problem')); return; }
+  mount(cv, await preview(r));
 }
-function previewSoon(cv, preview, ms = 450) { clearTimeout(W.timer); cv.dataset.live = '1'; W.timer = setTimeout(() => previewInto(cv, preview), ms); }
+function previewSoon(cv, p, ms = 450) { clearTimeout(W.timer); cv.dataset.live = '1'; W.timer = setTimeout(() => previewInto(cv, p), ms); }
 const roomName = () => W.cfg?.rooms?.[0]?.name ?? W.cfg?.room?.name ?? '';
 
 // ── the steps ───────────────────────────────────────────────────────
@@ -291,7 +303,7 @@ const STEP = {
       } }, X.ico('save', 18), 'Save the room');
       return [X.h('div', { class: 'wz-form' }, field('Room name', name, 'As a title: "Living Room", "Lounge", "Den".'), field('Home Assistant area (optional)', sel, 'Its lights become the room\'s lights.'), found), X.h('div', { class: 'wz-actions' }, save), applyRow()];
     },
-    art: () => remotePic({ preview: { config: W.cfg }, caption: 'Home, as the remote will draw it.' })
+    art: () => remotePic({ preview: { config: W.cfg }, crop: true, size: 'big', caption: 'Home, as the remote will draw it. Press it to see it larger.' })
   },
 
   brain: {
@@ -325,11 +337,11 @@ const STEP = {
           tl(1, 'Where is the brain?', [X.h('p', {}, 'Its address on your network. Your router\'s list of devices shows it.'),
             X.h('div', { class: 'wz-inline' }, field('The brain\'s address', bip), field('This server\'s address', sip, 'The one the remote can reach.')),
             X.h('div', { class: 'wz-actions' }, send, saveIp), said, applyRow()]),
-          tl(2, 'Make the remote ask again', [X.h('p', {}, 'Unplug the brain for a moment, or stop any other server. Press a tile on the remote until it shows "Something went wrong". Plug the brain back in, wait a minute, then send the address again (above). Choose ', X.h('strong', {}, 'CHANGE BRAIN'), '.')],
-            remotePic({ screen: 's_ohno', small: true, crop: true, caption: 'Choose CHANGE BRAIN.' })),
+          tl(2, 'Make the remote ask again', [X.h('p', {}, 'Unplug the brain for a moment, or stop any other server. Press a tile on the remote until it shows "Something went wrong". Plug the brain back in, wait a minute, then send the address again (above). Choose ', X.h('strong', {}, 'CHANGE BRAIN'), '.'),
+            X.h('div', { class: 'wz-pair' }, screenPart('s_ohno', 50, 270, 'The remote says "Oh no! Something went wrong!"'), screenPart('s_ohno', 440, 270, 'Choose CHANGE BRAIN.'))]),
           tl(3, 'Press the brain\'s top, then PAIR', [X.h('p', {}, 'Press the top of the brain for about a second. Its light blinks. Then tap ', X.h('strong', {}, 'PAIR'), ' on the remote, close to the brain.'),
-            X.h('div', { class: 'wz-svg brain' }, svg(brainSvg()))],
-            remotePic({ screen: 's_pair', small: true, crop: true, caption: 'Tap PAIR while it blinks.' })),
+            X.h('div', { class: 'wz-pair' }, X.h('figure', { class: 'wz-pic' }, X.h('div', { class: 'wz-svg brain' }, svg(brainSvg())), X.h('figcaption', {}, '1. Press the top for a second.')),
+              screenPart('s_pair', 440, 270, '2. Tap PAIR on the remote while it blinks.'))]),
           tl(4, 'Wait for the remote', [X.h('div', { class: 'wz-seen', id: 'wzseen' })]))
       ];
     },
@@ -361,19 +373,20 @@ const STEP = {
           card('standalone', 'Standalone', 'Our screens with no brain at all.', 'server')),
         X.h('div', { class: 'wz-actions' },
           sw('ours', 'Our screens', ['The remote reloads and shows this server\'s screens.', 'The brain\'s files are kept the first time.', 'You can switch back on the Status page.'], c.mode === 'ours' ? 'Our screens are on' : 'Switch to our screens'),
-          sw('standalone', 'Standalone', ['The server answers the remote alone.', 'The brain can be unplugged. Pairing again needs it.'], 'Go standalone')),
+          sw('standalone', 'Standalone', ['The server answers the remote alone.', 'The brain can be unplugged. Pairing again needs it.', 'Unless you have set it on the Status page, the brain radio is off in standalone (on with the brain).'], 'Go standalone')),
+        X.h('p', { class: 'muted small' }, 'On firmware v2 or later our screens use the newer layout (fonts, icons, the volume bar) by themselves; a data/brain/ui-options file of your own changes that (README, "Option words").'),
         !c.captured ? X.h('p', { class: 'muted small' }, 'Standalone opens once the brain\'s files are kept: run on our screens for one poll first.') : null
       ];
     },
-    art: () => remotePic({ preview: { config: W.cfg }, caption: 'Our Home screen.' })
+    art: () => remotePic({ preview: { config: W.cfg }, crop: true, size: 'big', caption: 'Our Home screen. Press it to see it larger.' })
   },
 
   firmware: {
     title: 'Firmware (optional)',
-    why: 'The remote works with its own firmware. Patched builds add sharper fonts and icons, speed, and new features such as the docked screen. Nothing installs unless you start it.',
+    why: 'The remote works with its own firmware. Patched builds add sharper fonts and icons, speed, and new features such as the docked screen. Nothing installs until you say so: by hand, or with Install on the Status page.',
     body: () => {
       const c = chk('firmware');
-      const B = [['v2', 'New fonts, icons and app logos. Turns on the newer screens (option words).'], ['v10', 'Installs the next builds by itself, on the dock.'], ['v15', 'A live camera picture.'], ['v17', 'Move the remote to another Wi-Fi network.'], ['v18', 'The docked screen: a clock, weather or what\'s playing.']];
+      const B = [['v2', 'New fonts, icons and app logos. The newer screens come on by themselves (until you set your own option words).'], ['v10', 'Installs the next builds on the dock, once you say Install.'], ['v15', 'A live camera picture.'], ['v17', 'Move the remote to another Wi-Fi network.'], ['v18', 'The docked screen: a clock, weather or what\'s playing.']];
       const have = new Set(c.builds);
       return [
         X.h('div', { class: 'wz-fw-now' }, X.h('span', { class: 'muted' }, 'The remote runs'), X.h('span', { class: 'big amber' }, c.running ?? 'stock'), c.pending ? X.h('span', { class: 'pill on' }, `${c.pending} waiting`) : null),
@@ -384,7 +397,8 @@ const STEP = {
         X.h('h3', {}, 'How to offer a build'),
         X.h('p', {}, 'Name it in one small file on the server. The remote fetches it the next time it checks.'),
         code(`echo ${c.builds.at(-1) ?? 'v18'} > data/brain/fw-patch`),
-        tip(c.fw >= 10 ? (c.auto ? 'Your remote installs a build by itself while it sleeps on its dock. Turn that off on the Status page if you want to start each one.' : 'Installing by itself is off: start each build by hand (right).') : 'From the stock firmware, the first build goes in by hand (right). From v10 on, the next ones install on the dock by themselves.'),
+        c.confirm ? X.h('div', { class: 'wz-tip wz-wait' }, X.ico('clock', 18), X.h('div', {}, X.h('strong', {}, `${c.confirm} is waiting for you.`), ' Nothing installs until you press ', X.h('strong', {}, `Install ${c.confirm}`), ' on the ', X.h('a', { href: '#status', onclick: (ev) => { ev.preventDefault(); X.go('status'); } }, 'Status page'), '. Then leave the remote on its dock.')) : null,
+        tip(c.fw >= 10 ? (c.auto ? 'From v10 a build installs on the dock while the remote sleeps there. A new install asks first: each new build waits for Install vN on the Status page. Switch "Install firmware by itself" off there to start each one by hand.' : 'Installing by itself is off: start each build by hand (right).') : 'From the stock firmware, the first build goes in by hand (right). From v10 on, a new build waits for Install vN on the Status page, then installs on the dock.'),
         X.h('p', { class: 'muted small' }, 'Build them first: tools/fw/README.md. The bootloader and recovery are never touched, and "stock" in fw-patch goes back.')
       ];
     },
@@ -458,7 +472,7 @@ const STEP = {
       } }, X.ico('check', 18), X.h('span', {}, 'Use this Home'));
       return [list, fits, X.h('div', { class: 'wz-actions' }, use, X.h('button', { class: 'ab', onclick: () => X.go('designer') }, X.ico('layout-grid', 18), 'Open the Designer')), applyRow()];
     },
-    art: () => remotePic({ preview: { config: W.cfg }, caption: 'Home with the rows you picked.' })
+    art: () => remotePic({ preview: { config: W.cfg }, crop: true, size: 'big', caption: 'Home with the rows you picked. Press it to see it larger.' })
   },
 
   dock: {
@@ -494,7 +508,7 @@ const STEP = {
     art: () => {
       const x = structuredClone(W.cfg ?? {}), d = W.dock ?? { enabled: true, parts: ['music', 'atv', 'clock', 'weather'], ...(W.cfg?.remote?.dock_screen ?? {}) };
       x.remote = { ...(x.remote ?? {}), dock_screen: { ...d, enabled: true } };
-      return remotePic({ preview: { config: x, screen: 'dock' }, dock: true, caption: 'The docked screen, on its dock.' });
+      return remotePic({ preview: { config: x, screen: 'dock' }, crop: true, size: 'big', caption: 'The docked screen. Press it to see it larger.' });
     }
   },
 
@@ -513,7 +527,7 @@ const STEP = {
         X.h('div', { class: 'wz-actions' }, X.h('button', { class: 'ab', onclick: () => X.go('designer') }, X.ico('layout-grid', 18), 'Open the Designer'), X.h('button', { class: 'ab', onclick: () => X.go('status') }, X.ico('shield-check', 18), 'Open Status'))
       ];
     },
-    art: () => (left().length ? remotePic({ preview: { config: W.cfg }, caption: 'Home as it is now.' }) : X.h('div', { class: 'wz-svg done' }, svg(doneSvg())))
+    art: () => (left().length ? remotePic({ preview: { config: W.cfg }, crop: true, size: 'big', caption: 'Home as it is now.' }) : X.h('div', { class: 'wz-svg done' }, svg(doneSvg())))
   }
 };
 /** The steps the remote needs that are not done yet (the optional ones never count). */
