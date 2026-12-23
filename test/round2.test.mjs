@@ -41,3 +41,22 @@ test('brain: setMode writes reload-now and the mode, clears the guard; relay ans
     assert.match(src, /m !== 'ours' && m !== 'test' && !standalone\(\)[^\n]*guidata_xml' && existsSync\(RELOAD_NOW\)/, 'the relay path honours reload-now');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('Status lists what is off and why (round 2, item 21)', async () => {
+  const { whatsOff } = await import('../src/statusoff.js');
+  const off = whatsOff({ ha: { connected: false }, ma: { used: false }, atv: false, mqtt: { on: false, why: 'no broker: set MQTT_HOST' }, live: 'needs firmware v15 (the remote runs stock)', words: { native: false }, dock: { enabled: false }, fw: 0 });
+  assert.deepEqual(off.map((o) => o.what), ['Home Assistant', 'Music Assistant', 'Apple TV bridge', 'MQTT / Home Assistant device', 'Live camera', 'Option words', 'Docked screen', 'Firmware']);
+  assert.deepEqual(whatsOff({ ha: { connected: true }, ma: { used: true, connected: true }, atv: true, mqtt: { on: true, connected: true }, live: null, words: { native: true, scenes: true, doorbell: true, smartkeys: true }, dock: { enabled: true }, fw: 18 }), []);
+});
+
+test('a missing config starts with the smallest one and writes it (round 2, item 21)', async () => {
+  const { loadSettings, MINIMAL_CONFIG } = await import('../src/settings.js');
+  const dir = (await import('node:fs')).mkdtempSync(path.join((await import('node:os')).tmpdir(), 'neeo-nocfg-'));
+  try {
+    const f = path.join(dir, 'data', 'config.yaml');
+    const s = loadSettings(f);
+    assert.equal((s.room ?? s.rooms[0]).name, 'Lounge');
+    assert.equal(readFileSync(f, 'utf8'), MINIMAL_CONFIG);
+    assert.throws(() => loadSettings(path.join(dir, 'x.json')), /no config at/, 'a missing .json is still an error');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

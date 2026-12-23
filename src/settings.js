@@ -5,7 +5,8 @@
 //
 // Where it is read from: NEEO_CONFIG (a path), else data/config.yaml, else data/config.json (the same, as JSON).
 // A missing file or a bad value stops the server with a message that names the field.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { GLYPHS } from '../tools/fw/glyphs.mjs';
@@ -572,10 +573,19 @@ export function configPath() {
   return existsSync(j) ? j : y;
 }
 
+/** Round 2, item 21: a missing config is not a restart loop: the server starts with this one-room config (written to the
+ *  config file when it can be, so the setup page has a file to edit) and the Status page says so. */
+export const MINIMAL_CONFIG = '# Started without a config: this is the smallest one that works. Edit it on the setup page (Config or Designer).\nroom: { name: Lounge }\n';
 export function loadSettings(file = configPath()) {
   let text;
   try { text = readFileSync(file, 'utf8'); }
-  catch (e) { throw new Error(`no config at ${file} (${e.code ?? e.message}): copy config.example.yaml to data/config.yaml and fill it in`); }
+  catch (e) {
+    if (e.code === 'ENOENT' && /\.ya?ml$/.test(file)) {
+      console.error(`[neeo] no config at ${file}: starting with a minimal one (room Lounge); change it on the setup page`);
+      try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, MINIMAL_CONFIG, { mode: 0o600, flag: 'wx' }); } catch { /* read-only: it runs from memory */ }
+      return validate(parseConfig(MINIMAL_CONFIG), file);
+    }
+    throw new Error(`no config at ${file} (${e.code ?? e.message}): copy config.example.yaml to data/config.yaml and fill it in`); }
   let raw;
   try { raw = file.endsWith('.json') ? JSON.parse(text) : parseConfig(text); }
   catch (e) { throw new Error(`${file}: not valid ${file.endsWith('.json') ? 'JSON' : 'YAML'}: ${e.message}`); }

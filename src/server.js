@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 // Round 1, item 11: global WebSocket (Home Assistant, Music Assistant) needs Node 22
 if (Number(process.versions.node.split('.')[0]) < 22) { console.error(`[neeo] Node 22 or later is needed (this is ${process.version}): it uses the built-in WebSocket`); process.exit(1); }
 import { spawnSync } from 'node:child_process';
-import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE } from './config.js';
-import { liveMissing } from './live.js';
+import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE, APPLE_TV } from './config.js';
+import { liveMissing, fwRunning } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
 import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
@@ -26,6 +26,8 @@ import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 import { library as maLibrary, favourites as maFavourites } from './ma.js';
+import { whatsOff } from './statusoff.js';
+import { MINIMAL_CONFIG } from './settings.js';
 import { startHaSensors, haSensorsStatus, haSensorsFailed, firmwareText } from './hasensors.js';
 import { createViewerSession } from './viewer/session.js';
 import { createViewerApi } from './viewer/api.js';
@@ -69,7 +71,11 @@ const admin = createAdmin({
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
       wifi: wifi.status(),
       live: { missing: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }) },
-      config: basename(configPath())
+      config: basename(configPath()),
+      configMinimal: readText(configPath()) === MINIMAL_CONFIG.trim(),
+      off: whatsOff({ ha: { connected: ha.connected }, haConfigured: !!(process.env.HA_URL && process.env.HA_TOKEN), ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
+        atv: APPLE_TV.provider === 'none' ? 'none' : !!APPLE_TV.bridgeUrl, mqtt: haSensorsStatus(), live: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }),
+        words: uiLoaded(), dock: { enabled: !!REMOTE.dockScreen?.enabled }, fw: fwRunning() })
     };
   },
   setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
