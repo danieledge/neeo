@@ -4,6 +4,7 @@
 <textView x="314" y="30" height="24" width="134" alignment="Right" font="small" textColor="#FF8A8780" text="Mode: Heat"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="22" y="96" height="80" width="4" value="100"/>
 <button image="neeo/c/ce455f84362bf91f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.0')" x="172" y="68" width="136" height="136" frameColor="#00000000"/>
+<button image="neeo/c/8cf7233ddeedcf62" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.0')" x="196" y="116" width="90" height="31" frameColor="#00000000"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.sd.0')" x="28" y="100" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.su.0')" x="376" y="100" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/66eb00b63f4d1939" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.1')" x="30" y="238" width="40" height="40" frameColor="#00000000"/>
@@ -11,6 +12,7 @@
 <textView x="314" y="248" height="24" width="134" alignment="Right" font="small" textColor="#FF8A8780" text="Mode: Heat"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF081010" frameColor="#FF081010" x="22" y="314" height="80" width="4" value="0"/>
 <button image="neeo/c/f7212e7e7f4e3913" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.1')" x="172" y="286" width="136" height="136" frameColor="#00000000"/>
+<button image="neeo/c/d2c35bff7962c71e" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.1')" x="196" y="334" width="90" height="31" frameColor="#00000000"/>
 <button image="neeo/c/c78933c5e238d00f" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.sd.1')" x="28" y="318" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/011587fb8a83ba42" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.su.1')" x="376" y="318" width="72" height="72" frameColor="#00000000"/>
 <button image="neeo/c/3e6a0c9d8f2ebdec" placeholderText="." placeholderTextColor="#FF0C0D11" onClick="TriggerAction('zzht.ok.2')" x="30" y="456" width="40" height="40" frameColor="#00000000"/>

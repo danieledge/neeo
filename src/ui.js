@@ -386,7 +386,8 @@ export const uiStack = () => S.stack.map((x) => x.name);
 // ── XML pieces ────────────────────────────────────────────────────────
 const DIRECT = new Set(); // card URLs to show at once (ib option `now`)
 /** Image button: a pre-rendered card over a native rounded background (which gives the pressed state). */
-function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = false, edge = true, page = false } = {}) {
+// cut (24 Dec): the card is a part of a larger drawing of the same ops (cards.js `drawn`), { x, y, w, h } of that drawing
+function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = false, edge = true, page = false, cut } = {}) {
   const c = T(), flat = uiOptions().has('flat');
   // st = a card whose colour shows a state (a light that is on, the track that is playing): the native background
   // stays the plain surface and the state's colour is drawn in the card, so a change of state is only a new picture,
@@ -418,7 +419,7 @@ function ib(x, y, w, h, ops, click, { bg, abg, r = 18, p = false, ph, st, now = 
   // also the Library and list grids with no cover in them, and About's logo. `no565` in ui-options: as before. Cards
   // with a photo (p) and JPEGs are as they were.
   const fmt = q ?? (page && !p && !uiOptions().has('no565') ? '2' : page && uiOptions().has('rgb3') ? '3' : undefined);
-  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(fmt ? { q: fmt } : {}) });
+  const url = card({ w, h, ops, ...(p ? { p: true } : {}), ...(fmt ? { q: fmt } : {}), ...(cut ? { cut } : {}) });
   prewarm(url);
   // now = shown at once, without the preload-then-switch of an in-place update (see syncVars): the place shows its
   // placeholder until the picture is there. For a picture whose old content would be wrong meanwhile (the cover of the
@@ -632,10 +633,16 @@ const has40 = (name) => { try { fwGlyph(name, 'ico40'); return true; } catch { r
 // so pressing PLAY/PAUSE sets two values instead of changing the layout (a glyph is read when the element is built:
 // a new one meant a rebuilt area, a blink and every picture of it redrawn)
 const PP = new Set(['play', 'pause']);
-const discBtn = (x, y, d, icon, click, fill, ink) => {
-  const big = d >= 104, z = big ? 56 : 44, o = Math.round((d - z) / 2), down = mix(fill, '#000000', 0.2);
+// 24 Dec (the owner's photo of Heating: a darker square round each - / +): the disc glyph's button had no background, and
+// such a button fills its box with the plain screen colour, not with what lies under it (16 Dec, KNOWLEDGE overlay
+// test A). On the page that is hardly seen; on a card it is a dark square. `behind` = the colour under the disc (the
+// card's): the button's background and pressed background, square (r 0), so the box is the card and only the disc
+// (and its darker pressed colour) shows.
+const discBtn = (x, y, d, icon, click, fill, ink, behind) => {
+  // (pressed: the disc darker on the page; on a card lighter, since the night card is the darker disc's own colour)
+  const big = d >= 104, z = big ? 56 : 44, o = Math.round((d - z) / 2), down = behind ? press(fill) : mix(fill, '#000000', 0.2);
   const sign = (name) => gb(x + o, y + o, z, z, name, click, { font: has40(name) ? 'ico40' : 'ico28', fg: ink, afg: ink, bg: fill, abg: down, r: 0 });
-  return gb(x, y, d, d, null, click, { font: fwDiscFont(big ? 104 : 72), code: fwDisc(big ? 104 : 72), fg: fill, afg: down })
+  return gb(x, y, d, d, null, click, { font: fwDiscFont(big ? 104 : 72), code: fwDisc(big ? 104 : 72), fg: fill, afg: down, ...(behind ? { bg: behind, abg: behind, r: 0 } : {}) })
     + (PP.has(icon) ? ['play', 'pause'].map((n) => sign(n).replace('<button ', `<button hidden="${n === icon ? 0 : 1}" `)).join('') : sign(icon));
 };
 /** A thin amber bar beside a list row that marks it as the one playing, set in place (as mark()). */
@@ -1037,19 +1044,23 @@ const pagerHint = (pg, total, other = '') => (total > 1 ? `${pg + 1} / ${total}`
 /** Round 15b, `native`: the foot also names the key that matters most on the screen (short); without the word as before. */
 const keyHint = (line, key) => (withNative() ? [line, key].filter(Boolean).join(' - ') : line);
 /** A row's volume or level step: an icon-only button, the size of a touch target, the same picture everywhere. */
-const stepBtn = (x, y, h, kind, click) => {
+// behind (24 Dec): the colour under the button when it stands on a card (Heating's `overtext` cards), so its box is the
+// card's colour on the remote and not the plain screen colour of a button without a background; on the page, unset
+const stepBtn = (x, y, h, kind, click, behind) => {
   const c = T(), cx = 40, cy = h / 2;
   // round 12, `shapes`: the circle is the button's own background (edgeRadius = half its size) and the sign is its
   // label in the firmware's large face ("+" and "-" are ASCII; the icon font has no plain plus or minus). No picture.
   // Round 13: off. The firmware does not draw edgeRadius = half the size as a circle but as a barrel (photo, 15 Dec),
   // so the step is the drawn circle picture again: one picture per sign, reused on every row and kept by warmup.
   if (false && withShapes()) return `<button x="${x + 4}" y="${y + Math.round((h - 72) / 2)}" height="72" width="72" alignment="Center" edgeRadius="36" onClick="${esc(click)}" backgroundColor="${A(c.surface2)}" activeBackgroundColor="${A(c.lit)}" font="large" text="${kind === 'minus' ? '-' : '+'}" textColor="${A(c.ink0)}" activeTextColor="${A(c.ink0)}"/>`;
-  if (overDisc()) return discBtn(x + 4, y + Math.round((h - 72) / 2), 72, kind, click, c.surface2, c.ink0, 'ico28');
+  if (overDisc()) return discBtn(x + 4, y + Math.round((h - 72) / 2), 72, kind, click, c.surface2, c.ink0, behind);
   const ops = kind === 'minus' ? [{ o: 'r', x: cx - 9, y: cy - 1, w: 18, h: 2, r: 1, c: c.ink0 }] : [{ o: 'i', n: kind, x: cx - 12, y: cy - 12, z: 24, c: c.ink0 }];
   // round = action: a 72 px circle, centred in the row (the row is the focus stop)
   // Round 13: the disc is drawn in the picture (transparent corners) and the button has no native background: the
   // firmware draws edgeRadius = half the size as a barrel or a square (photos, 15 Dec).
-  return ib(x + 4, y + Math.round((h - 72) / 2), 72, 72, [{ o: 'r', x: 0, y: 0, w: 72, h: 72, r: 36, c: c.surface2 }, ...ops.map((o) => ({ ...o, x: o.x - 4, y: o.y - (h - 72) / 2 }))], click);
+  // On a card (`behind`): the card's colour is the native background (pressed too: only the disc's picture shows the
+  // press then, as on the page), so the see-through corners show the card, not the plain screen colour
+  return ib(x + 4, y + Math.round((h - 72) / 2), 72, 72, [{ o: 'r', x: 0, y: 0, w: 72, h: 72, r: 36, c: c.surface2 }, ...ops.map((o) => ({ ...o, x: o.x - 4, y: o.y - (h - 72) / 2 }))], click, behind ? { bg: behind, abg: behind, r: 0, edge: false } : undefined);
 };
 /** Round buttons are for transport only: the main one amber and 104 px on every screen, the side ones 80 px. */
 const roundBtn = (x, y, d, icon, click, main, can = true) => {

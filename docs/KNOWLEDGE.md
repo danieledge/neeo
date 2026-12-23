@@ -1973,6 +1973,34 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   colours at 8 bits, so it shows a faint square on the day theme that the remote's 16-bit screen does not have).
   More zones (or `heating: {}`) keep the list, redrawn: thermometer, name, "Heating - Room 19.2", the target in
   Bricolage 28, - / +, the amber bar at the left while heating.
+- **24 Dec, two fixes from the owner's photo (v18):**
+  - *Dark squares round - / +.* With `overdisc` the step button is the disc glyph on a button with no background,
+    and such a button fills its box with the plain screen colour, not with what lies under it (16 Dec, overlay test A).
+    On the page it hardly shows; on a card it is a dark 72 px square. `stepBtn(..., behind)` / `discBtn(..., behind)`:
+    on a card (`overtext`, the cards and the native list) the box's background and pressed background are the card's
+    colour (`c.surface`, the same native colour as `under()`'s card, so the same 16-bit value), square; the disc
+    pressed is lighter there (`press`), since the darker pressed disc is the night card's own colour. The picture
+    variant (without `overdisc`) gets the same native background. Lights and Speakers (on the page) are unchanged.
+  - *The dial flickers on each step.* Two causes. (1) **Any guidata variable that changes redraws the whole screen**:
+    `Scope::Set` (`0x0811A8E4`) sets the scope's changed byte when the value differs, and the render (`0x081195A0`)
+    sees `Scope::HasChanged` (`0x0811A454`) and sets the full-redraw global `0x20002280`, so every widget repaints
+    and all 800 rows are copied (as v15's live picture did; FIRMWARE-V16.md section 1). A preload (`kp.<var>`, `kn0`)
+    is a variable too. No server change avoids one full redraw per visible change. (2) The step's picture was rarely on
+    the remote: `ahead()` runs only 1.5 s after the last key, so a run of steps fetched a new 232 x 232 dial each step
+    (9 kB, 107 648 B decoded) and took two answers (preload, then switch), two full redraws (prod 23 Dec 21:03:40:
+    a new dial every 250 ms). Now the target has its own small picture over the dial (`numPic`, 168 x 46 at 232, 90 x 31
+    at 136: the 32 768 B class), the very same drawing as the dial cut to a box inside the ring and its dot (cards.js
+    `cut`: the ops drawn at the dial's size and the part extracted, so the pixels are identical, the corner on a
+    multiple of 4 for `dither`; drawn moved instead, the glow came out a level apart and the 16-bit cut made it a step).
+    A step changes only that picture; the dial keeps the view of the first step (`frozen`) until the step is sent
+    (1.2 s after the last), then its dot and line follow once. `ahead()` sends the numbers 1 to 5 steps either way,
+    nearest first, and the dials one step either way. So a step is one variable set to a picture the remote has:
+    one answer, one full redraw, nothing fetched or decoded, no new layout. Before its picture arrives (first visit)
+    the number's place shows the card's colour (its native background), not the plain screen colour.
+  - Not proven on the device. What to look for: holding + shows the number counting with no flicker of the ring;
+    the dot moves about a second after letting go. If the screen still flickers on each step, it is the full redraw
+    itself, and the fix is firmware (a variable change invalidating only the widgets bound to it). No Reload: gui_xml
+    is unchanged (snapshots); the screen's live area is sent again once, with the number's element in it.
 - **The heating icon is a thermometer everywhere** (Home's row, the cards, the list; the owner: no sun): natively the
   stock `smallsymbol` glyph `#e032` (Lucide's thermometer in the patched firmware's redraw; ico28 has none, so `gb`
   maps the name `thermometer` to it), in pictures Lucide's `thermometer`; Lucide's `flame` marks heating in the dial.

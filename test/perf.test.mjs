@@ -327,12 +327,26 @@ test('v15 live camera: the live address only when fw-running is v15 and only for
 });
 
 test('23 Dec: Heating: a step shows at once, a held arrow is one call when the arrows rest, OK steps the mode', () => {
-  const { results: { heat } } = perf(['heat']);
-  assert.equal(heat.before, '20');
-  assert.ok(['19.5°', '20.5°'].every((t) => heat.ahead.includes(t)), `the first card's dials one step down and up sent ahead: ${heat.ahead}`);
-  assert.equal(heat.shown, '21.5', 'three steps of 0.5 shown before Home Assistant has them');
+  // (without `warmup`: a fresh server's warm-up run takes the idle answers from ahead() after 5 s, as after a reload)
+  const { results: { heat } } = perf(['heat'], { options: NATIVE.replace('warmup ', '') });
+  console.log('# heat', JSON.stringify({ ...heat, runs: undefined }));
+  assert.deepEqual(heat.before, ['20', '20'], 'the dial and its number picture');
+  // 24 Dec: the numbers go ahead nearest first, up to five steps either way, and the dials one step up and down
+  assert.deepEqual(heat.aheadNums.slice(0, 2).sort(), ['19.5°', '20.5°'], `the first card's numbers one step down and up first: ${heat.aheadNums}`);
+  assert.ok(['18°', '22.5°'].every((t) => heat.aheadNums.includes(t)), `five steps either way: ${heat.aheadNums}`);
+  assert.ok(['19.5°', '20.5°'].every((t) => heat.aheadDials.includes(t)), `the dials one step down and up: ${heat.aheadDials}`);
+  // the number's picture: inside the dial, on its 4 x 4 dither grid, exactly the dial's pixels there
+  assert.equal(heat.inside, true); assert.equal(heat.aligned, true);
+  assert.equal(heat.differ, 0, `the number picture is pixel for pixel the dial where it lies: ${JSON.stringify(heat.where)}`);
+  assert.equal(heat.outside, 0, 'the number\'s ink lies wholly inside its picture');
+  assert.ok(heat.numSize[0] * heat.numSize[1] * 2 <= 32_768, `the number is in the 32 768 B class: ${heat.numSize}`);
+  // three steps: only the number moved (one variable, no new layout); the dial keeps 20 until the step is sent
+  assert.deepEqual(heat.shown, ['20', '21.5'], 'three steps of 0.5 shown before Home Assistant has them, on the number');
+  assert.equal(heat.changed.length, 1, `one variable changed by the steps: ${heat.changed}`);
+  assert.equal(heat.sameLayout, true, 'a step is not a new layout');
   assert.equal(heat.early, 0, 'nothing sent while the arrow is held');
   assert.deepEqual(heat.afterRest, ['climate.temp:climate.lounge:21.5']);
+  assert.deepEqual(heat.rested, ['21.5', '21.5'], 'once sent, the dial shows it too');
   assert.deepEqual(heat.runs, ['climate.temp:climate.lounge:21.5', 'climate.mode:climate.lounge:off']);
   assert.equal(heat.cur, 'heat');
   assert.equal(heat.pagedHasLounge, true, 'three zones are one page: CH+ stays on it');
