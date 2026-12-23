@@ -7,11 +7,11 @@
 <button image="neeo/c/fdb6b1136153a3f3" placeholderText="." placeholderTextColor="#FF212021" onClick="ChangeScreen('zlights',1)" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
 <textView backgroundColor="#00000001" x="40" y="38" height="34" width="400" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Good evening"/>
 <textView backgroundColor="#00000001" x="40" y="82" height="22" width="400" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="2 lights on - Work"/>
-<button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zlights',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button x="36" y="168" height="40" width="40" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zlights',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="168" height="40" width="40" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="172" height="32" width="4" value="100"/>
 <textView backgroundColor="#FF212021" x="88" y="174" height="28" width="76" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Lights"/>
 <textView backgroundColor="#FF212021" x="176" y="177" height="22" width="242" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="2 on"/>
-<button x="422" y="172" height="32" width="32" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="422" y="172" height="32" width="32" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text=""/>
 </screenContent>

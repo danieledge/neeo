@@ -9,29 +9,29 @@
 <textView backgroundColor="#00000001" x="148" y="82" height="22" width="214" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="The Paper Kites Example"/>
 <button x="376" y="38" height="72" width="72" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#00000001" activeBackgroundColor="#00000001" icoFont="disc" icoChar="#e200" icoColor="#FFF4B860" activeIcoColor="#FFC3934D"/>
 <button x="390" y="52" height="44" width="44" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#FFF4B860" activeBackgroundColor="#FFC3934D" edgeRadius="0" icoFont="ico40" icoChar="#e101" icoColor="#FF1D1509" activeIcoColor="#FF1D1509"/>
-<button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zatv',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button x="36" y="168" height="40" width="40" onClick="ChangeScreen('zatv',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e111" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zatv',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="168" height="40" width="40" onClick="ChangeScreen('zatv',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e111" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="172" height="32" width="4" value="0"/>
 <textView backgroundColor="#FF212021" x="88" y="174" height="28" width="38" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="TV"/>
 <textView backgroundColor="#FF212021" x="138" y="177" height="22" width="280" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Off"/>
-<button x="422" y="172" height="32" width="32" onClick="ChangeScreen('zatv',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="232" height="72" width="448" onClick="ChangeScreen('znp',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button x="36" y="248" height="40" width="40" onClick="ChangeScreen('znp',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e10e" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<button x="422" y="172" height="32" width="32" onClick="ChangeScreen('zatv',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="232" height="72" width="448" onClick="ChangeScreen('znp',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="248" height="40" width="40" onClick="ChangeScreen('znp',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e10e" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="252" height="32" width="4" value="100"/>
 <textView backgroundColor="#FF212021" x="88" y="254" height="28" width="73" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Music"/>
 <textView backgroundColor="#FF212021" x="173" y="257" height="22" width="245" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Playing"/>
-<button x="422" y="252" height="32" width="32" onClick="ChangeScreen('znp',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="312" height="72" width="448" onClick="ChangeScreen('zlights',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button x="36" y="328" height="40" width="40" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<button x="422" y="252" height="32" width="32" onClick="ChangeScreen('znp',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="312" height="72" width="448" onClick="ChangeScreen('zlights',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="328" height="40" width="40" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e110" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="332" height="32" width="4" value="100"/>
 <textView backgroundColor="#FF212021" x="88" y="334" height="28" width="76" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Lights"/>
 <textView backgroundColor="#FF212021" x="176" y="337" height="22" width="242" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="2 on"/>
-<button x="422" y="332" height="32" width="32" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="392" height="72" width="448" onClick="ChangeScreen('zhouse',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="14"/>
-<button x="36" y="408" height="40" width="40" onClick="ChangeScreen('zhouse',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<button x="422" y="332" height="32" width="32" onClick="ChangeScreen('zlights',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="392" height="72" width="448" onClick="ChangeScreen('zhouse',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="408" height="40" width="40" onClick="ChangeScreen('zhouse',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="412" height="32" width="4" value="0"/>
 <textView backgroundColor="#FF212021" x="88" y="414" height="28" width="83" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Rooms"/>
 <textView backgroundColor="#FF212021" x="183" y="417" height="22" width="235" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Kitchen"/>
-<button x="422" y="412" height="32" width="32" onClick="ChangeScreen('zhouse',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="422" y="412" height="32" width="32" onClick="ChangeScreen('zhouse',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Menu: TV"/>
 </screenContent>
