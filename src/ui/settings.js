@@ -60,7 +60,7 @@ export function settingsState({ radioOn, themeLocked = 'night' } = {}) {
       hint: dm.held ? 'OK: the docked screen again (clears the hold)' : dm.available.includes('screen') ? 'Screen: clock and music. Awake: dark, wakes at once' : 'Awake: dark, wakes at once. Sleep: as stock' },
     radio: { name: 'Brain radio', state: (radio ? 'On' : 'Off') + pend(radioPend), on: false, hint: 'The radio link to the old brain: needed only to pair again' },
     live: { name: 'Camera picture', state: byWord ? `${cap1(liveName)} (option)` : cap1(liveName), on: false,
-      hint: byWord ? 'Set by an option word in ui-options: it wins' : chosen ? 'Live picture: smaller is steadier. Applies at once' : 'Live picture: smaller is steadier (from the config)' },
+      hint: lp.capped ? 'Shown at 288 x 216: larger needs firmware v20' : byWord ? 'Set by an option word in ui-options: it wins' : chosen ? 'Live picture: smaller is steadier. Applies at once' : 'Live picture: smaller is steadier (from the config)' },
     theme: { name: 'Theme', state: (tc === 'auto' ? `Auto (${themeLocked === 'day' ? 'day' : 'night'})` : cap1(tc)) + pend(themePend), on: false, hint: 'Auto follows the sun' },
     fw: { name: 'Firmware', state: f.ready ? `${f.ready} ready` : f.coming ? `${f.coming} installs on the dock` : `${f.running && f.running !== 'stock' ? f.running : 'Stock'}, up to date`,
       on: !!f.ready, hint: f.ready ? `Install it from the setup page: Status, Install ${f.ready}` : f.coming ? 'It installs while the remote sleeps on its dock' : '' },

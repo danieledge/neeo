@@ -460,7 +460,8 @@ setDockModeLog((l) => log(l));
 watchDock({ cfg: () => dockMode.cfgFor(dockMode.applied() ?? dockMode.mode()), fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
 // 23 Dec, firmware v19: the DMA2D gap (option word dmagap=, remote.live.dma2d_gap) rides in appConfig, which the remote
-// reads only with a gui_xml: a change asks it to reload (checked every 5 s; nothing on older builds)
+// reads only with a gui_xml: a change asks it to reload (checked every 5 s; nothing on older builds). 24 Dec, v20:
+// varLocal (option word varlocal, src/live.js varLocalOn) too
 {
   let last = JSON.stringify(gapAttrs(fwRunning()));
   const t = setInterval(() => {
@@ -468,7 +469,7 @@ watchDock({ cfg: () => dockMode.cfgFor(dockMode.applied() ?? dockMode.mode()), f
     if (a === last) return;
     const was = last; last = a;
     if (a === 'null' || was === 'null') return; // the build changed, not the gap: the install reloads anyway
-    log(`dma2d gap: ${a} from now on; the remote reloads to take it`);
+    log(`appConfig dma2dGap / varLocal: ${a} from now on; the remote reloads to take it`);
     try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dma2d gap: reload-now not written (${e.message})`); }
   }, 5000);
   t.unref?.();

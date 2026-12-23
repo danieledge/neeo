@@ -45,10 +45,15 @@ remote:
   #   fps: 3                   # (optional, over the preset) frames a second at most, 0 = as fast as the remote asks
   #   detail: full             # (optional) full, half (2 x 2 blocks) or quarter (4 x 4)
   #   size: s288               # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, s288 288 x 216,
-  #                            #   s256 256 x 192, tiny 224 x 168 (320 x 240 and above wobble, 23 Dec)
+  #                            #   s256 256 x 192, tiny 224 x 168 (320 x 240 and above wobble, 23 Dec); s304, s312 for
+  #                            #   the slab-class test (docs/FIRMWARE-V20.md). Before firmware v20 a size above
+  #                            #   288 x 216 is cut to s288 (option word livebig: not cut); v20 swaps each frame in
+  #                            #   instead of copying it and takes any size (option word livecopy: v19's copy, and the cut)
   #   poke_s: 10               # (optional) seconds between pokes while the picture runs; 0 = none, 2 = as other screens
   #   dma2d_gap: 8             # (optional, firmware v19) AHB cycles the DMA2D waits between accesses, so the panel's
   #                            #   scan-out is not starved (the jolt); 0 = off (stock). Option word dmagap=8 wins
+  #                            # firmware v20: option word varlocal sends appConfig varLocal="1" (a guidata variable
+  #                            #   change without the full redraw; layer-0 [[k...]] text lags to the next screen change)
   # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
   #   enabled: true            # set up: the dock mode Screen can be chosen (the remote's Settings > Dock: Screen,
   #                            #   Awake or Sleep; or Status) and is the default until another is chosen

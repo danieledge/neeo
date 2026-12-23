@@ -8,7 +8,7 @@ import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { dmaGap, gapAttrs, liveMissing, fwLive, fwRunning, fwLivez, halfDetail, blockDetail, livePrefs, liveShape, setLiveWords, setLiveConfig, frameDue, LIVE_PRESETS, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { dmaGap, gapAttrs, varLocalOn, LIVE_SIZES, liveMissing, fwLive, fwRunning, fwLivez, halfDetail, blockDetail, livePrefs, liveShape, setLiveWords, setLiveConfig, frameDue, LIVE_PRESETS, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
 import { jpegInfo, from4zl, picKind } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
@@ -37,9 +37,10 @@ function fakeFfmpeg() {
 }
 const URL_STREAM = 'rtsps://console.example:7441/MadeUpAlias?enableSrtp';
 // the tests before 23 Dec describe the `sharp` preset (448 x 336, half detail, no frame-rate hold): 22 Dec's behaviour
+// (24 Dec: on v15..v19 a size above 288 x 216 needs the option word livebig, given here; see the v20 tests below)
 function setup(build = 'v15', words = ['livesharp'], cfg = null) {
   liveReset();
-  setLiveWords(() => new Set(words)); setLiveConfig(cfg);
+  setLiveWords(() => new Set([...words, 'livebig'])); setLiveConfig(cfg);
   writeFileSync(fw, `${build}\n`);
   process.env.UNIFI_PROTECT_URL = 'https://console.example';
   process.env.UNIFI_PROTECT_USERNAME = 'made-up-user';
@@ -279,20 +280,59 @@ test('liveMissing names what the live picture lacks (round 1, item 10)', () => {
 // ── 23 Dec: the wobble (docs/FIRMWARE-V16.md section 7): presets, cadence, size ─────────────────────────────────────
 test('livePrefs: smooth by default; the config picks a preset and changes knobs; option words win (a preset whole, or one knob); bad values ignored', () => {
   const W = (...w) => new Set(w);
-  assert.deepEqual(livePrefs(W(), null), { name: 'smooth', ...LIVE_PRESETS.smooth, w: 288, h: 216, n: 1, from: 'default' });
+  assert.deepEqual(livePrefs(W(), null, null, 19), { name: 'smooth', ...LIVE_PRESETS.smooth, w: 288, h: 216, n: 1, from: 'default', mode: 'copy' });
   assert.equal(livePrefs(W(), { preset: 'balanced' }).name, 'balanced');
   const c = livePrefs(W(), { preset: 'balanced', fps: 2, size: 'tiny', detail: 'half', poke_s: 0 });
   assert.deepEqual([c.name, c.fps, c.w, c.h, c.n, c.poke, c.from], ['balanced*', 2, 224, 168, 2, 0, 'config']);
   // a preset word takes that preset whole (the config's knobs do not apply), single-knob words go over it
-  const o = livePrefs(W('livesharp'), { preset: 'balanced', fps: 2 });
+  const o = livePrefs(W('livesharp'), { preset: 'balanced', fps: 2 }, null, 20);
   assert.deepEqual([o.name, o.fps, o.w, o.n, o.from], ['sharp', 0, 448, 2, 'ui-options']);
-  const k = livePrefs(W('livetiny', 'livefps=1', 'livesize=medium', 'livedetail=full', 'livepoke=0'), null);
+  const k = livePrefs(W('livetiny', 'livefps=1', 'livesize=medium', 'livedetail=full', 'livepoke=0'), null, null, 20);
   assert.deepEqual([k.name, k.fps, k.w, k.h, k.n, k.poke], ['tiny*', 1, 384, 288, 1, 0]);
   const bad = livePrefs(W('livefps=99', 'livesize=huge', 'livedetail=x', 'livepoke=-1', 'livewhat'), { preset: 'nope' });
   assert.deepEqual([bad.name, bad.fps, bad.size, bad.detail, bad.poke], ['smooth', 3, 's288', 'full', 10]);
   // the last preset word wins; every size is a multiple of every block side
   assert.equal(livePrefs(W('livesmooth', 'livesharp')).name, 'sharp');
-  for (const p of Object.keys(LIVE_PRESETS)) { const x = livePrefs(W(`live${p}`)); assert.equal(x.w % 4 + x.h % 4, 0); assert.equal(x.w * 3, x.h * 4); }
+  for (const p of Object.keys(LIVE_PRESETS)) for (const fwn of [19, 20]) { const x = livePrefs(W(`live${p}`), null, null, fwn); assert.equal(x.w % 4 + x.h % 4, 0); assert.equal(x.w * 3, x.h * 4); }
+  for (const [w, h] of Object.values(LIVE_SIZES)) assert.equal(w % 4 + h % 4, 0, `${w} x ${h}: a multiple of every block side`);
+});
+
+// 24 Dec, firmware v20 (docs/FIRMWARE-V20.md): frames swapped in, not copied; sizes above 288 x 216 only where swapped
+test('livePrefs on v15..v19: a size above 288 x 216 is cut to s288 (capped names it), livebig lets it through; v20 swaps and takes any size; livecopy keeps v20 on the copy (and the cut)', () => {
+  const W = (...w) => new Set(w);
+  for (const fwn of [15, 16, 19]) {
+    const p = livePrefs(W('livebalanced'), null, null, fwn);
+    assert.deepEqual([p.name, p.size, p.w, p.h, p.detail, p.fps, p.mode, p.capped], ['balanced', 's288', 288, 216, 'quarter', 1, 'copy', 'full'], `v${fwn}`);
+    assert.equal(livePrefs(W('livesharp', 'livebig'), null, null, fwn).w, 448, 'livebig: a test on v19');
+    for (const s of ['s304', 's312', 'small', 'medium']) assert.equal(livePrefs(W(`livesize=${s}`), null, null, fwn).capped, s);
+    for (const s of ['s288', 's256', 'tiny']) assert.equal(livePrefs(W(`livesize=${s}`), null, null, fwn).capped, undefined);
+  }
+  const v = livePrefs(W('livesharp'), null, null, 20);
+  assert.deepEqual([v.w, v.h, v.mode, v.capped], [448, 336, 'swap', undefined]);
+  assert.equal(livePrefs(W(), null, null, 21).mode, 'swap');
+  const c = livePrefs(W('livesharp', 'livecopy'), null, null, 20);
+  assert.deepEqual([c.w, c.mode, c.capped], [288, 'copy', 'full']);
+  assert.deepEqual([livePrefs(W('livesharp', 'livecopy', 'livebig'), null, null, 20).w], [448]);
+  assert.deepEqual([LIVE_SIZES.s304, LIVE_SIZES.s312], [[304, 228], [312, 232]]);
+  assert.ok(LIVE_SIZES.s304[0] * LIVE_SIZES.s304[1] * 2 + 0x13 <= 139000 && LIVE_SIZES.s312[0] * LIVE_SIZES.s312[1] * 2 + 0x13 > 139000, 'the two sides of the Generic128k step');
+});
+
+test('v20: a session\'s address ends in .swap (livecopy: .live), LIVE_RE takes both, frames are served on it as on v16; a change of mode starts a new session', async () => {
+  const f = setup('v20', ['livesharp']);
+  const u = liveUrl(CAM, OV);
+  assert.match(u, /^neeo\/live\/\d+\/[0-9a-f]{32}\.swap$/);
+  assert.ok(LIVE_RE.test(`/${u}`) && LIVE_RE.test(`/${u.replace(/swap$/, 'live')}`) && !LIVE_RE.test(`/${u.replace(/swap$/, 'swa')}`));
+  assert.ok(lines.some((l) => /session started \(livez: half detail, 4ZL RGB565; swapped in, no copy: firmware v20\), preset sharp \(448x336, swap,/.test(l)), lines.join('\n'));
+  const r = get(u); await tick(); f.procs[0].frame(9);
+  const a = await r;
+  assert.equal(a.status, 200);
+  assert.equal(a.body.readUInt16LE(4) * a.body.readUInt16LE(6), 448 * 336, '448 x 336 on v20');
+  setLiveWords(() => new Set(['livesharp', 'livecopy']));
+  const u2 = liveUrl(CAM, OV);
+  assert.notEqual(u2, u); assert.match(u2, /\.live$/);
+  assert.equal(livePrefs().w, 288, 'livecopy on v20: the copy, so the cut');
+  assert.equal((await get(u)).status, 204, 'the old session is over');
+  liveReset();
 });
 
 test('frameDue: 1 / fps after the last answer; fps 0 or the first frame: at once', () => {
@@ -318,7 +358,7 @@ test('smooth (the default) on v16: every frame 288 x 216 at full detail, 3 fps a
   const f = setup('v16', []);
   const u = liveUrl(CAM, OV);
   assert.deepEqual(liveShape(CAM), { w: 288, h: 216 });
-  assert.match(lines.join('\n'), /session started \(livez: full detail, 4ZL RGB565\), preset smooth \(288x216, full detail, 3 fps at most, poke every 10 s; from default\)/);
+  assert.match(lines.join('\n'), /session started \(livez: full detail, 4ZL RGB565; copied over the stored picture\), preset smooth \(288x216, copy, full detail, 3 fps at most, poke every 10 s; from default\)/);
   await tick();
   const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(3)), 10);
   const r = await p;
@@ -330,7 +370,7 @@ test('quarter detail (livedetail=quarter) on v16: every frame in 4 x 4 blocks, f
   const f = setup('v16', ['livedetail=quarter']);
   const u = liveUrl(CAM, OV);
   assert.deepEqual(liveShape(CAM), { w: 288, h: 216 });
-  assert.match(lines.join('\n'), /session started \(livez: quarter detail, 4ZL RGB565\), preset smooth\* \(288x216, quarter detail/);
+  assert.match(lines.join('\n'), /session started \(livez: quarter detail, 4ZL RGB565; copied over the stored picture\), preset smooth\* \(288x216, copy, quarter detail/);
   await tick();
   const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(3)), 10);
   const r = await p;
@@ -391,7 +431,7 @@ test('the log: each session\'s end says its preset, bytes a frame, fps and the r
   try { for (let i = 0; i < 3; i++) { assert.equal((await get(u)).status, 200); await new Promise((r) => setTimeout(r, 30)); } } finally { clearInterval(feed); }
   liveKeep(null, Date.now());
   const end = lines.find((l) => /over \(left the screen\)/.test(l));
-  assert.match(end, /after 3 frames in [\d.]+ s; preset tiny\* 224x168 quarter, \d+ B a frame \(livez\), [\d.]+ fps, remote \d+ ms average \/ \d+ ms most from an answer to its next request, held \d+ ms a request for the rate/);
+  assert.match(end, /after 3 frames in [\d.]+ s; preset tiny\* 224x168 quarter copy, \d+ B a frame \(livez\), [\d.]+ fps, remote \d+ ms average \/ \d+ ms most from an answer to its next request, held \d+ ms a request for the rate/);
 });
 
 test('frame requests keep the session as polls do (the poke may be off): no "no poll" end while frames are fetched', async () => {
@@ -416,5 +456,15 @@ test('dmaGap / gapAttrs (firmware v19): 0 by default; remote.live.dma2d_gap; the
   assert.equal(gapAttrs(18, 8), null);
   assert.equal(gapAttrs(0, 8), null);
   assert.deepEqual(gapAttrs(19, 8), { dma2dGap: '8' });
-  assert.deepEqual(gapAttrs(20, 0), { dma2dGap: '0' }, 'always sent on v19+, so 0 turns a gap off again');
+  assert.deepEqual(gapAttrs(20, 0, false), { dma2dGap: '0', varLocal: '0' }, 'always sent on v19+, so 0 turns a gap off again; varLocal from v20');
+  assert.deepEqual(gapAttrs(20, 8, true), { dma2dGap: '8', varLocal: '1' });
+  assert.deepEqual(gapAttrs(19, 8, true), { dma2dGap: '8' }, 'no varLocal before v20');
+});
+
+test('varLocalOn (firmware v20): only with the option word varlocal, and never with live0', () => {
+  const W = (...w) => new Set(w);
+  assert.equal(varLocalOn(W()), false);
+  assert.equal(varLocalOn(W('varlocal')), true);
+  assert.equal(varLocalOn(W('varlocal', 'live0')), false);
+  assert.equal(varLocalOn(W('VARLOCAL')), false);
 });

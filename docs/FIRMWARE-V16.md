@@ -274,7 +274,9 @@ LTDC FIFO underrun. v19 uploads each underrun and adds a DMA2D gap: FIRMWARE-V19
 **The device tests, late on 23 Dec: it is the size after all.** Neither a DMA2D gap nor layer 0 stopped the wobble;
 the frame's area does. 224 × 168, 256 × 192 and 288 × 216 at full detail and about 3 fps are steady (tiny is steady
 at 8 fps too); 320 × 240 and above wobble. So smooth is now 288 × 216 (s288) at full detail, 3 fps at most, and tiny
-224 × 168 at full detail, 3 fps at most (FIRMWARE-V19.md, section 5).
+224 × 168 at full detail, 3 fps at most (FIRMWARE-V19.md, section 5). 24 Dec: every steady size is a Generic128k
+frame and every wobbling one a larger slab class; v20 takes the frame without the copy (FIRMWARE-V20.md), and the
+server cuts sizes above 288 × 216 to s288 for builds before v20 (option word `livebig` for a test).
 
 **Firmware options for a later build (design notes only, nothing built).**
 

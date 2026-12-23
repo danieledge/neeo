@@ -504,7 +504,7 @@ const checks = {
       return { shape: shape(z), pokeIds: ids.size, pokes };
     };
     out.presets = {};
-    for (const w of ['', 'livesharp', 'livetiny', 'livebalanced livepoke=0']) out.presets[w || 'default'] = await visit(w, 12);
+    for (const w of ['', 'livesharp', 'livesharp livebig', 'livetiny', 'livebalanced livepoke=0']) out.presets[w || 'default'] = await visit(w, 12);
     fs.writeFileSync(opt, had);
     live.liveReset();
     out.ffmpeg = spawned.length;
