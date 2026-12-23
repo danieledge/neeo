@@ -23,7 +23,7 @@ BASE = 0x080E0000
 STOCK_SHA = '41b3c82015990096f9c47997107ee6a111867b730b15b9af0cca514f49ae6c78'
 V2_SHA = '6c551da251de0478390a3543b05b7e4ceb545819e4b13f0a2895d9e95eacd58d'   # data/firmware/v2/poc.json
 V2_CRC = 0xce2af7cf
-PATCHES = ['P1', 'P2a', 'P3', 'P5', 'P6']                                    # approved by Daniel 2026-12-16; no P4, no P8
+PATCHES = ['P1', 'P2a', 'P3', 'P5', 'P6']                                    # approved by the owner 2026-12-16; no P4, no P8
 
 
 def edits():

@@ -14,7 +14,7 @@ Addresses use the convention of `tools/fw/thumbdis.py`: file offset = address âˆ
 
 ## 0. The v3 build (2026-12-16)
 
-Daniel approved v3 = v2 + **P1, P2a, P3, P5, P6**. P4 and P8 are not in it.
+The owner approved v3 = v2 + **P1, P2a, P3, P5, P6**. P4 and P8 are not in it.
 
 | | |
 |---|---|

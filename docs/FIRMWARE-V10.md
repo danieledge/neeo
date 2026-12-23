@@ -163,7 +163,7 @@ else, `off` included, = offer nothing (what is served if the remote asks by itse
 
 Later builds: give each a new `FW_VERSIONS` entry and its own version string pin, and offer it the same way.
 
-## 5. Field result, 21 Dec 2026 (v8 running, remote asleep on its dock, Daniel watching)
+## 5. Field result, 21 Dec 2026 (v8 running, remote asleep on its dock, the owner watching)
 
 | UTC | What happened (NAS log) |
 |---|---|

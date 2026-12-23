@@ -2,7 +2,7 @@
 
 Open items not being worked on right now. Newest first.
 
-- **NanEye camera: parked 23 Dec (Daniel).** iCE40LP1K bitstream loaded at boot, then powered off; no frame-reading
+- **NanEye camera: parked 23 Dec (the owner).** iCE40LP1K bitstream loaded at boot, then powered off; no frame-reading
   code; data link to the STM32 unknown. Stage 0 if ever: decode the bitstream offline with IceStorm. Never remove
   `/rom/Naneye_top_bitmap.bin.gz` (boot loops).
 - **Battery drain off the dock (20 Dec).** About 1 %/h was measured before the brain was unplugged and before
@@ -11,4 +11,4 @@ Open items not being worked on right now. Newest first.
 - **dev/prod switch, end to end (19 Dec).** `tools/brain-switch dev` / `prod` has not been tried with the remote on
   the NAS.
 - **Home screen jiggle (19 Dec).** The Home screen occasionally shifts left and right. No element is out of bounds;
-  cause unknown. Daniel is watching for it.
+  cause unknown. The owner is watching for it.

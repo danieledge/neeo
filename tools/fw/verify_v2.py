@@ -163,7 +163,7 @@ def main():
     check('logo28 / logo58: the logos from U+E300 in the listed order, z wide, z+1 rows, each with ink',
           all(fonts[f'logo{z}']['order'] == [lg['base'] + i for i in range(len(lg['names']))] and fonts[f'logo{z}']['h'] == z + 1
               and all(w == z and any(b) for w, b in fonts[f'logo{z}']['glyphs'].values()) for z in (28, 58)), ' '.join(lg['names']))
-    check('the seven logos Daniel listed are all there', set(['netflix', 'youtube', 'disney', 'iplayer', 'itvx', 'channel4', 'channel5']) <= set(lg['names']) and 'plex' not in lg['names'])
+    check('the seven logos the owner listed are all there', set(['netflix', 'youtube', 'disney', 'iplayer', 'itvx', 'channel4', 'channel5']) <= set(lg['names']) and 'plex' not in lg['names'])
     v1same = [nm for nm in ('symbol', 'smallsymbol', 'geist15', 'geist18', 'geist22', 'brico28', 'ico28', 'ico40')
               if gzip.decompress(nfiles[f'/fonts/{nm}.font.gz']) == open(os.path.join(V1, 'fonts', nm + '.font'), 'rb').read()]
     check('the eight fonts v1 (installed) shares with v2 unpack to exactly v1\'s bytes', len(v1same) == 8, ' '.join(v1same))

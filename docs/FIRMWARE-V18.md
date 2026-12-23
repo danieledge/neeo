@@ -97,7 +97,7 @@ The firmware keeps the screen on; what it shows is the server's screen `dock` (b
 
 ## 7. Risks
 
-- **Key 11 in the file** (accepted by Daniel, 23 Dec). The config writer runs after a Wi-Fi move or a settings change; it would store key 11 = 0.
+- **Key 11 in the file** (accepted by the owner, 23 Dec). The config writer runs after a Wi-Fi move or a settings change; it would store key 11 = 0.
   The server sends `dockLcdOff` in every gui_xml (0 or 1), so it is set again at each start; on another server or the
   brain, a remote with a stored 0 would keep its screen on when docked (as if enabled) until it is set back.
 - **The screen on all night** (backlight at `min` in a dark room unless `night_off`): the remote is on its charger.

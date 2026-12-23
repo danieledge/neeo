@@ -15,7 +15,7 @@ const NIGHT = {
   // Car Thing: radial amber glow 0.07 top right over bg-0
   bgSvg: (w, h) => `<radialGradient id="g1" cx="1" cy="0" r="0.8"><stop offset="0" stop-color="#f4b860" stop-opacity="0.07"/><stop offset="0.7" stop-color="#f4b860" stop-opacity="0"/></radialGradient>
     <rect width="${w}" height="${h}" fill="#0c0d11"/><rect width="${w}" height="${h}" fill="url(#g1)"/>`,
-  // 20 Dec (Daniel: "the background would be better fixed"): one solid page colour, exact on the remote's 16-bit
+  // 20 Dec (the owner: "the background would be better fixed"): one solid page colour, exact on the remote's 16-bit
   // screen (red and blue multiples of 8, green of 4). A gradient there is dithered, and the page the server paints
   // under a picture's rounded corners never matched it (a faint square round the Apple TV's app icon)
   gradTop: '#081010', gradBottom: '#081010',
@@ -30,7 +30,7 @@ const NIGHT = {
   lit: '#3a3227', litLine: '#6b5534', // lit tile: amber fill ~0.16 + amber border 0.35, flattened
   good: '#92c884', bad: '#e07a6b', sky: '#7fb3ff', violet: '#a78bfa',
   // Home's greeting banner (ui.js heroState): a radial amber dusk, centre (top right, behind the moon) to edge. One hue
-  // family, so it stays clean on the RGB565 panel (Daniel liked it on the device, 17 Dec)
+  // family, so it stays clean on the RGB565 panel (the owner liked it on the device, 17 Dec)
   hero: { c0: '#6e421a', c1: '#2e1c0e', at: 'radial' },
   scrim: '#000000'
 };

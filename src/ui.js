@@ -116,7 +116,7 @@ function exec(a) {
   }
   if (isDry()) { logger(`dry-run ${a}`); return settle(Promise.resolve(dryHook?.(a))); }
   logger(`run ${a}`);
-  // 21 Dec (Daniel: an artist did not play): when Spotify rate-limits Music Assistant, a play or a room change waits
+  // 21 Dec (the owner: an artist did not play): when Spotify rate-limits Music Assistant, a play or a room change waits
   // 15-40 s with nothing on the remote. A music action still running after 4 s now says so, until it ends.
   const slow = MUSIC_ACT.test(a) ? setTimeout(() => say(SLOW_MUSIC, 60_000), 4000) : null;
   const done = () => { clearTimeout(slow); if (S.toast?.text === SLOW_MUSIC) S.toast = null; };
@@ -191,7 +191,7 @@ const S = {
 const lib = new Map(); // kind -> items (loaded in the background; guidata never waits)
 const itemData = new Map(); // uri -> { it, tracks }
 const loading = new Set();
-// Round 17, `neutral` (17 Dec, Daniel: "the cards look teal/green on the device"). The remote's screen is RGB565: red
+// Round 17, `neutral` (17 Dec, the owner: "the cards look teal/green on the device"). The remote's screen is RGB565: red
 // and blue keep 5 bits, green 6, so a dark grey loses more red than green. The night surface #1f2127 (31,33,39) lands
 // on (25,32,33) and the page #0f1014 on (8,16,16): both visibly teal. These greys sit exactly on RGB565 steps with red,
 // green and blue equal (#212021 -> 33,32,33), so they stay neutral; the amber lit colour is unchanged.
@@ -208,7 +208,7 @@ const forget = (name) => { S.sent.delete(`z${name}_live`); S.sent.delete(`z${nam
 // pictures are variables, set in place
 const REBUILT = new Set(['cam', 'door']);
 function enter(name) {
-  // 20 Dec (Daniel): a new search starts on All, whatever the filter was last time (kept when coming back to one)
+  // 20 Dec (the owner): a new search starts on All, whatever the filter was last time (kept when coming back to one)
   if (name === 'search' && SR.empty()) SR.all();
   // 21 Dec: no more "a layout older than 15 minutes is sent again". It hit the first visit after every nap (a full
   // rebuild, a blink and every picture drawn again, ~10 kB on Home) and never found a lost layout: a reload or boot
@@ -273,7 +273,7 @@ function itemNow() {
 }
 /** A single item's second button (in Shuffle's place): play its album from this track, or the artist; null = none
  *  (then Play is drawn twice as wide over both places, and both stops play). */
-/** 20 Dec (Daniel: "needs proper icons"): the item screen's four buttons as glyph over name (Geist 18), as Home's
+/** 20 Dec (the owner: "needs proper icons"): the item screen's four buttons as glyph over name (Geist 18), as Home's
  *  scene buttons; Play keeps the one amber fill. Without `native`, the plain pill as before. */
 const ITEM_GLYPH = { Play: 'play', Shuffle: 'shuffle', 'Up next': 'queue', Add: 'plus', Album: 'library', Artist: 'music' };
 function itemPill(x, y, w, h, label, click, primary = false) {
@@ -295,7 +295,7 @@ function searchIndex() {
   return searchIdx.idx;
 }
 const searchReady = () => SEARCH_LISTS.every((k) => lib.has(k));
-// 20 Dec (Daniel chose it over T9: a name outside the library had nothing to match): exact letters by multi-tap (2 =
+// 20 Dec (the owner chose it over T9: a name outside the library had nothing to match): exact letters by multi-tap (2 =
 // a, b, c, 2; 1 = a space), Music Assistant's search 300 ms after each letter, from the first one. Answers are kept
 // per query for ten minutes, so DELETE and typing the same again are instant
 const SEARCH_CACHE = new Map();
@@ -303,7 +303,7 @@ function searchRemote(q) {
   const types = SR.filterName() === 'Playlists' ? ['playlist'] : MUSIC.search, key = `${types}|${q.toLowerCase()}`;
   const hit = SEARCH_CACHE.get(key);
   if (hit && Date.now() - hit.at < 600_000) return hit.p;
-  // 21 Dec (Daniel): All no longer asks for playlists too. Music Assistant sends a playlist search through its shared
+  // 21 Dec (the owner): All no longer asks for playlists too. Music Assistant sends a playlist search through its shared
   // Spotify client (even with his own Client ID), which Spotify rate-limits; with one per letter it stalled plays for
   // up to 40 s. Playlists are searched only with the Playlists filter.
   const p = maSearch(q, 8, types);
@@ -325,7 +325,7 @@ function searchIdle() {
   for (const it of [...searchRecent, ...(listItems('recent') ?? [])]) if (it?.uri && !seen.has(it.uri)) { seen.add(it.uri); out.push(it); }
   return out.slice(0, 12);
 }
-const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, smart: true, idle: searchIdle, per: 3, /* SEARCH_ROWS (defined further down) */ pause: 300, min: 1, tap: 1600 }); // tap: 1.6 s to press the same key again (0.9 was too quick, Daniel)
+const SR = createSearch({ index: searchIndex, remote: HAS.ma ? searchRemote : null, spell: true, smart: true, idle: searchIdle, per: 3, /* SEARCH_ROWS (defined further down) */ pause: 300, min: 1, tap: 1600 }); // tap: 1.6 s to press the same key again (0.9 was too quick, the owner)
 const SEARCH_KIND = { artist: 'Artist', album: 'Album', track: 'Track', playlist: 'Playlist', radio: 'Radio' };
 
 // ── feedback ──────────────────────────────────────────────────────────
@@ -903,7 +903,7 @@ const lightPct = (l) => {
   const b = ha.attr(l.id, 'brightness');
   return b == null ? 100 : Math.round((b / 255) * 100);
 };
-// 20 Dec (Daniel): an app opened from the remote shows at once. The bridge's app often stays on the old one (pyatv
+// 20 Dec (the owner): an app opened from the remote shows at once. The bridge's app often stays on the old one (pyatv
 // learns the app from now-playing, and nothing plays yet), so the app we opened is shown until the bridge says anything
 // new (another app or another title: then it is the truth), the TV goes off, or 30 min pass.
 function launchStart(id, name) {
@@ -939,7 +939,7 @@ function apps() {
   return [...all].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 const pageOf = (name, n, per) => { const total = Math.max(1, Math.ceil(n / per)); S.page[name] = Math.max(0, Math.min(S.page[name] ?? 0, total - 1)); return { pg: S.page[name], total }; };
-/** 20 Dec (Daniel): on a short last page the empty places are still focus stops (they are fixed in gui_xml). When the
+/** 20 Dec (the owner): on a short last page the empty places are still focus stops (they are fixed in gui_xml). When the
  *  focus lands on one, the stop to send it to instead: the last filled place (the first stop when nothing is there). */
 function emptyStop(name, k) {
   if (k == null || !Number.isFinite(k)) return null;
@@ -990,7 +990,7 @@ const SEARCH_ROWS = grid(3, 1, P, 8, 448, TOUCH, 0, 8);
 const SEARCH_WORDS = grid(3, 3, P, 248, 144, TOUCH, 8, 0);
 const SEARCH_KEYS = grid(12, 3, P, 332, 144, TOUCH, 8, 8);
 // [action, label]: a digit's action is zzs.k.<digit>
-// 20 Dec (Daniel): letters only, no numbers on the keys or in the cycle; 1 is the space, 0's place cycles the filter
+// 20 Dec (the owner): letters only, no numbers on the keys or in the cycle; 1 is the space, 0's place cycles the filter
 const KEYPAD = [['1', 'Space'], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['del', 'Delete'], ['filter', 'Filter'], ['clr', 'Clear']];
 const keyAct = (a) => TA(/^\d$/.test(a) ? `zzs.k.${a}` : `zzs.${a}`);
 const ITEM_PER = 5;
@@ -1046,7 +1046,7 @@ const roundBtn = (x, y, d, icon, click, main, can = true) => {
   // KNOWLEDGE 8g round 12) the disc is a graphicElement under a button without a background instead: exactly the
   // same place and size, the button is the touch target.
   // Round 13: play / pause / previous / next stay pictures (the standard solid glyphs): the font's own transport
-  // glyphs carry a thin ring, which looked wrong inside the amber disc (Daniel, 15 Dec). Only power uses the glyph.
+  // glyphs carry a thin ring, which looked wrong inside the amber disc (the owner, 15 Dec). Only power uses the glyph.
   // Round 13: the native disc (edgeRadius = d / 2) draws as a barrel, not a circle, so power is a picture as well.
   if (false && main && withShapes() && !RINGED.has(icon)) {
     const fill = can ? c.amber : c.surface2, ink = can ? c.amberInk : c.ink3, g = icon === 'power' ? 'powerbig' : icon;
@@ -1181,7 +1181,7 @@ const SCREENS = {
       ...(HAS.ma ? npPills().map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(NP_BTN[NP_BUTTONS[i]][2]) })) : [])
     ],
     // BACK key: the Apple TV's back while this shows the TV, else back a screen (zzbk.np); the header arrow always leaves
-    // 16 Dec, `native` (Daniel, option A): the BACK key is always screen back here, on the remote itself (localBack);
+    // 16 Dec, `native` (the owner, option A): the BACK key is always screen back here, on the remote itself (localBack);
     // the Apple TV's back stays on Home and on the Apple TV screen. MENU is unchanged.
     keys: { ...VOLKEYS, CHUP: { p: TA('zznext') }, CHDOWN: { p: TA('zzprev') }, ...(withNative() ? {} : { BACK: { p: TA('zzbk.np') } }), MENU: { p: TA('zzmn.np') } },
     header: (c) => `<textView x="370" y="0" height="70" width="100" alignment="Right" font="${hv()}" textColor="${A(c.ink2)}" text="[[kvol]]"/>`,
@@ -1248,7 +1248,7 @@ const SCREENS = {
     header: (c) => `<button x="380" y="0" height="70" width="100" frameColor="#00000000" onClick="${esc(TA('zzpower'))}" icoFont="ico28" icoChar="#${fwGlyph('power', 'ico28')}" icoColor="${A(c.ink1)}" activeIcoColor="${A(c.ink2)}"/>`,
     live() {
       const c = T(), tv = tvNow(), els = [], pend = tv.pending;
-      // 20 Dec (Daniel: "looks like it's floating"): TV power moved into the header, where Home has its gear
+      // 20 Dec (the owner: "looks like it's floating"): TV power moved into the header, where Home has its gear
       // round 17, `heroart`: off (or showing art), the Frame itself, drawn (one static picture, fetched once)
       if (HERO2() && !tv.on && ha.connected) els.push(ib(116, 6, 248, 248, [{ o: 'svg', s: frameSvg(14, 62, 220, 'af') }], TA('zzpower'), { ph: 'TV', p: true, page: true })); // 19 Dec: opaque (a smaller picture class): the 300 kB see-through one was never fetched after a reload // 17 Dec: no wall square behind it (it showed as a box above the Frame)
       else els.push(ib(116, 6, 248, 248, art(tv.art, 0, 0, 248, 14, ha.connected ? 'tv' : 'offline', c, tv.isIcon ? { ic: true, r: 50 } : wholeArt(tv.art)), TA(tv.on ? 'zza.play' : 'zzpower'), { p: true, ph: 'TV', page: true })); // page: 20 Dec, black corners round an app icon
@@ -1490,7 +1490,7 @@ const SCREENS = {
     live() {
       const c = T(), off = !npState().ok, ready = searchReady(), p = SR.page(), els = [];
       // what the first row says when there is nothing to show
-      // 20 Dec (Daniel: the instructions started after the cover's place): what the screen says when it shows no
+      // 20 Dec (the owner: the instructions started after the cover's place): what the screen says when it shows no
       // results goes in the centred line at its foot; the rows stay empty
       const say = off ? MUSIC_OFF.slice(1).join(' - ') : SR.empty() ? (p.rows.length ? 'Recent - or type: ABC twice for B' : 'Press ABC twice for B - Space for a space')
         : SR.pending() ? 'Searching your library and Spotify...' : !p.rows.length ? 'Nothing found - check the spelling' : null;
@@ -1499,7 +1499,7 @@ const SCREENS = {
         const title = it ? it.name : '', sub = it ? [SEARCH_KIND[it.type], it.sub, row.lib ? '' : it.from || 'Spotify'].filter(Boolean).join(' - ') : '';
         const pic = it ? art(it.image, 0, 0, 72, it.type === 'artist' ? 36 : 10, it.type === 'radio' ? 'radio' : 'music', c) : [];
         // as a list row: the cover is the picture and the touch target, the words native text beside it
-        // 20 Dec (Daniel: the blank boxes don't look great): no grey cards, and no colour of ours at all. A page-coloured
+        // 20 Dec (the owner: the blank boxes don't look great): no grey cards, and no colour of ours at all. A page-coloured
         // box still showed (photo, 20 Dec): the remote's page is not exactly the colour we send it. Elements without a
         // backgroundColor are painted with the remote's own screen colour (KNOWLEDGE round 15d: texts on the page show no
         // box), and the cover is a 4-byte picture whose empty place and rounded corners are transparent (no see-through
@@ -1915,12 +1915,12 @@ if (uiOptions().has('overtest')) {
     }
   };
 }
-// Option word `fwinfo` (17 Dec, Daniel: "the firmware version instead of the test screen when holding HOME"): every
+// Option word `fwinfo` (17 Dec, the owner: "the firmware version instead of the test screen when holding HOME"): every
 // build says 0.53.8, so the screen shows which server answers, what it offers, what the remote last downloaded and
 //   Wi-Fi (v5, v3w): the median ping to the remote, measured while the screen is open; the low-latency policy answers
 //     in a few ms, the stock power save in ~60-150 ms
 // Held HOME on Home opens it (instead of the overlay test). The server reads data/brain/fw-served.json (brain.js).
-// 19 Dec, Daniel: a switch for the remote's brain radio (JN5168) on this screen. data/brain/radio = on | off (default
+// 19 Dec, the owner: a switch for the remote's brain radio (JN5168) on this screen. data/brain/radio = on | off (default
 // off: the brain is unplugged). brain.js writes it into gui_xml's appConfig as neeolink="true|false"; firmware v7
 // (docs/FIRMWARE-V7.md) skips the 10 s "Keepalive timeout, resetting JN" while it is false. Pairing turns the radio
 // flag back on inside the remote by itself. Changing it asks the remote to reload (data/brain/reload-now).
@@ -1941,7 +1941,7 @@ export function radioSet(on) {
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
 }
-// ── About (20 Dec, Daniel) ───────────────────────────────────────────────────────────────────────────────────────
+// ── About (20 Dec, the owner) ───────────────────────────────────────────────────────────────────────────────────────
 // The brain's own About screen (systeminfo) listed the brain's version, hostname and IP: wrong once a server stands in
 // for it. brain.js swaps it for this one: the remote's facts (live variables the firmware fills in: [[tr2.*]], the
 // guiClock), the firmware build last served, and the server's version, address, mode and start time. Generic: nothing
@@ -1967,7 +1967,7 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   const open = /^<screen[^>]*>/.exec(orig)?.[0] ?? '<screen type="Custom" id="systeminfo">';
   const keys = (orig.match(/<key\b[^>]*\/>/g) ?? []).join('');
   const region = /text="WIFI REGION: "[^>]*\/>\s*<textView[^>]*text="([^"]*)"/.exec(orig)?.[1] ?? '';
-  // 21 Dec (Daniel: About said "Patched v12" while the remote ran v10): the build the remote RUNS (data/brain/fw-running,
+  // 21 Dec (the owner: About said "Patched v12" while the remote ran v10): the build the remote RUNS (data/brain/fw-running,
   // kept by fwauto from its reported version), not the last one served (fw-served.json, which a failed install changes)
   let fw = 'Stock'; try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); if (b && b !== 'stock') fw = `Patched ${b}`; } catch { /* not known yet */ }
   const when = lf(STARTED_AT, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
@@ -2029,7 +2029,7 @@ if (uiOptions().has('fwinfo')) {
       // 17 Dec, first v5 reading on the device: median 31-76 ms (v3: ~105 ms average), not the few ms hoped for
       const where = existsSync('/.dockerenv') ? 'NAS (prod)' : 'Dev box';
       const row = (y, k, v, col = c.ink0) => [nt(P, y, 448, 22, k, 'geist15', c.ink2), nt(P, y + 22, 448, 30, v, 'geist22', col)];
-      // 19 Dec, Daniel: the see-through picture and the "every build says 0.53.8" line taken off this screen
+      // 19 Dec, the owner: the see-through picture and the "every build says 0.53.8" line taken off this screen
       return [
         ...row(8, 'Server', where),
         ...row(76, 'Firmware offered', offered ? `${offered}${crc ? `  crc ${crc}` : ''}` : 'stock (patching off)'),
@@ -2332,7 +2332,7 @@ export const uiPopups = () => (SMART_KEYS ? nightPopup(T()) : '') + (VOLBAR ? vo
 // hides it before a jump of its own, and the whole popup is one button that hides it when touched.
 const VOL_POPUP = 'zVol';
 function volPopup(c) {
-  // 17 Dec redesign (Daniel: "make this look nicer"): a dark card with a thin edge, the speaker's name and its state on
+  // 17 Dec redesign (the owner: "make this look nicer"): a dark card with a thin edge, the speaker's name and its state on
   // one line, the number large on the left, and a clear track with the quieter/louder glyphs at its ends
   const bg = mix(c.bg, '#000000', 0.35), edge = mix(c.ink0, bg, 0.82), trough = mix(c.ink0, bg, 0.84), W = 440, H = 200;
   const tv = (x, y, w, h, font, col, text, al = 'Left') => `<textView x="${x}" y="${y}" height="${h}" width="${w}" alignment="${al}" font="${font}" backgroundColor="${A(bg)}" textColor="${A(col)}" text="${text}"/>`;
@@ -3263,7 +3263,7 @@ export function uiAction(id) {
     }
     return true;
   }
-  // 22 Dec (Daniel: "on Home ... it was controlling the Apple TV"): OK on Home's Apple TV place opens the Apple TV screen
+  // 22 Dec (the owner: "on Home ... it was controlling the Apple TV"): OK on Home's Apple TV place opens the Apple TV screen
   // natively, and the same press then reaches that screen's OK key (zza.ok 2-9 ms after zzon.atv, seen 19-22 Dec), which
   // pressed select on the Apple TV. An Apple TV OK within 150 ms of opening its screen is that press: dropped.
   if (id === 'zza.ok' && S.openedAt?.name === 'atv' && Date.now() - S.openedAt.at < 150) { logger('zza.ok right after opening the Apple TV screen: the opening press, not sent'); return true; }
@@ -3273,7 +3273,7 @@ export function uiAction(id) {
     if (SCREENS[verb]) here(verb);
     const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
     if (tvCtx) { if (throttle('atv.home', 300)) exec('atv:home'); }
-    else if (verb === 'home' && SCREENS.atv) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, Daniel: MENU on Home opens the TV, not Lights
+    else if (verb === 'home' && SCREENS.atv) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, the owner: MENU on Home opens the TV, not Lights
     else if (verb === 'np' && withNative() && SCREENS.queue) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
     return true;
   }
@@ -3366,10 +3366,10 @@ export function uiAction(id) {
       if (verb === 'relax') { const r = SCENES.find((x) => /relax/i.test(x.name)) ?? SCENES[0]; if (r && throttle('h.relax', 1500)) { S.scene = { id: r.id, until: Date.now() + 6000 }; exec(`scene:${r.id}`); say(`${r.name} scene on`); } return true; }
       if (verb === 'play') {
         const tv = atvNow(), np = npState(), go = (to) => { if (SCREENS[to]) S.backPush = { id: `z${to}`, at: Date.now(), fwd: true, from: S.cur }; };
-        if (tv.on && (np.tv || !np.playing)) go('atv'); /* the TV is the hero: OK opens its remote (19 Dec, Daniel: open only, no play / pause) */
+        if (tv.on && (np.tv || !np.playing)) go('atv'); /* the TV is the hero: OK opens its remote (19 Dec, the owner: open only, no play / pause) */
         else if (heroState(np, tv).kind === 'greet' || (!HAS.music && !tv.on)) go('lights'); /* round 16, adaptive: the lights hero opens Lights (Phase 3: and in a house without music) */
         else if (HERO2() && !tv.on && tv.display === 'art' && !np.playing) go('atv'); /* round 17, heroart: the Frame hero opens the TV screen */
-        else go('np'); /* 19 Dec (Daniel): music opens Now Playing, no play / pause */
+        else go('np'); /* 19 Dec (the owner): music opens Now Playing, no play / pause */
       }
       else if (verb === 'chu' || verb === 'chd') {
         // CH+ / CH-: the TV's fast forward / rewind while it is the hero; else (home.ch) the next / previous track, or

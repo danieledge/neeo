@@ -188,7 +188,7 @@ The stock `ShouldDraw` touches only r0, r2 and r3. C3 uses only those, so a call
 
 ---
 
-## 6. Install and revert (not done; for Daniel)
+## 6. Install and revert (not done; for the owner)
 
 Install:
 1. Put `v4` in `data/brain/fw-patch`.

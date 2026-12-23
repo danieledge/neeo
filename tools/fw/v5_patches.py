@@ -27,7 +27,7 @@ import json, sys
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB, CS_MODE_MCLASS
 
 BASE = 0x080E0000
-IMG = '/home/daniel/www/neeo/data/firmware/stock/neeo_release.bin'
+IMG = __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'data/firmware/stock/neeo_release.bin')
 if '--image' in sys.argv:
     IMG = sys.argv[sys.argv.index('--image') + 1]
 

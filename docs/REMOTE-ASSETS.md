@@ -333,7 +333,7 @@ The JFFS2 filesystem is large (16 MB, about 1.7 MB used by the three firmware fi
 
 ## 10. PoC: a patched app image with our fonts and icons (built 2026-12-15, NOT flashed)
 
-Daniel asked for the proof of concept of option C. It is built, checked offline and wired into the server behind a switch that is **off**. The remote has not been offered it; nothing below has run on the device.
+The owner asked for the proof of concept of option C. It is built, checked offline and wired into the server behind a switch that is **off**. The remote has not been offered it; nothing below has run on the device.
 
 ### 10.1 What it is
 
@@ -383,7 +383,7 @@ Daniel asked for the proof of concept of option C. It is built, checked offline 
 - From this machine only: `curl 'http://127.0.0.1:3000/<hash>/neeo.xml?zzfwpatch=1'` shows what the remote would get.
 - **Test screen:** option word `fwfont` in `data/brain/ui-options` (off) declares the seven font styles and adds the static screen `zfwfont` (`src/fwfont.js`): the four text faces next to stock `normal`, all `ico28` and `ico40` glyphs, the discs, one disc with a glyph on top, four redrawn stock glyphs. Hold HOME on Home to open it; BACK or HOME leaves. With `fwfont` the remote loads all seven fonts (six 32 768-byte slots, one 65 536). Without the word, gui_xml is unchanged (checked: the output with the word minus the three additions equals the output without).
 
-### 10.5 Supervised flash (Daniel present; nothing here has been done)
+### 10.5 Supervised flash (the owner present; nothing here has been done)
 
 Before: `cd ~/www/neeo && python3 tools/fw/rebuild_stock.py data/firmware/stock/*.bin && python3 tools/fw/verify_poc.py && npm test`, and the `?zzfwpatch=1` preview above. (`build_poc.py` rebuilds the image; run `verify_poc.py` after it or the server refuses the file.)
 

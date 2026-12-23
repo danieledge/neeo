@@ -67,7 +67,7 @@ export function newSceneKey(raw, name) {
   const keys = new Set((raw.house_scenes ?? []).map((s) => s.key));
   for (let i = 1; ; i++) { const k = i === 1 ? base : `${base}_${i}`; if (!keys.has(k)) return k; }
 }
-/** A house scene that does one press action: how a new button of the scene row gets any action (Daniel: every button
+/** A house scene that does one press action: how a new button of the scene row gets any action (the owner: every button
  *  stays fully flexible). */
 export function sceneFor(raw, name, icon, a) {
   const sc = { key: newSceneKey(raw, name), name, ...(icon ? { icon } : {}) };

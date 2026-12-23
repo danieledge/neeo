@@ -1,7 +1,7 @@
 # find function start (push {..., lr}) before a literal pool address, and disassemble through
 import sys,struct
 sys.argv_keep=sys.argv
-exec(open('/home/daniel/www/neeo/tools/fw/thumbdis.py').read().rsplit('dis(int',1)[0])
+exec(open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'tools/fw/thumbdis.py')).read().rsplit('dis(int',1)[0])
 def refs_code(lit):
     # find ldr pc-relative instructions loading literal at addr lit
     out=[]

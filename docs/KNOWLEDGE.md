@@ -1,11 +1,11 @@
 # NEEO revival: what we know (2026-12-13)
 
-Everything learned so far about bringing Daniel's original NEEO remote and brain back as a living room controller for Home Assistant and Music Assistant. The README covers how to run the project; this file covers why it is built this way and the facts it depends on.
+Everything learned so far about bringing the owner's original NEEO remote and brain back as a living room controller for Home Assistant and Music Assistant. The README covers how to run the project; this file covers why it is built this way and the facts it depends on.
 
 > **For newcomers:** this is the author's log. Addresses, SSIDs, VLANs, users and file paths in it (for example sections 11 and 14) are his house, not defaults: use [SETUP.md](SETUP.md) to set up your own. (Owner decision pending: move the house specifics to a private file before the repo is made public.)
 
 Confidence labels:
-- **Verified:** tested here against Daniel's own systems.
+- **Verified:** tested here against the owner's own systems.
 - **Documented:** taken from a primary source, such as code or a datasheet.
 - **Reported:** from a single community source, not yet tested here.
 
@@ -15,10 +15,10 @@ Confidence labels:
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-13 | **Replace the brain's software with our own server.** Use neither the stock NEEO UI nor the SDK. | Daniel wants a rich, Car Thing-like controller. The SDK only offers NEEO's stock widgets. |
-| 2026-12-13 | **No IR.** Everything is controlled over IP through Home Assistant and Music Assistant. | Daniel has no need for IR. |
+| 2026-12-13 | **Replace the brain's software with our own server.** Use neither the stock NEEO UI nor the SDK. | the owner wants a rich, Car Thing-like controller. The SDK only offers NEEO's stock widgets. |
+| 2026-12-13 | **No IR.** Everything is controlled over IP through Home Assistant and Music Assistant. | the owner has no need for IR. |
 | 2026-12-13 | **Never rely on the NEEO phone app.** | The app is gone or unsupported. |
-| 2026-12-13 | **Main screens:** music (Music Assistant, living room Sonos) and the Apple TV. **Secondary:** lights and cameras, with a popup when the doorbell rings. | Daniel's brief. |
+| 2026-12-13 | **Main screens:** music (Music Assistant, living room Sonos) and the Apple TV. **Secondary:** lights and cameras, with a popup when the doorbell rings. | the owner's brief. |
 | 2026-12-13 | **Build offline first:** the engine, the screens and a browser simulator. The remote's own screen format (gui_xml) waits until a real file can be captured from the brain. | The brain is unplugged, and the format is only partly documented. |
 
 ## 2. Status of the hardware and platform
@@ -98,11 +98,11 @@ Documented by the custom-brain project's `docs/HARDWARE.md` §3; not yet tested 
 - **For first pairing or re-pairing: yes.** That includes a remote reset or changed Wi-Fi credentials. Only the brain's radio can hand over Wi-Fi details and an address.
 - **Afterwards: probably not.** The remote reconnects over Wi-Fi to its stored IP or hostname. If our server takes over the old brain's IP or advertises its hostname, the remote should connect with no brain at all. That would leave updates pull-only (no push).
 - **For live push** (now playing, doorbell popup without a pull): the brain's radio is needed. It would have to be rooted to run a small push sender, or replaced by an 802.15.4 USB stick. The stick is feasible, but the JN5168 link-layer security hasn't been reverse-engineered yet.
-- **Open question for Daniel:** has the Wi-Fi password changed since the NEEO was last used? If so, the remote has to pair again through the brain.
+- **Open question for the owner:** has the Wi-Fi password changed since the NEEO was last used? If so, the remote has to pair again through the brain.
 
 ## 5. The `gui_xml` screen format
 
-Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet seen a real file:** capture one from Daniel's brain (`GET :3000/projects/home/tr2/gui_xml`).
+Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet seen a real file:** capture one from the owner's brain (`GET :3000/projects/home/tr2/gui_xml`).
 
 - Root `<doc>`, containing:
   - `<keypadMapping>`: hardware key codes, `longPressDelay`, `repeat`.
@@ -1139,7 +1139,7 @@ back. What they showed, what the firmware really does (read from `data/firmware/
 - **Polish pass, per screen** (all behind `native`; cards only with `overtext`):
   - Headers: date and header values in `geist18` ink1 (was geist15 ink2). Text buttons `geist22`, pills and
     glyph-over-label buttons `geist18`. Nothing under `geist15`.
-  - Home ("Mix 1", Daniel's choice of 15 Dec out of four alternatives; `build/previews/home-mix.png`): hero card
+  - Home ("Mix 1", the owner's choice of 15 Dec out of four alternatives; `build/previews/home-mix.png`): hero card
     336 x 132 with a 100 px cover inside and the 104 px round play / pause beside it; eyebrow + PLAYING (amber) /
     PAUSED once; title Bricolage 28 on one line when it fits (then artist and album under it), else Geist 22 on two
     (then one line). Then five rows of 72 px, 8 px apart (`homeRow()`): TV (368 wide, with a separate 72 px power
@@ -1249,7 +1249,7 @@ back. What they showed, what the firmware really does (read from `data/firmware/
   the row that was touched: Library opened by touching its row while the focus was on the hero gives Home k 0, and
   the "correction" pulled the focus from the Library row to the hero. A touch is not reported, so the row is never
   known for sure; the usual parent row (gui_xml) is the landing.
-- **Option A (Daniel): Now playing's BACK key is screen back, on the remote itself**, with `native` (as its header
+- **Option A (the owner): Now playing's BACK key is screen back, on the remote itself**, with `native` (as its header
   arrow, `zzbl.np`); the Apple TV's back stays on Home and the Apple TV screen. Its foot says "Menu: Apple TV home"
   while it shows the TV. No screen of ours waits for a poll on BACK any more.
 - Checks: all five modes pass. `identity.mjs` compares against the pre-round `ui.js` / `brain.js` / `fwfont.js` with
@@ -1480,7 +1480,7 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 
 **Field result, 2026-12-15 (supersedes the install steps above where they differ).** The same-version manifest path does NOT install the app: CheckIntegrity (0x081083b4) cksums the files in `/flash` (`/flash/image`, `/flash/recovery`, `/flash/bootloader`), not the running code. With `fw-patch` on, the remote downloaded the patched app to `/flash/image` at 20:06 and then stopped (recovery version and bootloader CRC matched, so no flashing, no flag, no restart). The bootloader installs `/flash/image` only on (a) the update-pending flag at backup SRAM 0x40024000, set only by the app's `Upgrade` path when the manifest VERSION differs, (b) a CRC-bad installed app, or (c) the bootloader menu's OK key. **Working install procedure (done 20:28 UTC, remote docked, 87 %):** hold POWER 15 s until off, press POWER + MUTE together, "NEEO Bootloader" menu, press OK (never MENU). It reinstalled the patched app from `/flash/image`; the Home header `#e06d` then showed the Lucide cog. **Revert:** `echo off > data/brain/fw-patch`, restart the remote (it re-downloads stock into `/flash`, nothing flashed), then the same POWER + MUTE, OK sequence installs stock. `blversion=0.0.1` in the remote's requests is an app/bootloader version-field mismatch (app reads 0x418, bootloader writes 0x41a), not meaningful. The real brain's manifest over the radio may also restore stock in `/flash/image` by itself (harmless until the next OK).
 
-**2026-12-16, v2 installed (Daniel confirmed: Apps logos visible).** fw-patch `v2` (crc 0xce2af7cf). Sequence: switch to v2, restart the remote on the dock (it downloads all three files, gate passed, then "reconnecting"), bootloader menu OK ("starting upgrade process"), back up in about a minute. The two restarts within two minutes tripped the crash guard, which set `data/brain/mode` to `relay` and served the stock interface; set back to `ours` and Reload. ui-options now `warmup icons shapes jpeg rgb3 native overtext applogos`. Same day: the server still pointed at the old Apple TV bridge address (127.0.0.1:5181) after the bridge moved to prod (172.24.1.34:5181), so TV power-on failed ("wait a moment", back to art); fixed in src/atv.js.
+**2026-12-16, v2 installed (the owner confirmed: Apps logos visible).** fw-patch `v2` (crc 0xce2af7cf). Sequence: switch to v2, restart the remote on the dock (it downloads all three files, gate passed, then "reconnecting"), bootloader menu OK ("starting upgrade process"), back up in about a minute. The two restarts within two minutes tripped the crash guard, which set `data/brain/mode` to `relay` and served the stock interface; set back to `ours` and Reload. ui-options now `warmup icons shapes jpeg rgb3 native overtext applogos`. Same day: the server still pointed at the old Apple TV bridge address (127.0.0.1:5181) after the bridge moved to prod (172.24.1.34:5181), so TV power-on failed ("wait a moment", back to art); fixed in src/atv.js.
 
 **2026-12-16, v3 built and verified, not served.** `data/firmware/v3/` (crc `0x3b1613b5`) = v2 + five code patches: picture pacing 300 → 20 ms (P1), guidata poll queue every 400 ms tick (P2a), first poll after a key at +200 ms (P3), no 1 s sleep after a good brain ping on reconnect (P5), reconnect wait in 50 ms steps (P6). ROMFS and version are v2's. The firmware gate (`src/fwpatch.js`) now allows code differences, but only at the five sites pinned in `CODE_PATCHES.v3`. `tools/fw/build_v3.py`, `verify_v3.py` (23/23), `npm test` 22/22. Install: fw-patch `v3`, restart the server, restart the remote on the dock, then bootloader menu (POWER 15 s, POWER + MUTE, OK). Revert: fw-patch `v2` and the same steps. Details and the research behind it: `FIRMWARE-V3.md`.
 
@@ -1545,7 +1545,7 @@ byte-identical to before (checked: `identity` for off, on and the v2 word set).
   tried on the remote. To try: Home in the evening, ring test (Protect app), a scene, MUTE held, POWER held.
 
 ### 2026-12-17: Home's fourth scene button is Restore, not Night
-Daniel: Night turned everything off from a one-press shortcut. The button is now **Restore** (icon `refresh`): it runs
+The owner: Night turned everything off from a one-press shortcut. The button is now **Restore** (icon `refresh`): it runs
 HA `script.apply_downstairs_scene` ("Downstairs: Apply Current Mode Scene"), which puts the downstairs lights back to
 the scene the house mode (day / evening / night) calls for. Defined in git-ignored data/config.yaml `house_scenes` (example in
 config.example.yaml); `HOME_SCENE_ROW` ends in `restore`. The Night scene stays only behind the POWER-held question.
@@ -1778,7 +1778,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   with its power button and the others are 2 x 2 tiles. `src/ui/layout.js` computes the places and the focus stops
   once (hero, rows, the four scene places when any room has a scene row); the parents of TV / Now playing / Library /
   Lights / Cameras / Rooms, PREDICT_TO and the scene stops' twins (`instantOf`) come from it (`stopOf(kind)`,
-  `sceneStop0`). Daniel's rows (tv, music, library, lights, cameras) give exactly the old layout.
+  `sceneStop0`). The owner's rows (tv, music, library, lights, cameras) give exactly the old layout.
 - **Home's code** moved to `src/ui/home.js` (`homeScreen(kit)`: ui.js hands it the drawing helpers and state it uses;
   it returns the screen and the hero helpers ui.js still needs). The rest of ui.js is unsplit (see the plan).
 - **Labels.** `apple_tv.name` (default "Apple TV") and `tv.name` (default "TV"); `TV_NAME` is the one the screens say
@@ -1861,7 +1861,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 - **The brain.** Only the pairing button contacts a brain, only on a press, at most once every 3 s, to an IPv4
   address the user typed, and it is logged.
 - **`/api/action` (the simulator's), decision: not changed; proposal.** It can change the house, but so can the
-  remote's own unauthenticated channels (UDP 3201, `:3000/shorturl`), and Daniel's dev workflow drives it from the dev
+  remote's own unauthenticated channels (UDP 3201, `:3000/shorturl`), and the owner's dev workflow drives it from the dev
   box. Requiring the admin login would add friction without closing the house to the LAN. What is worth doing: its
   body parser accepts any content type, so a web page on any site could POST to it from a browser on the LAN
   (`no-cors`, text/plain). Proposal: refuse a POST whose Origin is present and is not this server (tools and curl send
@@ -1990,7 +1990,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   two publishers would overwrite each other's retained states. Config `ha_sensors { enabled, prefix (neeo),
   discovery_prefix (homeassistant) }`. Checked 23 Dec: the login connects to the broker (connect only, nothing
   published).
-- **Flows are Home Assistant's** (Daniel, 23 Dec: "a button just executes something in HA"). Two ways:
+- **Flows are Home Assistant's** (the owner, 23 Dec: "a button just executes something in HA"). Two ways:
   - `{ do: ha, service, entity }` scene steps, from an allow-list (`HA_STEP_SERVICES` in `src/settings.js`, checked at
     load and again in controller.js `housePlan`): scene.turn_on, script.turn_on, **automation.trigger, button.press,
     input_button.press** (new), light.turn_on / turn_off, switch.turn_on / turn_off, media_player.media_pause. Never

@@ -121,7 +121,7 @@ licence before taking any code later.
   Now playing widgets beyond the button row, the Speakers screen showing groups.
 - **Phase 3:** new widget types (sliders, an entity tile), several pages of Home.
 
-## Decisions for Daniel
+## Decisions for the owner
 
 - New buttons are stored as house scenes (one step or an event); is that the shape you want, or a `buttons:` section?
 - Home only for key mapping in phase 1; arrows and OK long press only; POWER short only.

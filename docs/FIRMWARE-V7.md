@@ -129,7 +129,7 @@ OFF:
 
 ---
 
-## 6. Install and revert (not done; for Daniel)
+## 6. Install and revert (not done; for the owner)
 
 Install (same steps as v5/v6):
 1. Put `v7` in `data/brain/fw-patch`.

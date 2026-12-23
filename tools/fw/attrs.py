@@ -1,5 +1,5 @@
 import struct,re,collections
-d=open('/home/daniel/www/neeo/data/firmware/stock/neeo_release.bin','rb').read()
+d=open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'data/firmware/stock/neeo_release.bin'),'rb').read()
 BASE=0x080E0000
 # all C strings identifier-like in GUI area
 strs={}

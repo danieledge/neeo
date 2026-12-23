@@ -1,6 +1,6 @@
 import sys,struct,re
 BASE=0x080E0000
-d=open('/home/daniel/www/neeo/data/firmware/stock/neeo_release.bin','rb').read()
+d=open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'data/firmware/stock/neeo_release.bin'),'rb').read()
 for name in sys.argv[1:]:
     for m in re.finditer(re.escape(name.encode())+b'\0',d):
         o=m.start()

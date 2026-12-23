@@ -112,11 +112,11 @@ export function homeScreen(k) {
   /** The hero's state: { kind, bg ops, headline, line, button }. */
   function heroState(np, tv) {
     const c = T(), tvHero = tv.on && (np.tv || !np.playing), ctx = homeContext(tv, np);
-    // 19 Dec (Daniel): playing = the greeting's sky (same colours by day and by night) without the sun or moon, the
+    // 19 Dec (the owner): playing = the greeting's sky (same colours by day and by night) without the sun or moon, the
     // cover on it; it was a blurred, darkened copy of the cover
     const backdrop = (u, opt = {}) => [{ o: 'svg', s: skySvg() }, ...(u ? [{ o: 'im', u, x: 16, y: 16, w: 100, h: 100, r: 10, ...opt }] : [])];
     if (doorActive()) return { kind: 'door', head: 'Someone at the door', line: `Rang ${ago(door.ringAt).replace('Today', 'today')}`, btn: ['camera', 'Look', GO(DOOR_SCREEN), true], click: GO(DOOR_SCREEN) };
-    // 17 Dec (Daniel): with nothing playing and the TV off, no button: a greeting by the time of day and the lights' state;
+    // 17 Dec (the owner): with nothing playing and the TV off, no button: a greeting by the time of day and the lights' state;
     // a touch (or OK) opens Lights
     const greeting = () => {
       const hr = process.env.NEEO_GREET_HOUR ? +process.env.NEEO_GREET_HOUR : new Date().getHours(), on = LIGHTS.filter((l) => lightPct(l) > 0).length, sc = activeScene(); // NEEO_GREET_HOUR: preview another time of day
@@ -126,7 +126,7 @@ export function homeScreen(k) {
       // crescent moon and stars (liked on the device), day = the wall tablet's slate sky with the amber sun. Never orange
       // on the slate page (it clashed), and each banner fades within one hue (warm-to-slate banded green and pink).
       // Colours: theme.js `hero`.
-      // 21 Dec (Daniel: "why does good afternoon have a moon?"): the sun or the moon now follows the same clock as the
+      // 21 Dec (the owner: "why does good afternoon have a moon?"): the sun or the moon now follows the same clock as the
       // words (moon and stars from 18:00 to 05:00), not the theme: in December the sun sets near 16:00 and the banner said
       // Good afternoon under a moon. The sky's colours still follow the theme.
       const sky = skySvg()
@@ -142,7 +142,7 @@ export function homeScreen(k) {
       const live = tv.playing;
       return { kind: 'tv', bg: backdrop(tv.art, tv.isIcon ? { ic: true, r: 22 } : wholeArt(tv.art)), head: tv.title || TV_NAME, line: tv.sub || (tv.app && tv.app !== tv.title ? tv.app : tv.idle ? 'Nothing playing' : TV_NAME), btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), true], art: !!tv.art }; // the picture takes the touch, not the round button: a touch opens the TV screen
     }
-    if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (Daniel): art mode shows the greeting; the TV row already says Art mode
+    if (false && !tv.on && tv.display === 'art' && !np.playing) { // 19 Dec (the owner): art mode shows the greeting; the TV row already says Art mode
       const p = tvExtra.painting;
       return { kind: 'frame', bg: [{ o: 'svg', s: wallSvg(448, HERO_H) }, { o: 'svg', s: frameSvg(14, 30, 112) }], head: 'Art mode', line: p?.title ? `The Frame - ${p.title}` : 'The Frame', btn: ['power', 'Turn on', TA('zzpower'), ha.connected], art: true, click: GO('zatv') };
     }
@@ -151,7 +151,7 @@ export function homeScreen(k) {
     return { kind: 'music', bg: backdrop(np.art), head: np.title || (np.ok ? 'Nothing playing' : 'Music is offline'), line: np.title ? [np.artist, live ? null : 'paused'].filter(Boolean).join(' - ') : np.ok ? (HAS.ma ? 'Pick from the library' : 'Start it from its app') : 'Reconnecting...', btn: [live ? 'pause' : 'play', live ? 'Pause' : 'Play', TA('zzh.play'), np.ok], art: !!np.art };
   }
 
-  const HERO_BTN = { x: 376, y: 8 + (132 - 72) / 2, d: 72 }; // 19 Dec (Daniel): no label under the circle; the circle centred in the 132 px hero, 16 px to the right
+  const HERO_BTN = { x: 376, y: 8 + (132 - 72) / 2, d: 72 }; // 19 Dec (the owner): no label under the circle; the circle centred in the 132 px hero, 16 px to the right
   function heroArtCard(np, tv) {
     const c = T(), h = heroState(np, tv), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 448 - 24) - x, click = h.click ?? TA('zzh.play');
     const bg = h.kind === 'door'
@@ -174,7 +174,7 @@ export function homeScreen(k) {
    *  the glyph is the button and the words stand on the page. */
   function homeRow(y, w, glyph, name, state, on, click, fg) {
     const c = T(), ov = overText(), nx = ov ? 88 : 104, nw = Math.min(fwTextWidth('geist22', asc(name)) + 8, w - 150), sx = nx + nw + 12, sw = P + w - 46 - sx;
-    // 23 Dec (Daniel: "no flash"): a press leaves the row as it is (it was the amber-tinted lit fill round the text)
+    // 23 Dec (the owner: "no flash"): a press leaves the row as it is (it was the amber-tinted lit fill round the text)
     return [...under(P, y, w, 72, click, 14, c.surface),
       ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.surface, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
       vmark(ov ? 26 : 94, y + 20, 32, on, ov ? c.surface : undefined),
@@ -296,7 +296,7 @@ export function homeScreen(k) {
           const can = tvHero || np.ok;
           els.push(roundBtn(360, 8 + (HERO_H - 104) / 2, 104, live ? 'pause' : 'play', TA('zzh.play'), true, can));
         }
-        // Phase 3: the rows the config lists (home.rows), in its order, where src/ui/layout.js puts them; Daniel's house
+        // Phase 3: the rows the config lists (home.rows), in its order, where src/ui/layout.js puts them; the owner's house
         // (tv, music, library, lights, cameras) draws exactly as before
         const lightsOn = LIGHTS.filter((l) => lightPct(l) > 0).length;
         for (const r of HL.rows) {

@@ -267,7 +267,7 @@ reported). v15 goes the same way:
    - the Protect env values (§7);
    - the Low RTSP stream switched on for each camera.
 
-## 7. What Daniel has to do
+## 7. What the owner has to do
 
 **In Protect, for each camera:** open the camera, then Settings, then Advanced, then RTSP, and switch on **Low**. This
 has not been checked or changed from here. `live.js` logs "RTSP is off for its Low quality stream" for any camera that

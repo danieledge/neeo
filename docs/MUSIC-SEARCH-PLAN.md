@@ -8,7 +8,7 @@
 > library matching of the exact letters). Tried and dropped: an English letter-pair model to guess letters, and a
 > dictionary from popular Spotify playlists.
 >
-> **20 Dec, later (Daniel chose them):** the names found guide the typing (`smart` in createSearch). Each key's
+> **20 Dec, later (the owner chose them):** the names found guide the typing (`smart` in createSearch). Each key's
 > letters that continue the word being typed come first in its cycle and show in capitals on the key ("ghI" after BR;
 > the order is fixed at a key's first press), three suggested words finish the word (a tap puts it in with a space),
 > and before a key the rows show recent search picks (data/brain/search-recent.json) then recently played. Three
@@ -16,7 +16,7 @@
 
 # Music search on the remote: plan (20 Dec), built 20 Dec
 
-**Status: built** (Daniel approved the plan with two decisions: T9 over the library plus Music Assistant's search
+**Status: built** (the owner approved the plan with two decisions: T9 over the library plus Music Assistant's search
 after a pause; the Search entry on Library). Checked offline only (unit tests, snapshots, previews from made-up data)
 and with read-only calls to the real Music Assistant; **not yet tried on the remote**. What was built, and where it
 differs from the plan below, is in "As built" at the end.

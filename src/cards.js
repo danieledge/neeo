@@ -132,7 +132,7 @@ export function render(hash) {
         clog(`${hash} ${c.w}x${c.h} ${fmt} ${z.length} B, decoded ${specBytes(c)} B instead of ${c.w * c.h * 4}`);
       };
       if (c.q === 'j') {
-        // big pictures (hero, album backdrop): fewer block artefacts. 21 Dec (Daniel): 80, was 90: about a third fewer bytes,
+        // big pictures (hero, album backdrop): fewer block artefacts. 21 Dec (the owner): 80, was 90: about a third fewer bytes,
         // ~30 ms less on the remote's Wi-Fi a big picture
         const j = await toJpeg(px, c.w, c.h, { quality: c.w * c.h >= 90_000 ? 80 : 76, raw });
         note('jpeg', j);
@@ -335,7 +335,7 @@ async function svgFor(c) {
           if (op.sc > 1) png = await sharp(await (await cam()).resize(Math.round(op.w / op.sc), Math.round(op.h / op.sc), { fit: 'cover' }).png(P0).toBuffer()).resize(op.w, op.h, { kernel: 'nearest' }).png(P0).toBuffer();
           else png = await (await cam()).resize(op.w, op.h, { fit: 'cover' }).blur(0.5).png(P0).toBuffer();
         } else if (op.ct) {
-          // the whole picture, not a crop: a landscape TV still sits centred on a plain dark frame (21 Dec, Daniel:
+          // the whole picture, not a crop: a landscape TV still sits centred on a plain dark frame (21 Dec, the owner:
           // "plain dark background"; was a blurred, darkened copy of itself). A picture that is nearly the frame's
           // shape is simply cropped to fill.
           const m = await sharp(raw).metadata(), ar = m.width / m.height, far = op.w / op.h;

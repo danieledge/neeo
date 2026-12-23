@@ -278,7 +278,7 @@ export const SCROLLING_MS = 150;
 /** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
  *  one row lower (y 250). */
 function settingsButton(about, x, click, text, on) {
-  // 20 Dec (Daniel: not clear what is active): the name of the feature stays; on = an amber tick, off = a grey cross
+  // 20 Dec (the owner: not clear what is active): the name of the feature stays; on = an amber tick, off = a grey cross
   // and grey word. A press switches it (and the reload redraws it)
   let b = about;
   const ink = on ? '#FFF4B860' : '#FF8A8780', word = on ? '#FFFFFFFF' : '#FF8A8780';
@@ -326,7 +326,7 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
       // when it opens, so nothing of ours is sent while the remote sits in the brain's own screens.
       x = x.split(`ChangeScreen('0',-1)`).join(`ChangeScreen('zhome',-1)`);
       if (!/^<screen[^>]*onLoad=/.test(x)) x = x.replace(/^<screen /, `<screen onLoad="TriggerAction('zzon.sys')" `);
-      // 20 Dec (Daniel): the brain radio and the dock's stay-awake (firmware v7 / v8) as two more buttons under the
+      // 20 Dec (the owner): the brain radio and the dock's stay-awake (firmware v7 / v8) as two more buttons under the
       // brain's three, in their style; each press flips it and reloads the layout (ui.js radioSet / dockSet), so the
       // labels say the state. They replace the held-HOME Firmware screen
       x = x.replace(/(<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>)/, (about) => about
@@ -498,7 +498,7 @@ export function bootLoop(now = Date.now()) {
   return true;
 }
 const STARTED = Date.now();
-// Auto-recovery (17 Dec, Daniel: "can we have it auto recover"): after the guard has switched to relay, a remote that
+// Auto-recovery (17 Dec, the owner: "can we have it auto recover"): after the guard has switched to relay, a remote that
 // then stays up for 3 minutes (no further boot) was not crash-looping. The server goes back to ours and, in the next
 // guidata answer, sends a pushAction ReloadGUI() so the remote fetches our interface by itself (a reload carries
 // ?serial, so it is not counted as a boot). At most 3 recoveries an hour; after that relay stays until a person looks.
@@ -540,7 +540,7 @@ function crashGuard(req, url) {
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
 const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
 let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null, remoteStart = 0, lastStartIp = null;
-// 20 Dec (Daniel: the setup page said "not seen" and the wrong firmware): the last poll and the last boot are kept in
+// 20 Dec (the owner: the setup page said "not seen" and the wrong firmware): the last poll and the last boot are kept in
 // data/brain/remote-seen.json, so a restart of this server does not forget them (the remote may be asleep)
 const SEEN_FILE = new URL('../data/brain/remote-seen.json', import.meta.url);
 try { ({ poll: lastPoll = 0, ip: lastPollIp = null, boot: remoteStart = 0 } = JSON.parse(readFileSync(SEEN_FILE, 'utf8'))); } catch { /* none yet */ }

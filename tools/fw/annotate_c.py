@@ -11,7 +11,7 @@ Image base 0x080E0000, file offset 0 = the 12-byte header (same as thumbdis.py).
 import re, struct, sys
 BASE = 0x080E0000
 src = sys.argv[1]
-img = sys.argv[2] if len(sys.argv) > 2 else '/home/daniel/www/neeo/data/firmware/stock/neeo_release.bin'
+img = sys.argv[2] if len(sys.argv) > 2 else __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'data/firmware/stock/neeo_release.bin')
 d = open(img, 'rb').read()
 
 def cstr(a):

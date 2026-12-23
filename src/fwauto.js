@@ -1,4 +1,4 @@
-// Firmware that installs itself (21 Dec, Daniel: "see if there is a way we could allow auto updates"; findings in
+// Firmware that installs itself (21 Dec, the owner: "see if there is a way we could allow auto updates"; findings in
 // docs/FIRMWARE-V10.md). The remote takes NEEO's own update path when the version it is offered differs from the one
 // compiled into its app (download, backup-SRAM flag, restart, the bootloader installs the app; nothing else is written
 // with the stock recovery / bootloader files and an empty <rec> and <git>). This module decides WHEN that happens:

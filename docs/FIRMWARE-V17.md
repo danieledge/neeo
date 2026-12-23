@@ -101,7 +101,7 @@ does not tick (no sleep, no ALS); the screen may still respond, but nothing reac
   current network once. An observer on that network who can see the remote's traffic would see it.
 - The server answers only the remote's configured address, with the token of the gui_xml it sent there, after it
   sent it. Someone spoofing that address would also need the token, which travels in that gui_xml (plain HTTP): an
-  observer of the remote's traffic could get both. Daniel accepted this risk (23 Dec).
+  observer of the remote's traffic could get both. The owner accepted this risk (23 Dec).
 - ROMFS: v17 and v18 keep every file; `/rom/Naneye_top_bitmap.bin.gz` (4411 B) must never be removed (without it
   BootStagePeripherals 0x080ED64C loops at boot): both verify scripts check it.
 

@@ -290,7 +290,7 @@ The app is hard-float: the VFP does single-precision arithmetic. So libgcc's sof
 
 ---
 
-## 7. Install and revert (not done; for Daniel)
+## 7. Install and revert (not done; for the owner)
 
 Install (same steps as v5 to v7):
 1. Put `v8` in `data/brain/fw-patch`.

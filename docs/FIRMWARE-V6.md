@@ -38,7 +38,7 @@ v6 = v5 with only the font `/rom/fonts/ico28.font.gz` rebuilt: 41 glyphs instead
 - `src/fwpatch.js`: `FW_BUILDS.v6 = 'v6'`, `CODE_PATCHES.v6 = CODE_PATCHES.v5`. `npm test`: 33 of 33 pass (3 new v6 tests; the switch test maps `v6`).
 - `python3 tools/fw/preview_v6.py` writes `data/firmware/previews/v6-ico28.png`. It reads ico28 back from the v6 image and draws it white on #0c0d11 at 1:1, then shows the three new glyphs at 4x.
 
-## Install and revert (not done; for Daniel)
+## Install and revert (not done; for the owner)
 
 The steps are the same as for v5 (FIRMWARE-V5.md §7):
 1. Put `v6` in `data/brain/fw-patch` and restart the server.

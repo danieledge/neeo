@@ -7,7 +7,7 @@ Same address convention as thumbdis.py (base 0x080E0000, file offset 0 = header)
 """
 import struct, sys
 BASE = 0x080E0000
-d = open('/home/daniel/www/neeo/data/firmware/stock/neeo_release.bin', 'rb').read()
+d = open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), '..', '..', 'data/firmware/stock/neeo_release.bin'), 'rb').read()
 CODE_END = 0x0816CE28  # ROMFS starts here
 
 def t32_target(a):

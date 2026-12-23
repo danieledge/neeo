@@ -154,7 +154,7 @@ export function spelledOf(results, tokens) {
  *  - onChange(): called when remote results arrive (the screen is then sent again);
  *  - now(): the clock (tests).
  */
-// 20 Dec (Daniel chose them): with `smart`, the names already found guide the typing. The letters that continue the
+// 20 Dec (the owner chose them): with `smart`, the names already found guide the typing. The letters that continue the
 // word being typed (in any word of those names) come first on each key, so BR then GHI gives I at the first press, and
 // the screen offers whole words to finish it (BRITNEY, BRUNO). `idle`: what the rows show before a key is pressed.
 export function createSearch({ index, remote = null, pause = 600, min = 3, tap = 1200, spell = false, smart = false, idle = null, onChange = () => {}, now = () => Date.now(), per = 4 } = {}) {

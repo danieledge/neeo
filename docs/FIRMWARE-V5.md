@@ -177,7 +177,7 @@ That is roughly 150 to 300 bytes of Thumb code in a cave, plus RAM for the struc
 
 ---
 
-## 7. Install and revert (not done; for Daniel)
+## 7. Install and revert (not done; for the owner)
 
 Install (after the v4 test):
 1. Put `v5` in `data/brain/fw-patch`, or `v3w` if v4 failed.
