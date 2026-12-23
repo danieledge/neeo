@@ -171,3 +171,107 @@ the corners at full detail. JPEG stays for v15.
 
 Expected rate: not measured. The JPEG decode is gone, so the per-frame cost is the download of about 100 kB, the LZ4
 decode, a 301 kB copy and one button's repaint. If the download is the limit, a few frames a second.
+
+## 7. The wobble on v16 to v18, and the presets (23 Dec)
+
+**What was seen.** On a v18 remote, with the Doorbell's live picture running, the **whole** screen wobbled, not
+only the picture. Every text was doubled and shifted sideways (the title, the name band, "Refresh", the camera
+buttons, the hint), and there were tear bands across the Refresh button. The owner's photo is the reference.
+
+**What it is not.**
+
+- The firmware hook: P33 to P35 are byte-identical in v16, v17 and v18.
+- The server: a session sends one content answer, then about 59 identical 226-byte quiet polls with no reload flag.
+  Nothing asks the remote to redraw the screen.
+
+**The hypothesis (medium to low confidence).** The panel's scan-out slips: the LTDC underruns while the remote
+decodes each frame and copies it. With the 22 Dec settings, each frame was:
+
+- 45 to 69 kB to fetch and LZ4-decode;
+- 301 056 B to copy over the stored picture;
+- sent 1.6 to 3 times a second. The log showed 69 kB a frame, 1.59 fps, and 440 ms from an answer to the remote's
+  next request.
+
+If the copy and the decode compete with the LTDC for the same SDRAM, the panel reads late. A late read shows as a
+sideways shift of whole lines across the screen, which is what the photo shows.
+
+Two older signs point the same way:
+
+- the "Home screen jiggle" of 19 Dec (BACKLOG);
+- `DMA_TransferBuffers: Background is smaller than the surface!`, which has been in the guilogger since then.
+
+This is not proven.
+
+**What the server does now (src/live.js, no firmware change).** Four knobs:
+
+| Knob | Values | Effect |
+|---|---|---|
+| fps | 0 to 10 | The remote's next request is held until 1 / fps after the last answer. 0 = no hold (22 Dec). |
+| detail | full, half, quarter | Each 1, 2 × 2 or 4 × 4 block is one colour: fewer bytes to fetch and decode. |
+| size | full 448 × 336, medium 384 × 288, small 320 × 240, tiny 224 × 168 | The bytes copied each frame: 301 / 221 / 154 / 75 kB. The picture is centred in its place. |
+| poke | 0 to 10 s | A new poke id every that many seconds while the picture runs. 0 = none. The remote's frame requests keep the session alive, as polls do. |
+
+The knobs come in four presets. The frame sizes are livez, measured on five local photos:
+
+| Preset | Size | Detail | fps at most | Poke | Bytes a frame | Copy a frame |
+|---|---|---|---|---|---|---|
+| **smooth** (default) | 320 × 240 | quarter | 0.5 | 10 s | 11 to 16 kB | 154 kB |
+| balanced | 448 × 336 | quarter | 1 | 6 s | 19 to 29 kB | 301 kB |
+| sharp (22 Dec's) | 448 × 336 | half | no limit | 2 s | 61 to 88 kB | 301 kB |
+| tiny | 224 × 168 | quarter | 0.5 | 10 s | 6 to 9 kB | 75 kB |
+
+The 4ZL format has no 8-bit or grey format that the remote is known to read: the 2-byte formats other than RGB565
+are not known (src/fourzl.js). Grey would therefore still be 2 bytes a pixel, so detail is the knob for bytes.
+
+**How to switch them.** Two places:
+
+- **The config** (`data/config.yaml`, read at start): `remote.live: { preset, fps, detail, size, poke_s }`. A
+  preset can be given alone, or with knobs that override it (see config.example.yaml).
+- **At runtime, with no restart:** an option word in `data/brain/ui-options`. It is read within a second and wins
+  over the config.
+  - `livesmooth`, `livebalanced`, `livesharp` or `livetiny` takes that preset whole.
+  - `livefps=1`, `livedetail=half`, `livesize=full` or `livepoke=0` changes one knob on top of the preset.
+
+A change of size or detail ends the running session and starts a new one with a new address, because the remote's
+loop stops at the first frame of another byte size. The screen re-lays its picture at once. A change of fps or
+poke applies to the next request.
+
+**The log, per session.** Three kinds of line:
+
+- `session started (...), preset smooth (320x240, quarter detail, 0.5 fps at most, poke every 10 s; from default)`;
+- every 10 frames: the fps, the bytes a frame with the preset, the remote's time from an answer to its next
+  request, and how long we held each request for the rate;
+- at the end: `over (why) after N frames in T s; preset ..., B a frame, fps, remote avg / most ms ..., held ...`.
+
+The remote's time does not include our hold, so it can be compared across presets.
+
+**What to try on the device.** Open the Doorbell or a camera for 30 s or more with each preset:
+
+1. **tiny** first. If the wobble is gone or much smaller, the hypothesis holds: the copy and decode size is what
+   matters.
+2. **smooth**, then **balanced**, to find the biggest picture that stays still.
+3. **sharp** to confirm that it brings the wobble back.
+4. To tell size from rate apart:
+   - `livesharp livefps=0.5`: full size and detail, rarely;
+   - `livetiny livefps=0`: small, as fast as the remote asks.
+5. `livepoke=0` on its own, to rule the polls in or out.
+
+After each one, note what the screen did, and the end-of-session line from the prod log.
+
+If the wobble stays the same with **tiny** (75 kB copied every 2 s), the hypothesis is wrong. Look at the GUI's
+own redraw instead: the layer-1 path, and the full-redraw global being set by something else.
+
+**Firmware options for a later build (design notes only, nothing built).**
+
+- **A chunked copy.** P33 copies the frame in one CopyTo while it holds the ContentManager mutex. It could copy in
+  rows of, say, 8 to 16 kB instead, with a yield (`osDelay(0)` / the RTOS yield) between them. That would let the
+  LTDC's AHB/AXI reads in between. The mutex would then be taken per chunk, so the Image draw might read a frame
+  that is half old and half new: a tear inside the picture only, which is acceptable.
+- **A vblank-synced copy.** Wait for the LTDC's line interrupt or the vertical blanking flag (`LTDC_CDSR.VSYNCS`)
+  before the copy, so it runs while the panel is not being read. A 301 kB copy takes about 2 to 5 ms, which may not
+  fit in one blanking time. Combined with chunks, one chunk would be copied per blank.
+- **DMA2D for the copy.** A low-priority DMA2D memory-to-memory transfer instead of the CPU's memcpy. The AXI
+  arbitration would then favour the LTDC. Check first what the stock painter already uses DMA2D for, since the
+  `DMA_TransferBuffers` message comes from there.
+- **The LTDC's FIFO underrun flag (`LTDC_ISR.FUIF`).** Count it in the guilogger stats. That would prove or
+  disprove the underrun directly, before anything else is changed.

@@ -9,10 +9,11 @@
 //     picture's size (448 x 336, raw RGB); only the newest frame is kept;
 //   - each request on the session's address gets the newest frame not yet sent (held up to HOLD_MS for one), with the
 //     name band and LIVE badge laid over it and the corners in the page's colour, as a baseline JPEG (toJpeg);
-//     on v16 or later (docs/FIRMWARE-V16.md) as "livez" instead: half the camera's detail (each 2 x 2 block one
-//     colour), the band and badge at full detail, as a 2-bytes-a-pixel 4ZL (RGB565, format 2, no dither). Every frame
+//     on v16 or later (docs/FIRMWARE-V16.md) as "livez" instead: the camera at the preset's detail (each 2 x 2 or
+//     4 x 4 block one colour), the band and badge at full detail, as a 2-bytes-a-pixel 4ZL (RGB565, format 2, no
+//     dither), at the preset's size and no more often than its fps (23 Dec: the presets, below). Every frame
 //     of a session in the same form, the first too: the remote copies each frame over the stored one only when the
-//     byte sizes match (448 x 336 x 2). LZ4 decodes far faster than JPEG on the remote, for 2 to 3 times the bytes;
+//     byte sizes match (w x h x 2). LZ4 decodes far faster than JPEG on the remote, for 2 to 3 times the bytes;
 //   - 204 (no picture: the remote's loop ends, its last frame stays on the screen) once the session is over: the
 //     remote left the screen, went quiet (asleep, out of range: no poll for KEEP_MS), no key for IDLE_MS (2 min), the
 //     stream failed or stalled. ffmpeg is stopped then (a little later, in case the screen is opened again).
@@ -36,6 +37,7 @@ import tls from 'node:tls';
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import sharp from 'sharp';
 import { toJpeg, packOff } from './fourzl.js';
 import { cardRaw } from './cards.js';
 
@@ -51,6 +53,65 @@ const LINGER_MS = 8000; // ffmpeg stays up this long after a session ends, for a
 const FAIL_MS = 30_000; // after a failed start or a broken stream: stills for this long before the next try
 const QUALITY = 70;
 const CAMS_TTL = 600_000; // Protect's camera list (names, RTSP aliases) is fetched again after this long
+
+// ── presets (23 Dec: the wobble, docs/FIRMWARE-V16.md section 7) ─────────────────────────────────────────────────
+// On v16-v18 the whole screen wobbled while a live picture ran (text doubled and shifted, tear bands). The firmware
+// hook is intact and the server sends no redraws; the likely cause is the panel's scan-out slipping while the remote
+// decodes each 45 to 69 kB frame and copies 301 kB, 1.6 to 3 times a second. So the cadence and the size are knobs:
+//   fps     frames a second at most (0: as fast as the remote asks, as on 22 Dec). The remote's request is held until
+//           1 / fps after the last answer, so its decode and copy come at most that often.
+//   detail  full (each pixel), half (each 2 x 2 block one colour), quarter (4 x 4): fewer bytes to fetch and decode
+//   size    the picture's own size, centred in the 448 x 336 place: full 448 x 336 (301 kB copied a frame), medium
+//           384 x 288 (221 kB), small 320 x 240 (154 kB), tiny 224 x 168 (75 kB)
+//   poke    seconds between new poke ids while the picture runs (0: none; the frame requests keep the session)
+// From remote.live in the config (preset, then any of fps / detail / size / poke_s over it); the option words in
+// data/brain/ui-options win, read when used (no restart): live<preset> (livesmooth, livebalanced, livesharp,
+// livetiny) takes that preset whole; livefps=<n>, livedetail=<d>, livesize=<s>, livepoke=<n> change one knob.
+// A change of size or detail starts a new session (a new address: the remote's loop stops at another byte size);
+// fps and poke apply at once.
+export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], tiny: [224, 168] };
+export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
+export const LIVE_PRESETS = {
+  smooth: { fps: 0.5, detail: 'quarter', size: 'small', poke: 10 }, // the default: a frame every 2 s, half the copy
+  balanced: { fps: 1, detail: 'quarter', size: 'full', poke: 6 },
+  sharp: { fps: 0, detail: 'half', size: 'full', poke: 2 }, // 22 Dec's: as fast as the remote asks
+  tiny: { fps: 0.5, detail: 'quarter', size: 'tiny', poke: 10 } // the test of the hypothesis: a quarter of the copy
+};
+export const LIVE_DEFAULT = 'smooth';
+let liveCfg = null; // remote.live (ui.js, from the config)
+let liveWords = () => new Set(); // ui-options (ui.js)
+export const setLiveConfig = (c) => { liveCfg = c ?? null; };
+export const setLiveWords = (f) => { liveWords = f ?? (() => new Set()); };
+const knob = (v, ok) => (v != null && ok(v) ? v : undefined);
+const okFps = (v) => Number.isFinite(v) && v >= 0 && v <= 10, okPoke = (v) => Number.isFinite(v) && v >= 0 && v <= 10;
+/** The live picture's settings now: { name, fps, detail, size, poke, w, h, n (block side), from }. */
+export function livePrefs(words = liveWords(), cfg = liveCfg) {
+  const ws = [...(words ?? [])];
+  const pw = ws.map((w) => /^live(smooth|balanced|sharp|tiny)$/.exec(w)?.[1]).filter(Boolean).pop();
+  let name = pw ?? (LIVE_PRESETS[cfg?.preset] ? cfg.preset : LIVE_DEFAULT);
+  const p = { ...LIVE_PRESETS[name] };
+  let from = pw ? 'ui-options' : cfg?.preset ? 'config' : 'default';
+  if (!pw && cfg) {
+    const over = { fps: knob(cfg.fps, okFps), detail: knob(cfg.detail, (v) => v in LIVE_DETAILS), size: knob(cfg.size, (v) => v in LIVE_SIZES), poke: knob(cfg.poke_s, okPoke) };
+    for (const [k, v] of Object.entries(over)) if (v !== undefined && v !== p[k]) { p[k] = v; if (!name.endsWith('*')) name = `${name}*`; from = 'config'; }
+  }
+  for (const w of ws) {
+    const m = /^live(fps|detail|size|poke)=(.+)$/.exec(w);
+    if (!m) continue;
+    const v = m[1] === 'fps' || m[1] === 'poke' ? Number(m[2]) : m[2];
+    const ok = m[1] === 'fps' ? okFps(v) : m[1] === 'poke' ? okPoke(v) : m[1] === 'detail' ? v in LIVE_DETAILS : v in LIVE_SIZES;
+    if (ok && p[m[1]] !== v) { p[m[1]] = v; if (!name.endsWith('*')) name = `${name}*`; from = 'ui-options'; }
+  }
+  const [w, h] = LIVE_SIZES[p.size];
+  return { name, ...p, w, h, n: LIVE_DETAILS[p.detail], from };
+}
+const prefsLine = (p) => `${p.name} (${p.w}x${p.h}, ${p.detail} detail, ${p.fps ? `${p.fps} fps at most` : 'as fast as the remote asks'}, poke ${p.poke ? `every ${p.poke} s` : 'off'}; from ${p.from})`;
+/** The picture's size for a camera's screen: the running session's, else the one a new session would have. */
+export function liveShape(entity) {
+  const s = L.sess, p = livePrefs();
+  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n) return { w: s.w, h: s.h };
+  return { w: p.w, h: p.h };
+}
 
 let log = (l) => console.log('[live]', l);
 export const setLiveLog = (f) => { log = f; };
@@ -239,20 +300,27 @@ function startSource(entity, name) {
 }
 
 // ── sessions ───────────────────────────────────────────────────────────────────────────────────────────────────────
-const L = { sess: null, n: 0, src: null, keepAt: 0, failAt: 0, why: '', overlays: new Map() };
+const L = { sess: null, n: 0, src: null, keepAt: 0, keyAt: 0, failAt: 0, why: '', overlays: new Map() };
 /** Tests. */
 export const liveState = () => ({ sess: L.sess && { ...L.sess }, src: L.src && { entity: L.src.entity, seq: L.src.seq, dead: L.src.dead, why: L.src.why }, failAt: L.failAt, why: L.why });
-export function liveReset() { L.src?.stop(); L.sess = null; L.src = null; L.failAt = 0; L.why = ''; L.keepAt = 0; L.overlays.clear(); cams = { at: 0, list: null }; fwSeen = { at: 0, n: 0, file: null }; }
+export function liveReset() { L.src?.stop(); L.sess = null; L.src = null; L.failAt = 0; L.why = ''; L.keepAt = 0; L.keyAt = 0; L.overlays.clear(); cams = { at: 0, list: null }; fwSeen = { at: 0, n: 0, file: null }; }
 
 function endSession(why) {
   const s = L.sess;
   if (!s || s.over) return;
   s.over = why; s.overAt = Date.now();
-  const st = s.frames ? ` after ${s.frames} frames in ${((s.lastAt - s.firstAt) / 1000).toFixed(1)} s` : '';
-  log(`live ${s.entity} #${s.n}: over (${why})${st}`);
+  log(`live ${s.entity} #${s.n}: over (${why})${s.frames ? ` after ${s.frames} frames in ${((s.lastAt - s.firstAt) / 1000).toFixed(1)} s; ${sessionStats(s)}` : ''}`);
   L.src?.wake();
   const src = L.src;
   if (src && !src.dead) { clearTimeout(src.killT); src.killT = setTimeout(() => { if (L.src === src && (!L.sess || L.sess.over)) { src.stop(); L.src = null; } }, LINGER_MS); src.killT.unref?.(); }
+}
+/** One session's figures, for comparing presets from the log: the preset, bytes a frame, fps, the remote's time from an
+ *  answer to its next request (its decode, copy, redraw and a new connection: our own hold is not in it), and how long
+ *  we held its requests for the frame rate. */
+export function sessionStats(s) {
+  const secs = (s.lastAt - s.firstAt) / 1000, fps = s.frames > 1 && secs > 0 ? (s.frames - 1) / secs : 0;
+  const g = s.allGaps, avg = g.n ? Math.round(g.sum / g.n) : 0;
+  return `preset ${s.pname} ${s.w}x${s.h} ${s.detail}, ${Math.round(s.bytes / Math.max(1, s.frames))} B a frame (${s.z ? 'livez' : 'JPEG'}), ${fps.toFixed(2)} fps, remote ${avg} ms average / ${g.max} ms most from an answer to its next request, held ${g.n ? Math.round(s.held / g.n) : 0} ms a request for the rate`;
 }
 /** The address of the live picture of a camera for the screen being built, or null (stills): not v15, Protect not
  *  configured, or a failure in the last FAIL_MS. overlay = { name, ops, r, c0, c1 }: the card ops to lay over each
@@ -264,8 +332,9 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
   // the next key makes a new session (a new address: the remote fetches it and its loop starts again)
   if (!awake) return s && s.entity === entity && !(L.failAt && t - L.failAt < FAIL_MS) ? s.url : null;
   if (L.failAt && t - L.failAt < FAIL_MS) return null;
-  if (s && !s.over && s.entity === entity) { s.overlay = overlay; return s.url; }
-  if (s && !s.over) endSession('another camera');
+  const p = livePrefs();
+  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n) { s.overlay = overlay; return s.url; }
+  if (s && !s.over) endSession(s.entity === entity ? `live preset changed to ${p.name}` : 'another camera');
   if (!L.src || L.src.dead || L.src.entity !== entity) {
     L.src?.stop();
     L.src = startSource(entity, overlay?.name ?? '');
@@ -273,9 +342,9 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
   const n = ++L.n, id = randomBytes(16).toString('hex'); // not guessable (22 Dec security review)
   // the form is fixed for the session (the remote's loop stops at the first frame of another byte size)
   const z = fwLivez();
-  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.live`, overlay, z, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], over: null, stats: t };
-  L.keepAt = t;
-  log(`live ${entity} #${n}: session started (${z ? 'livez: half detail, 4ZL RGB565' : 'JPEG'})`);
+  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.live`, overlay, z, w: p.w, h: p.h, blk: p.n, detail: p.detail, pname: p.name, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], allGaps: { n: 0, sum: 0, max: 0 }, held: 0, over: null, stats: t };
+  L.keepAt = t; L.keyAt = t;
+  log(`live ${entity} #${n}: session started (${z ? `livez: ${p.detail} detail, 4ZL RGB565` : 'JPEG'}), preset ${prefsLine(p)}`);
   return L.sess.url;
 }
 /** May a camera screen show the live picture now (v15, Protect configured, no failure in the last FAIL_MS)? */
@@ -285,19 +354,27 @@ export function liveKeep(entity, lastKey, t = Date.now()) {
   const s = L.sess;
   if (!s || s.over || !callerOk()) return; // only the remote's own polls keep it or end it
   if (entity !== s.entity) return endSession('left the screen');
+  L.keyAt = Math.max(L.keyAt, lastKey);
   if (t - lastKey >= IDLE_MS) return endSession('no key for 2 min');
   L.keepAt = t;
 }
-const tick = setInterval(() => { const s = L.sess; if (s && !s.over && Date.now() - L.keepAt > KEEP_MS) endSession('no poll: asleep or out of range'); }, 2000);
+// 23 Dec: the remote's frame requests count as polls too (the poke may be slow or off while the picture runs), so the
+// two-minute rule is checked here as well, from the last key a poll reported
+const tick = setInterval(() => {
+  const s = L.sess, t = Date.now();
+  if (!s || s.over) return;
+  if (t - L.keepAt > KEEP_MS) endSession('no poll: asleep or out of range');
+  else if (t - L.keyAt >= IDLE_MS) endSession('no key for 2 min');
+}, 2000);
 tick.unref?.();
 
 // ── the picture ────────────────────────────────────────────────────────────────────────────────────────────────────
-async function overlayFor(ov) {
-  const key = JSON.stringify(ov ?? null);
+async function overlayFor(ov, W = LIVE_W, H = LIVE_H) {
+  const key = `${W}x${H}:${JSON.stringify(ov ?? null)}`;
   let o = L.overlays.get(key);
   if (!o) {
     o = (async () => {
-      const px = ov?.ops?.length ? (await cardRaw({ w: LIVE_W, h: LIVE_H, ops: ov.ops })).data : null;
+      const px = ov?.ops?.length ? (await cardRaw({ w: W, h: H, ops: ov.ops })).data : null;
       return { px, r: ov?.r ?? 0, c0: hex(ov?.c0), c1: hex(ov?.c1) };
     })();
     L.overlays.set(key, o);
@@ -308,8 +385,8 @@ async function overlayFor(ov) {
 }
 const hex = (s) => { const m = /^#?([0-9a-f]{6})/i.exec(String(s ?? '')); const v = m ? parseInt(m[1], 16) : 0; return [v >> 16, (v >> 8) & 255, v & 255]; };
 /** A frame with the overlay: the card's pixels blended over it, and outside the rounded rectangle the page colour. */
-export function compose(frame, ov) {
-  const out = Buffer.from(frame), W = LIVE_W, H = LIVE_H;
+export function compose(frame, ov, W = LIVE_W, H = LIVE_H) {
+  const out = Buffer.from(frame);
   if (ov.px) {
     const p = ov.px;
     for (let i = 0, j = 0; i < W * H; i++, j += 3) {
@@ -350,18 +427,46 @@ export function halfDetail(frame, W = LIVE_W, H = LIVE_H) {
   }
   return out;
 }
+/** 23 Dec: any detail: each n x n block one colour, the rounded average of its pixels (n 1: the frame as it is; n 2:
+ *  halfDetail). W and H are multiples of n (every LIVE_SIZES entry is a multiple of 4). */
+export function blockDetail(frame, n, W = LIVE_W, H = LIVE_H) {
+  if (n <= 1) return frame;
+  if (n === 2) return halfDetail(frame, W, H);
+  const out = Buffer.allocUnsafe(W * H * 3), nn = n * n, half = nn >> 1;
+  for (let y = 0; y < H; y += n) {
+    for (let x = 0; x < W; x += n) {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (let dy = 0; dy < n; dy++) for (let dx = 0, a = ((y + dy) * W + x) * 3 + k; dx < n; dx++, a += 3) sum += frame[a];
+        const v = Math.floor((sum + half) / nn);
+        for (let dy = 0; dy < n; dy++) for (let dx = 0, a = ((y + dy) * W + x) * 3 + k; dx < n; dx++, a += 3) out[a] = v;
+      }
+    }
+  }
+  return out;
+}
+/** The source's 448 x 336 frame at the session's size (all sizes are 4:3, so nothing is cut). */
+const sized = (frame, w, h) => (w === LIVE_W && h === LIVE_H ? Promise.resolve(frame)
+  : sharp(frame, { raw: { width: LIVE_W, height: LIVE_H, channels: 3 } }).resize(w, h, { kernel: 'lanczos3' }).raw().toBuffer());
 const enc = new Map(); // session id + frame seq -> Promise<picture>
 async function jpegOf(s, src, seq, frame) {
   const k = `${s.id}:${seq}`;
   let p = enc.get(k);
   if (!p) {
-    p = overlayFor(s.overlay).then((ov) => (s.z
-      ? packOff(compose(halfDetail(frame), ov), LIVE_W, LIVE_H, 2, { dither: false, rgb565: true })
-      : toJpeg(compose(frame, ov), LIVE_W, LIVE_H, { quality: QUALITY, raw: { width: LIVE_W, height: LIVE_H, channels: 3 } })));
+    const W = s.w ?? LIVE_W, H = s.h ?? LIVE_H;
+    p = Promise.all([overlayFor(s.overlay, W, H), sized(frame, W, H)]).then(([ov, f]) => (s.z
+      ? packOff(compose(blockDetail(f, s.blk ?? 2, W, H), ov, W, H), W, H, 2, { dither: false, rgb565: true })
+      : toJpeg(compose(f, ov, W, H), W, H, { quality: QUALITY, raw: { width: W, height: H, channels: 3 } })));
     enc.set(k, p);
     while (enc.size > 4) enc.delete(enc.keys().next().value);
   }
   return p;
+}
+/** When the next frame may go: 1 / fps after the last answer (fps 0: at once). */
+export const frameDue = (sentAt, fps) => (fps > 0 && sentAt ? sentAt + Math.round(1000 / fps) : 0);
+/** Wait until `due`, or less if the session ends (endSession wakes the source's waiters). */
+async function holdUntil(src, s, due) {
+  for (let left = due - Date.now(); left > 0 && !s.over && L.sess === s && !src.dead; left = due - Date.now()) await waitFrame(src, Infinity, left);
 }
 const waitFrame = (src, after, ms) => new Promise((resolve) => {
   if (src.dead || src.seq > after) return resolve();
@@ -383,7 +488,16 @@ export async function liveFrame(pathname, { from = null } = {}) {
   if (!s || s.id !== id || s.over) return { status: 204, why: s?.id === id ? s.over : 'not the current session' };
   const src = L.src;
   if (!src) return { status: 204, why: 'no source' };
-  if (s.sentAt) { s.gaps.push(t0 - s.sentAt); if (s.gaps.length > 10) s.gaps.shift(); }
+  L.keepAt = Math.max(L.keepAt, t0); // the remote is awake and on the screen's picture (see tick)
+  if (s.sentAt) {
+    const g = t0 - s.sentAt;
+    s.gaps.push(g); if (s.gaps.length > 10) s.gaps.shift();
+    s.allGaps.n++; s.allGaps.sum += g; s.allGaps.max = Math.max(s.allGaps.max, g);
+    // the frame rate: hold the request until 1 / fps after the last answer (read now: a change applies at once)
+    const due = frameDue(s.sentAt, livePrefs().fps);
+    if (due > t0) { await holdUntil(src, s, due); s.held += Date.now() - t0; }
+    if (s.over || L.sess !== s) return { status: 204, why: s.over ?? 'session replaced' };
+  }
   await waitFrame(src, s.lastSeq, s.frames ? HOLD_MS : FIRST_MS);
   if (!src.dead && src.seq <= s.lastSeq && s.frames) await waitFrame(src, s.lastSeq, STALL_MS - HOLD_MS);
   s = L.sess;
@@ -400,7 +514,7 @@ export async function liveFrame(pathname, { from = null } = {}) {
   s.frames++; s.lastSeq = seq; s.lastAt = t; s.bytes += body.length; s.sentAt = t;
   if (s.frames % 10 === 0) {
     const fps = (10 * 1000) / Math.max(1, t - s.stats), gap = s.gaps.length ? Math.round(s.gaps.reduce((a, b) => a + b, 0) / s.gaps.length) : 0;
-    log(`live ${s.entity} #${s.n}: ${s.frames} frames, ${fps.toFixed(2)} fps over the last 10, ${Math.round(s.bytes / s.frames)} B a frame (${s.z ? 'livez' : 'JPEG'}), remote ${gap} ms from an answer to its next request (decode, copy, redraw, connect)`);
+    log(`live ${s.entity} #${s.n}: ${s.frames} frames, ${fps.toFixed(2)} fps over the last 10, ${Math.round(s.bytes / s.frames)} B a frame (${s.z ? 'livez' : 'JPEG'}, ${s.pname} ${s.w}x${s.h} ${s.detail}), remote ${gap} ms from an answer to its next request (decode, copy, redraw, connect), held ${Math.round(s.held / Math.max(1, s.allGaps.n))} ms a request for the rate`);
     s.stats = t;
   }
   return { status: 200, body, ms: t - t0 };

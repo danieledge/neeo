@@ -34,6 +34,16 @@ remote:
   #                                      #   setup page asks for it once and keeps it in memory only. open: true = none
   #     address: 192.168.20.31           # the remote's DHCP reservation there (required): the move counts only when the
   #                                      #   remote comes from it; set remote.address to it afterwards
+  # live:                     # (optional, firmware v15+) the live camera picture's cadence and size (docs/FIRMWARE-V16.md
+  #                           #   section 7). Option words in data/brain/ui-options win, without a restart: livesmooth,
+  #                           #   livebalanced, livesharp, livetiny, or one knob: livefps=1 livedetail=half livesize=full livepoke=0
+  #   preset: smooth           # smooth (default: 320 x 240, quarter detail, a frame every 2 s, ~13 kB a frame),
+  #                            #   balanced (448 x 336, quarter, 1 fps, ~25 kB), sharp (448 x 336, half detail, as fast
+  #                            #   as the remote asks, ~75 kB: 22 Dec's), tiny (224 x 168, quarter, every 2 s, ~8 kB)
+  #   fps: 0.5                 # (optional, over the preset) frames a second at most, 0 = as fast as the remote asks
+  #   detail: quarter          # (optional) full, half (2 x 2 blocks) or quarter (4 x 4)
+  #   size: small              # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168
+  #   poke_s: 10               # (optional) seconds between pokes while the picture runs; 0 = none, 2 = as other screens
   # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
   #   enabled: true
   #   brightness: follow_room  # follow_room (the remote's light sensors, between min and max) or fixed (level)

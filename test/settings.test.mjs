@@ -204,6 +204,20 @@ test('remote.dock_screen (firmware v18): defaults, ranges, times, min not above 
   assert.match(bad({ brightness: 'auto' }), /not one of follow_room, fixed/);
 });
 
+test('remote.live (the live picture\'s presets, 23 Dec): left out = null (live.js: smooth); a preset and knobs; bad values by path', () => {
+  assert.equal(validate(example()).remote.live, null);
+  const ok = example();
+  ok.remote.live = { preset: 'balanced', fps: 0.5, size: 'small' };
+  assert.deepEqual(validate(ok).remote.live, { preset: 'balanced', fps: 0.5, detail: null, size: 'small', poke_s: null });
+  const bad = (x) => { const r = example(); r.remote.live = x; return problems(r).join('\n'); };
+  assert.match(bad({ preset: 'fast' }), /remote\.live\.preset.*not one of smooth, balanced, sharp, tiny/);
+  assert.match(bad({ fps: 30 }), /remote\.live\.fps/);
+  assert.match(bad({ size: 'huge' }), /remote\.live\.size/);
+  assert.match(bad({ detail: 'eighth' }), /remote\.live\.detail/);
+  assert.match(bad({ poke_s: -1 }), /remote\.live\.poke_s/);
+  assert.match(bad({ quality: 3 }), /quality: unknown key/);
+});
+
 test('23 Dec: heating and ha_sensors: defaults, the Home row, and bad values by path', () => {
   const s = validate(example());
   assert.equal(s.heating.zones.length, 3);

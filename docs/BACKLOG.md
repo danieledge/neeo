@@ -11,4 +11,5 @@ Open items not being worked on right now. Newest first.
 - **dev/prod switch, end to end (19 Dec).** `tools/brain-switch dev` / `prod` has not been tried with the remote on
   the NAS.
 - **Home screen jiggle (19 Dec).** The Home screen occasionally shifts left and right. No element is out of bounds;
-  cause unknown. The owner is watching for it.
+  cause unknown. The owner is watching for it. 23 Dec: the live picture's whole-screen wobble may be the same thing
+  (a panel scan-out slip under memory load); see FIRMWARE-V16.md section 7 and its presets.
