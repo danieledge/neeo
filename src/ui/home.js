@@ -109,6 +109,16 @@ export function homeScreen(k) {
       : `<defs><radialGradient id="gm" cx="0.9" cy="0.2" r="1.2"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></radialGradient></defs>`)
       + `<rect width="448" height="${HERO_H}" rx="18" fill="url(#gm)"/>`;
   }
+  /** The greeting's moon and stars (evening) or sun, top right of the hero (moved out of greeting, 23 Dec: the TV and
+   *  music banners show it too, in place of their round play / pause button). */
+  function celestialSvg(evening = (() => { const hr = process.env.NEEO_GREET_HOUR ? +process.env.NEEO_GREET_HOUR : new Date().getHours(); return hr < 5 || hr >= 18; })()) {
+    const c = T();
+    return (evening
+          ? `<mask id="mm"><rect width="448" height="${HERO_H}" fill="#fff"/><circle cx="403" cy="42" r="19" fill="#000"/></mask><circle cx="392" cy="50" r="22" fill="#f5e6c4" mask="url(#mm)"/>`
+            + [[330, 30, 1.6], [356, 88, 1.2], [420, 96, 1.4], [300, 70, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.ink0}" opacity="0.7"/>`).join('')
+          // a drawn sun (17 Dec): amber disc and eight rounded rays, the theme's sun glyph at hero size
+          : `<circle cx="392" cy="54" r="15" fill="${c.amber}"/>` + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = (a * Math.PI) / 180, [x1, y1, x2, y2] = [392 + 23 * Math.cos(r), 54 + 23 * Math.sin(r), 392 + 32 * Math.cos(r), 54 + 32 * Math.sin(r)]; return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.amber}" stroke-width="5" stroke-linecap="round"/>`; }).join(''));
+  }
   /** The hero's state: { kind, bg ops, headline, line, button }. */
   function heroState(np, tv) {
     const c = T(), tvHero = tv.on && (np.tv || !np.playing), ctx = homeContext(tv, np);
@@ -129,12 +139,7 @@ export function homeScreen(k) {
       // 21 Dec (the owner: "why does good afternoon have a moon?"): the sun or the moon now follows the same clock as the
       // words (moon and stars from 18:00 to 05:00), not the theme: in December the sun sets near 16:00 and the banner said
       // Good afternoon under a moon. The sky's colours still follow the theme.
-      const sky = skySvg()
-        + (evening
-          ? `<mask id="mm"><rect width="448" height="${HERO_H}" fill="#fff"/><circle cx="403" cy="42" r="19" fill="#000"/></mask><circle cx="392" cy="50" r="22" fill="#f5e6c4" mask="url(#mm)"/>`
-            + [[330, 30, 1.6], [356, 88, 1.2], [420, 96, 1.4], [300, 70, 1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c.ink0}" opacity="0.7"/>`).join('')
-          // a drawn sun (17 Dec): amber disc and eight rounded rays, the theme's sun glyph at hero size
-          : `<circle cx="392" cy="54" r="15" fill="${c.amber}"/>` + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = (a * Math.PI) / 180, [x1, y1, x2, y2] = [392 + 23 * Math.cos(r), 54 + 23 * Math.sin(r), 392 + 32 * Math.cos(r), 54 + 32 * Math.sin(r)]; return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.amber}" stroke-width="5" stroke-linecap="round"/>`; }).join(''));
+      const sky = skySvg() + celestialSvg(evening);
       return { kind: 'greet', bg: [{ o: 'svg', s: sky }], head, line: `${on ? `${on} light${on > 1 ? 's' : ''} on` : 'Lights off'}${sc ? ` - ${sc.name}` : ''}`, btn: null, art: false, click: GO('zlights') };
     };
     if (ctx === 'evening') return greeting();
@@ -153,7 +158,10 @@ export function homeScreen(k) {
 
   const HERO_BTN = { x: 376, y: 8 + (132 - 72) / 2, d: 72 }; // 19 Dec (the owner): no label under the circle; the circle centred in the 132 px hero, 16 px to the right
   function heroArtCard(np, tv) {
-    const c = T(), h = heroState(np, tv), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 448 - 24) - x, click = h.click ?? TA('zzh.play');
+    // 23 Dec (the owner): no round play / pause on the TV or music banner: the greeting's moon (or sun) shows there; a
+    // touch on the banner does what it did (h.click, else zzh.play)
+    const h0 = heroState(np, tv), h = h0.kind === 'tv' || h0.kind === 'music' ? { ...h0, btn: null, bg: [{ o: 'svg', s: skySvg() + celestialSvg() }, ...h0.bg.slice(1)] } : h0;
+    const c = T(), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 330) - x, click = h.click ?? TA('zzh.play');
     const bg = h.kind === 'door'
       ? stillPic('home.door', DOORBELL.camera, (src) => ib(P, 8, 448, HERO_H, [...(src ? [{ o: 'im', ...src.op, x: 0, y: 0, w: 448, h: HERO_H, r: 18 }] : [{ o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: c.surface }]), { o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: '#000000', op: 0.35 }], click, { bg: c.surface, p: true }))
       : ib(P, 8, 448, HERO_H, h.bg, click, { bg: c.surface, edge: false, page: true }); // 17 Dec: always 4ZL (dithered), never JPEG: a JPEG of the smooth wash bands on the 16-bit panel

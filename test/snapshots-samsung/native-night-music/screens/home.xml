@@ -4,11 +4,9 @@
 <button x="380" y="0" height="70" width="100" onClick="ChangeScreen('settings',1)" icoFont="smallsymbol" icoChar="#e06d" icoColor="#FFC9C5BC" activeIcoColor="#FF8A8780"/>
 </screenContent>
 <screenContent id="zhome_live">
-<button image="neeo/c/d7997f4b05997895" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
-<textView backgroundColor="#00000001" x="148" y="38" height="34" width="214" alignment="Left" font="brico28" textColor="#FFF5F1E8" text="Harbour Lights"/>
-<textView backgroundColor="#00000001" x="148" y="82" height="22" width="214" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="The Paper Kites Example"/>
-<button x="376" y="38" height="72" width="72" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#00000001" activeBackgroundColor="#00000001" icoFont="disc" icoChar="#e200" icoColor="#FFF4B860" activeIcoColor="#FFC3934D"/>
-<button x="390" y="52" height="44" width="44" onClick="TriggerAction('zzh.play')" frameColor="#00000000" backgroundColor="#FFF4B860" activeBackgroundColor="#FFC3934D" edgeRadius="0" icoFont="ico40" icoChar="#e101" icoColor="#FF1D1509" activeIcoColor="#FF1D1509"/>
+<button image="neeo/c/72763d87ef9d7e6c" placeholderText="." placeholderTextColor="#FF212021" onClick="TriggerAction('zzh.play')" x="16" y="8" width="448" height="132" backgroundColor="#FF212021" activeBackgroundColor="#FF3A3227" edgeRadius="18"/>
+<textView backgroundColor="#00000001" x="148" y="42" height="26" width="198" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Harbour Lights"/>
+<textView backgroundColor="#00000001" x="148" y="82" height="22" width="198" alignment="Left" font="geist15" textColor="#FFD8D2C6" text="The Paper Kites Example"/>
 <button x="16" y="152" height="72" width="448" onClick="ChangeScreen('zatv',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
 <button x="36" y="168" height="40" width="40" onClick="ChangeScreen('zatv',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e111" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="172" height="32" width="4" value="0"/>
