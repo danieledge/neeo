@@ -3,12 +3,14 @@
 #   tools/deploy-nas          code only (prod's data/brain state is never overwritten)
 #   tools/deploy-nas --first  also seed prod's data dir from this box (first install only)
 #   tools/deploy-nas --force-config   copy data/config.yaml even when prod's is newer and different
-# For a dev box + Synology NAS setup (the author's). Everything that names a host is an environment variable:
+# For a dev box + Synology NAS setup (the author's; its addresses are the defaults below). Environment variables:
 #   NEEO_PROD_SSH (ssh host), NEEO_PROD_ROOT, NEEO_PROD_DOCKER, NEEO_PROD_UID / NEEO_PROD_GID (the data's owner),
 #   NEEO_PROD_PUBLIC_HOST (prod's address, for picture URLs), NEEO_PROD_TZ, NEEO_HA_DASH_URL (leave out: author's own),
 #   UNIFI_PROTECT_URL, MQTT_HOST (default: the author's broker when a Z2M_* / MQTT_* login is set).
-# Every deploy also copies the house config, data/config.yaml (git-ignored), to prod's data dir, unless prod's own
-# copy is newer and different (a save from the setup page there): then it stops and says how to pull it back.
+# Every deploy also copies the house config, data/config.yaml (git-ignored), to prod's data dir, unless prod's copy has
+# changed since the last deploy (a save from the setup page there; its hash is kept in data/config.yaml.deployed-sha256):
+# then the config is not copied, the code is, and it says how to pull prod's back. Before anything on the NAS is
+# replaced, `docker compose config -q` checks the new compose file and settings; a failure stops the deploy.
 # Layout on the NAS: /volume1/docker/neeo/{app,data,neeo.env}. Secrets go in neeo.env (chmod 600), written from the
 # environment of this shell (run with ~/.secrets sourced); never from a file in git.
 set -euo pipefail
@@ -31,11 +33,11 @@ NEEO_CONFIG="$HERE/data/config.yaml" node -e "import('./src/settings.js').catch(
   || { echo "data/config.yaml does not pass its schema: fix it first."; exit 1; }
 
 ssh "$NAS" "mkdir -p '$ROOT/app' '$ROOT/data/brain'"
-# code: HEAD as an archive, unpacked over a clean app dir
+# code: HEAD as an archive, unpacked beside the live app dir (swapped in only after compose accepts it)
 git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json package-lock.json .dockerignore \
-  | ssh "$NAS" "rm -rf '$ROOT/app.new' && mkdir '$ROOT/app.new' && tar -x -C '$ROOT/app.new' && rm -rf '$ROOT/app' && mv '$ROOT/app.new' '$ROOT/app'"
+  | ssh "$NAS" "rm -rf '$ROOT/app.new' && mkdir '$ROOT/app.new' && tar -x -C '$ROOT/app.new'"
 
-# secrets: written through ssh's stdin, never on a command line
+# secrets: written through ssh's stdin, never on a command line (to neeo.env.new until compose has accepted it)
 { umask 077
   printf 'HA_URL=%s\nHA_TOKEN=%s\n' "$HA_URL" "$HA_TOKEN"
   [ -n "${MA_URL:-}" ] && printf 'MA_URL=%s\nMA_TOKEN=%s\n' "$MA_URL" "$MA_TOKEN"
@@ -66,27 +68,41 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
     [ -n "${!n:-}" ] && printf '%s=%s\n' "$n" "${!n}"
   done
   true
-} | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
+} | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env.new'"
 
 # the compose settings of this host (no secrets): where the data and neeo.env are, who owns them, the time zone
-ssh "$NAS" "cat > '$ROOT/app/deploy/.env'" <<ENV
+compose_env() {   # $1: the env file's name under ROOT
+ssh "$NAS" "cat > '$ROOT/app.new/deploy/.env'" <<ENV
 NEEO_DATA=../../data
-NEEO_ENV_FILE=../../neeo.env
+NEEO_ENV_FILE=../../$1
 NEEO_UID=${NEEO_PROD_UID:-1027}
 NEEO_GID=${NEEO_PROD_GID:-100}
 NEEO_TZ=${NEEO_PROD_TZ:-Europe/London}
 ENV
+}
+# the new compose file and settings must parse on the NAS's Compose (2.20 there) before anything live is replaced
+compose_env neeo.env.new
+if ! ssh "$NAS" "cd '$ROOT/app.new/deploy' && $DOCKER compose config -q"; then
+  ssh "$NAS" "rm -rf '$ROOT/app.new' '$ROOT/neeo.env.new'" || true
+  echo "docker compose config failed on the NAS: nothing was replaced (neeo.env, deploy/.env, config.yaml and the app are as before)."
+  exit 1
+fi
+compose_env neeo.env
+ssh "$NAS" "mv '$ROOT/neeo.env.new' '$ROOT/neeo.env' && rm -rf '$ROOT/app' && mv '$ROOT/app.new' '$ROOT/app'"
 
 # the house config: through ssh's stdin, private, swapped in whole (the container reads it at start). Not over a newer
 # one that differs: a save made on prod's setup page (the designer) would be wiped
-prod_info=$(ssh "$NAS" "f='$ROOT/data/config.yaml'; [ -f \"\$f\" ] && echo \"\$(sha256sum \"\$f\" | cut -d' ' -f1) \$(stat -c %Y \"\$f\")\"" || true)
-if [ "$FORCE_CONFIG" != 1 ] && ! "$HERE/tools/deploy-nas-guard" data/config.yaml $prod_info; then
-  echo "Prod's data/config.yaml is newer than this one and differs (a save on its setup page?). Not copied: the code is deployed, the config is not."
+prod_info=$(ssh "$NAS" "f='$ROOT/data/config.yaml'; [ -f \"\$f\" ] && echo \"\$(sha256sum \"\$f\" | cut -d' ' -f1) \$(stat -c %Y \"\$f\")\"; true")
+deployed_sha=$(ssh "$NAS" "cat '$ROOT/data/config.yaml.deployed-sha256' 2>/dev/null; true" | tr -d ' \n')
+set -- $prod_info
+if [ "$FORCE_CONFIG" != 1 ] && ! "$HERE/tools/deploy-nas-guard" data/config.yaml "${1:-}" "$deployed_sha" "${2:-0}"; then
+  echo "Prod's data/config.yaml changed since the last deploy (a save on its setup page?). Not copied: the code is deployed, the config is not."
   echo "  keep prod's:  ssh $NAS \"cat '$ROOT/data/config.yaml'\" > data/config.yaml      (then deploy again)"
   echo "  or overwrite: tools/deploy-nas --force-config"
   CONFIG_SKIPPED=1
 else
   ssh "$NAS" "umask 077; cat > '$ROOT/data/config.yaml.new' && mv '$ROOT/data/config.yaml.new' '$ROOT/data/config.yaml'" < data/config.yaml
+  sha256sum data/config.yaml | cut -d' ' -f1 | ssh "$NAS" "umask 077; cat > '$ROOT/data/config.yaml.deployed-sha256'"
 fi
 
 if [ "$FIRST" = 1 ]; then

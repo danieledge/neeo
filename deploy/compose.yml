@@ -2,7 +2,7 @@
 # Standalone (no hardware brain) is data/brain/standalone = on in the data volume (src/brain.js).
 # Settings, all with neutral defaults, from the shell or a `.env` next to this file (see README, "Docker"):
 #   NEEO_DATA      the data volume (default ../data: the repo's data/; it must be writable by NEEO_UID:NEEO_GID)
-#   NEEO_ENV_FILE  secrets and addresses (default ../neeo.env, copy deploy/neeo.env.example; optional)
+#   NEEO_ENV_FILE  secrets and addresses (default ../neeo.env, copy deploy/neeo.env.example; the file must exist, may be empty)
 #   NEEO_UID / NEEO_GID  the user the server runs as (default 1000:1000)   NEEO_TZ  the time zone (default UTC)
 # The author's NAS values (1027:100, Europe/London, ../../data, ../../neeo.env) are written to .env by tools/deploy-nas.
 # NEEO_PUBLIC_HOST (this machine's address, as the remote reaches it) is read from the env file; unset: the config's
@@ -29,9 +29,9 @@ services:
       retries: 3
       start_period: 30s
     user: "${NEEO_UID:-1000}:${NEEO_GID:-1000}"
-    env_file:
-      - path: ${NEEO_ENV_FILE:-../neeo.env}
-        required: false
+    # the file must exist (create it empty with `touch neeo.env` if you have nothing to put in it): the plain form works on
+    # old Compose versions too (the author's NAS runs 2.20; the `required: false` form needs 2.24)
+    env_file: ${NEEO_ENV_FILE:-../neeo.env}
     environment:
       TZ: "${NEEO_TZ:-UTC}"
       NEEO_SUPERVISED: "1"

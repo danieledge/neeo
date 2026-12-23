@@ -145,7 +145,7 @@ cp deploy/neeo.env.example neeo.env && chmod 600 neeo.env   # HA_URL, HA_TOKEN, 
 docker compose -f deploy/compose.yml up -d --build
 ```
 
-Host networking (the remote talks to the host's :3000 and UDP :3201). `NEEO_UID`, `NEEO_GID`, `NEEO_TZ` (default UTC), `NEEO_DATA` (default `./data`) and `NEEO_ENV_FILE` (default `./neeo.env`) are read from the shell or from `deploy/.env`. Set `NEEO_PUBLIC_HOST` in `neeo.env` (or `server.public_host` in the config) to the host's address as the remote reaches it.
+`neeo.env` must exist (`touch neeo.env` if you have nothing to put in it): Compose refuses to start without it. Host networking (the remote talks to the host's :3000 and UDP :3201). `NEEO_UID`, `NEEO_GID`, `NEEO_TZ` (default UTC), `NEEO_DATA` (default `./data`) and `NEEO_ENV_FILE` (default `./neeo.env`) are read from the shell or from `deploy/.env`. Set `NEEO_PUBLIC_HOST` in `neeo.env` (or `server.public_host` in the config) to the host's address as the remote reaches it.
 
 ### Modes
 

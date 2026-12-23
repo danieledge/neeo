@@ -20,9 +20,13 @@ test('deploy-nas parses, and its config guard keeps a newer, different prod conf
     utimesSync(f, t, t);
     const same = createHash('sha256').update('room: { name: Lounge }\n').digest('hex');
     const other = createHash('sha256').update('room: { name: Changed on prod }\n').digest('hex');
+    const base = createHash('sha256').update('room: { name: Old }\n').digest('hex');
     assert.equal(guard(f), 0, 'prod has none: copy');
-    assert.equal(guard(f, same, String(t + 500)), 0, 'the same file: copy');
-    assert.equal(guard(f, other, String(t - 500)), 0, 'prod differs but is older: copy');
-    assert.equal(guard(f, other, String(t + 500)), 3, 'prod differs and is newer: keep it');
+    assert.equal(guard(f, same, '', String(t + 500)), 0, 'the same file: copy');
+    assert.equal(guard(f, other, '', String(t - 500)), 0, 'no record, prod differs but is older: copy');
+    assert.equal(guard(f, other, '', String(t + 500)), 3, 'no record, prod differs and is newer: keep it');
+    assert.equal(guard(f, base, base, String(t - 5000)), 0, 'prod still is the last deployed: copy, even with a newer local clock');
+    assert.equal(guard(f, other, base, String(t - 5000)), 3, 'both changed (prod saved, local edited): keep prod even when its file looks older');
+    assert.equal(guard(f, other, same, String(t + 500)), 3, 'prod changed, local equals the old deploy: keep prod');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
