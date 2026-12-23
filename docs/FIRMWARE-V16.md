@@ -223,10 +223,12 @@ The knobs come in four presets. The frame sizes are livez, measured on five loca
 The 4ZL format has no 8-bit or grey format that the remote is known to read: the 2-byte formats other than RGB565
 are not known (src/fourzl.js). Grey would therefore still be 2 bytes a pixel, so detail is the knob for bytes.
 
-**How to switch them.** Two places:
+**How to switch them.** Three places (23 Dec: the third, between the other two):
 
 - **The config** (`data/config.yaml`, read at start): `remote.live: { preset, fps, detail, size, poke_s }`. A
   preset can be given alone, or with knobs that override it (see config.example.yaml).
+- **The remote's Settings > Camera picture** (or the setup page's Status, Remote settings): Tiny, Smooth, Balanced or
+  Sharp, kept in `data/brain/live-preset`. It wins over the config (its preset and knobs) and applies at once.
 - **At runtime, with no restart:** an option word in `data/brain/ui-options`. It is read within a second and wins
   over the config.
   - `livesmooth`, `livebalanced`, `livesharp` or `livetiny` takes that preset whole.

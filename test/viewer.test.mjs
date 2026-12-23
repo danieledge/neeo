@@ -65,7 +65,7 @@ test('viewer: dry run: every action of the layout is described, none reaches the
   assert.deepEqual(r.houseCalls, [], 'no Home Assistant service call');
   assert.deepEqual(r.writes, [], 'no request that is not a read');
   assert.deepEqual(r.violations, [], 'no Music Assistant command but reads, no process');
-  for (const id of ['zzpwlong', 'zzfw.radio', 'zzfw.dock', 'zzrm.ok.0']) assert.ok(r.refused.includes(id), `${id} refused in dry run`);
+  for (const id of ['zzpwlong', 'zzfw.radio', 'zzfw.dock', 'zzrm.ok.0', 'zzset.ok.1', 'zzset.ok.5', 'zzset.ok.6']) assert.ok(r.refused.includes(id), `${id} refused in dry run`);
   assert.deepEqual(r.realAfter, r.realBefore, 'the real remote\'s screen, way back, doorbell alert and room are as they were');
   assert.deepEqual(r.changed, [], 'no file of data/brain/ changed');
   assert.ok(r.sample.length && r.sample.every((s) => /^zz\S+ -> \S/.test(s) && !/undefined/.test(s)), r.sample.join('\n')); // explain.js: words for each call

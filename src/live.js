@@ -82,16 +82,21 @@ let liveCfg = null; // remote.live (ui.js, from the config)
 let liveWords = () => new Set(); // ui-options (ui.js)
 export const setLiveConfig = (c) => { liveCfg = c ?? null; };
 export const setLiveWords = (f) => { liveWords = f ?? (() => new Set()); };
+// 23 Dec (Settings > Camera picture on the remote, or the setup page): a preset chosen there (data/brain/live-preset,
+// src/remoteprefs.js) wins over remote.live (its preset and knobs); the option words still win over it
+let liveStored = () => null;
+export const setLiveStored = (f) => { liveStored = f ?? (() => null); };
 const knob = (v, ok) => (v != null && ok(v) ? v : undefined);
 const okFps = (v) => Number.isFinite(v) && v >= 0 && v <= 10, okPoke = (v) => Number.isFinite(v) && v >= 0 && v <= 10;
 /** The live picture's settings now: { name, fps, detail, size, poke, w, h, n (block side), from }. */
-export function livePrefs(words = liveWords(), cfg = liveCfg) {
+export function livePrefs(words = liveWords(), cfg = liveCfg, stored = liveStored()) {
   const ws = [...(words ?? [])];
   const pw = ws.map((w) => /^live(smooth|balanced|sharp|tiny)$/.exec(w)?.[1]).filter(Boolean).pop();
-  let name = pw ?? (LIVE_PRESETS[cfg?.preset] ? cfg.preset : LIVE_DEFAULT);
+  const sp = LIVE_PRESETS[stored] ? stored : null;
+  let name = pw ?? sp ?? (LIVE_PRESETS[cfg?.preset] ? cfg.preset : LIVE_DEFAULT);
   const p = { ...LIVE_PRESETS[name] };
-  let from = pw ? 'ui-options' : cfg?.preset ? 'config' : 'default';
-  if (!pw && cfg) {
+  let from = pw ? 'ui-options' : sp ? 'settings' : cfg?.preset ? 'config' : 'default';
+  if (!pw && !sp && cfg) {
     const over = { fps: knob(cfg.fps, okFps), detail: knob(cfg.detail, (v) => v in LIVE_DETAILS), size: knob(cfg.size, (v) => v in LIVE_SIZES), poke: knob(cfg.poke_s, okPoke) };
     for (const [k, v] of Object.entries(over)) if (v !== undefined && v !== p[k]) { p[k] = v; if (!name.endsWith('*')) name = `${name}*`; from = 'config'; }
   }

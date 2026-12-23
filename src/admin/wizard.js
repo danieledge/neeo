@@ -12,7 +12,7 @@
 //                                    same checks, backup and stale-page guard as POST /admin/api/config. Without
 //                                    confirm: true nothing is written (the page asks first, every time)
 // The brain's address, pairing, the mode and the switches use their own routes (brain-ip, pair, switch).
-import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { readConfig, compactConfig, effectiveOf } from './configfile.js';
 import { FW_BUILDS } from '../fwpatch.js';
@@ -238,6 +238,9 @@ export function wizardRoutes({ deps, HttpError, baseOk, saveRaw, savedBrainIp })
       const next = compactConfig(patched(raw, b.step, b.patch));
       const r = await saveRaw(next);
       deps.log?.(`admin: setup guide saved the ${b.step} step`);
+      // 23 Dec: the docked screen switched on or off here: the dock mode goes back to the config's default (Screen when
+      // it is on and the remote runs v18), rather than a choice made before (src/remoteprefs.js, data/brain/dock-mode)
+      if (b.step === 'dock' && typeof b.patch?.dock_screen?.enabled === 'boolean') rmSync(join(deps.brainDir, 'dock-mode'), { force: true });
       return { ...r, step: b.step };
     }
   };

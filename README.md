@@ -57,14 +57,14 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v5 | Wi-Fi power policy LOW_LATENCY |
 | v6 | Three more icons |
 | v7 | The JN radio keepalive resets only while the radio is on: the **Brain radio** switch matters from here (without the hardware brain, switch it off) |
-| v8 | Reachable on the dock (about one poll a second): the **Stay awake on the dock** switch |
+| v8 | Reachable on the dock (about one poll a second): the dock mode **Awake** |
 | v9 | The NEEO Reborn logo at start-up |
 | v10 | Its own version string: **installs itself on the dock** (`data/brain/fw-patch` names the build; on a new install each build waits for **Install vN** on Status) |
 | v11 to v13 | A 200 ms tick, quicker pictures, no RSSI redraws, a smaller start-up logo |
 | v14 | An update that does not need the picture slots (the normal dock route works for the next builds) |
 | v15, v16 | The **live camera picture** (needs `UNIFI_PROTECT_*`, `remote.address`, ffmpeg) and its redraw alone |
 | v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
-| v18 | The **docked screen** (`remote.dock_screen`): the LCD stays on, brightness follows the room |
+| v18 | The **docked screen** (`remote.dock_screen`, the dock mode **Screen**): the LCD stays on, brightness follows the room |
 
 **Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
@@ -173,13 +173,14 @@ The newer screens are switched on by words in `data/brain/ui-options` (space or 
 ### Other settings the remote needs
 
 - **Brain radio** (Status): firmware v7 and later only; with no `data/brain/radio` file it is on, or off when the server runs standalone (a file keeps what it says). Stock firmware has no such switch (its radio is always on) and the page greys it: it cannot be turned on there, and the server refuses that too. On v7+, turning it off may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
-- **Install firmware by itself:** a new install asks for each build (Status: Install vN); see the firmware section.
+- **Install firmware by itself:** a new install asks for each build (Status: Install vN, or Settings > Firmware on the remote: OK twice); see the firmware section.
+- **Settings on the remote** (Home's gear): Reload; **Dock** Screen / Awake / Sleep (what the remote does on its dock: the docked screen of v18, dark but awake with Wi-Fi up (v8), or asleep as stock; kept in `data/brain/dock-mode`, default Screen when `remote.dock_screen.enabled` and v18, else Awake; a freeze after a wake from the docked screen holds Screen down to Awake until a press on the row clears it); **Brain radio**; **Camera picture** Tiny / Smooth / Balanced / Sharp (`data/brain/live-preset`, over `remote.live`; the `live…` option words still win); **Theme** Auto / Day / Night (`data/brain/theme-choice`); **Firmware** (up to date, or a build waiting for its Install); **Problems** (the last stall or crash, OK clears it); About. What the remote reads only with its layout (dock, radio, theme) says "on reload" until you press Reload. Status on the setup page has the same choices (Remote settings), and Home Assistant's remote device a **Dock mode** sensor.
 - **The remote in Home Assistant (MQTT):** on wherever `MQTT_HOST` is set (and `ha_sensors.enabled` is not false, `NEEO_HA_SENSORS` not `0`).
 
 ### The setup page
 
 `http://<server>:3210/admin/`: status (the mode control, the remote's last poll, firmware, Home Assistant, Music
-Assistant, MQTT and the live camera, and why any of them is off; the radio and dock switches; reload the remote), the config as forms with entity pickers (plus a raw YAML
+Assistant, MQTT and the live camera, and why any of them is off; the radio switch, the dock mode, camera picture and theme as on the remote's Settings; reload the remote), the config as forms with entity pickers (plus a raw YAML
 tab), the **Designer** for Home, scenes and keys, the pairing steps, and the log. It is off until you give it a token:
 
 | Variable | For |
@@ -202,7 +203,7 @@ Enter = OK, Esc = Back, H, M, P, + / -, 0, [ ]); hold a key for a long press, dr
 
 Its actions are a dry run: the log says what each would send ("would Home Assistant: light.turn_on ...") and nothing
 reaches the house. The **Live** switch sends them for real; it is off every time the page loads. A few actions are
-never sent from the viewer in a dry run (the brain radio and dock switches, moving the remote to another room), and
+never sent from the viewer in a dry run (the brain radio and dock switches, Settings' rows, moving the remote to another room), and
 holding POWER is never sent at all.
 
 The old simulator (`/sim/`) and its unauthenticated `/api/action` are gone.

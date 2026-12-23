@@ -1,7 +1,7 @@
 // Round 2, item 21: Status's "what is off, and why": one list from what the server already knows, so a newcomer sees what is
 // missing without reading each card. Pure: the caller passes the facts.
 /** facts: { ha, ma: { used, connected }, atv, mqtt, live (a sentence or null), words: { native, scenes, doorbell, smartkeys },
- *  dock: { enabled }, fw (number, 0 = stock / not known), hasCameras } -> [{ what, why }] */
+ *  dock: { enabled, mode? (the dock mode the remote gets: screen | awake | sleep) }, fw (number, 0 = stock / not known), hasCameras } -> [{ what, why }] */
 export function whatsOff(f) {
   const off = [];
   if (!f.ha?.connected) off.push({ what: 'Home Assistant', why: f.haConfigured === false ? 'HA_URL / HA_TOKEN are not set in the environment' : 'not connected: lights, climate and the pickers on the setup page have nothing to read' });
@@ -19,6 +19,7 @@ export function whatsOff(f) {
     if (missing.length) off.push({ what: 'Option words', why: `native is on; not loaded: ${missing.join(', ')}` });
   }
   if (!f.dock?.enabled) off.push({ what: 'Docked screen', why: 'remote.dock_screen is not enabled in the config' });
+  else if (f.dock.mode && f.dock.mode !== 'screen' && f.fw >= 18) off.push({ what: 'Docked screen', why: `the dock mode is ${f.dock.mode === 'awake' ? 'Awake' : 'Sleep'} (the remote's Settings > Dock, or Remote settings below)` });
   else if ((f.fw ?? 0) < 18) off.push({ what: 'Docked screen', why: 'enabled, but it needs firmware v18' });
   if (!(f.fw > 0)) off.push({ what: 'Firmware', why: 'the remote runs the stock firmware: the patched builds add fonts, icons, speed, the live camera, the Wi-Fi move and the docked screen (README, firmware table)' });
   return off;

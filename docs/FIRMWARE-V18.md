@@ -48,6 +48,13 @@ Memory at start is v17's (and v16's): no new RAM. Keys 0x21/0x22 exist only once
 - The night starting or ending writes reload-now (appConfig is read only with a gui_xml), checked once a minute.
 - While the screen is kept on, firmware v8's dock wake (odd powerSaveTimeout) is held off: a content change would
   otherwise wake the remote out of DOCKED (state 2, then the stock idle timeout).
+- 23 Dec: **the dock mode** (src/remoteprefs.js, data/brain/dock-mode; the remote's Settings > Dock, or Status):
+  `screen` (the attributes above, powerSaveTimeout even), `awake` (stock dark dock, powerSaveTimeout odd: v8's dock
+  wake), `sleep` (stock dark dock, even). `enabled` now means the docked screen is set up, so Screen can be chosen; it
+  is the default until another mode is chosen (else Awake, unless the old data/brain/dock-awake said off). Screen is
+  not offered below v18. The stall hold gives Awake. A choice applies at the next gui_xml (the Settings row says "on
+  reload"); the night watch compares against the mode of the last gui_xml, so a choice never reloads the remote by
+  itself.
 
 **Update rate.** DOCKED polls every ~31 s (the stock re-arm, FIRMWARE-V8.md). A faster tick on the dock is cheap in the
 firmware (P19 already returns 250 ms with the dock switch), but it would mean a poll every 250 ms all night; it is left

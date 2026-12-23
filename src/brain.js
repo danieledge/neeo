@@ -19,7 +19,7 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs } from './live.js';
-import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -28,7 +28,9 @@ import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFi
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
-import { dockAttrs, withDockAttrs, dockScreenOn, watchDock, dockHeld, dockHold, dockCfgNow } from './dock.js';
+import { dockAppConfig, watchDock, dockHold } from './dock.js';
+import { dockMode, setDockModeLog, markRadioApplied } from './remoteprefs.js';
+import { setSettingsDeps } from './ui/settings.js';
 import { createPollStall } from './pollstall.js';
 import { createAlerts, remoteFatal } from './alerts.js';
 import { fwRunning } from './live.js';
@@ -281,22 +283,17 @@ export function topLevel(xml) {
 
 // 21 Dec: 'regulatory' no longer kept: nothing has led to it since About lost its Regulatory button (2eb6ee6), and it
 // was 3 482 B of gui_xml (with its nested grid0) that the remote parsed and held on every reload.
-const KEEP_SCREENS = ['loading', '0', 'settings', 'systeminfo'];
+// 23 Dec: nor the brain's 'settings': ours (src/ui/settings.js) has its id. The firmware never names a screen but
+// 'loading' (the only screen id among its strings; 'settings' there is only Wi-Fi text), so the id is free to reuse:
+// Home's gear and About's back still say ChangeScreen('settings').
+const KEEP_SCREENS = ['loading', '0', 'systeminfo'];
 /** guiConfig scrollingDuration: how long a slide between screens takes, in ms (firmware default 350). */
 export const SCROLLING_MS = 150;
 /** Our gui_xml: what the firmware needs from the brain's file, verbatim, plus our screens. Throws if anything is off. */
-/** One of the brain's Settings buttons (icon over word), copied from its About button: x, onClick and text changed,
- *  one row lower (y 250). */
-function settingsButton(about, x, click, text, on) {
-  // 20 Dec (the owner: not clear what is active): the name of the feature stays; on = an amber tick, off = a grey cross
-  // and grey word. A press switches it (and the reload redraws it)
-  let b = about;
-  const ink = on ? '#FFF4B860' : '#FF8A8780', word = on ? '#FFFFFFFF' : '#FF8A8780';
-  try { b = b.replace(/icoFont="[^"]*"/, 'icoFont="ico28"').replace(/icoChar="[^"]*"/, `icoChar="#${fwGlyph(on ? 'check' : 'x')}"`); } catch { b = b.replace(/\sicoFont="[^"]*"|\sicoChar="[^"]*"/g, ''); }
-  b = b.replace(/\sicoColor="[^"]*"/, ` icoColor="${ink}"`).replace(/\stextColor="[^"]*"/, ` textColor="${word}"`);
-  return b.replace(/\sx="\d+"/, ` x="${x}"`).replace(/\sy="\d+"/, ' y="250"').replace(/onClick="[^"]*"/, `onClick="${click}"`)
-    .replace(/text="[^"]*"/, `text="${text}"`);
-}
+/** <appConfig ...> with what the remote should have now (buildOursGui, buildInstallGui): the dock mode (src/remoteprefs.js)
+ *  as powerSaveTimeout's parity (odd = Awake: firmware v8's dock wake) and firmware v18's dock attributes (Screen: lit,
+ *  src/dock.js), and the brain radio as neeolink (firmware v7). */
+export const withDockApp = (x, m = dockMode.mode()) => dockAppConfig(x, { mode: m, radio: radioOn(), cfg: REMOTE.dockScreen, fw: fwRunning(), tz: TIMEZONE });
 // ui: the ui.js instance whose screens are built (the viewer passes its own copy, src/viewer/session.js; default this one)
 const UI_FNS = { uiGuiXml, uiTheme, uiAboutXml, uiPopups, nativeFonts };
 export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) {
@@ -304,7 +301,7 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
   const items = topLevel(brainXml);
   const one = (name) => { const x = items.filter((it) => it.name === name); if (x.length !== 1) throw new Error(`brain gui_xml: ${x.length} <${name}>`); return x[0]; };
   for (const n of ['keypadMapping', 'header', 'guiConfig', 'appConfig', 'font-styles']) one(n);
-  for (const id of ['loading', '0', 'settings']) if (!items.some((it) => it.name === 'screen' && it.id === id)) throw new Error(`brain gui_xml: no screen ${id}`);
+  for (const id of ['loading', '0']) if (!items.some((it) => it.name === 'screen' && it.id === id)) throw new Error(`brain gui_xml: no screen ${id}`);
   for (const p of ['PowerOffConfirm', 'charging_screen']) if (!items.some((it) => it.name === 'popupStyle' && it.id === p)) throw new Error(`brain gui_xml: no popup ${p}`);
   const startId = /startScreenId="([^"]+)"/.exec(one('guiConfig').xml)?.[1];
   if (!startId || !/^\d+$/.test(startId)) throw new Error('brain gui_xml: no startScreenId');
@@ -324,31 +321,17 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
         : x.replace(/^<guiConfig\b/, `<guiConfig scrollingDuration="${SCROLLING_MS}"`);
     }
     // 19 Dec: the brain radio switch (ui.js radioOn, the Firmware screen); firmware v7 stops the JN resets while false
-    // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)
-    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
-    if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; src/remoteprefs.js dockMode, withDockApp)
+    // 23 Dec: both from the dock mode (src/remoteprefs.js): Awake = odd powerSaveTimeout, Screen = the v18 attributes
+    if (it.name === 'appConfig') x = withDockApp(x);
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
-    if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
-    if (it.name === 'screen' && it.id === 'settings') {
-      // Settings is reached from Home's gear: its back goes there, not to the brain's Welcome screen. It tells us
-      // when it opens, so nothing of ours is sent while the remote sits in the brain's own screens.
-      x = x.split(`ChangeScreen('0',-1)`).join(`ChangeScreen('zhome',-1)`);
-      if (!/^<screen[^>]*onLoad=/.test(x)) x = x.replace(/^<screen /, `<screen onLoad="TriggerAction('zzon.sys')" `);
-      // 20 Dec (the owner): the brain radio and the dock's stay-awake (firmware v7 / v8) as two more buttons under the
-      // brain's three, in their style; each press flips it and reloads the layout (ui.js radioSet / dockSet), so the
-      // labels say the state. They replace the held-HOME Firmware screen
-      // 23 Dec (the owner): no UPGRADE button: it was the stock brain's upgrade (a message, and CheckForTr2Upgrade held);
-      // our firmware installs from this server over the dock (src/fwauto.js). ABOUT takes its place, beside RELOAD
-      x = x.replace(/\s*<button[^>]*text="UPGRADE"[^>]*\/>/, '')
-        .replace(/<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>/, (b) => b.replace(/\sx="\d+"/, ' x="175"'));
-      x = x.replace(/(<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>)/, (about) => about
-        + settingsButton(about, 15, `TriggerAction('zzfw.radio')`, 'BRAIN RADIO', radioOn())
-        + settingsButton(about, 175, `TriggerAction('zzfw.dock')`, 'DOCK AWAKE', dockAwake()));
-    }
+    // 23 Dec: and it tells us when it opens (zzon.sys: nothing of ours showing), as the brain's Settings did
+    if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' }).replace(/^(<screen\b[^>]*?)\sonLoad="[^"]*"/, '$1').replace(/^<screen /, `<screen onLoad="TriggerAction('zzon.sys')" `);
     return x;
   });
+  // 23 Dec: Settings' About row needs the About screen: a brain file without one (never seen) gets ours on its own
+  if (!items.some((it) => it.name === 'screen' && it.id === 'systeminfo')) kept.push(uiAboutXml('', { mode: standalone() ? 'Standalone' : 'With brain' }).replace(/^<screen /, `<screen onLoad="TriggerAction('zzon.sys')" `));
   // option word `fwfont` (patched firmware only, REMOTE-ASSETS §10): declare the added fonts and add the test screen
   // option word `native` (round 15, patched firmware only): our screens use those fonts, so the ones they use are
   // declared (nativeFonts: only those, each font loaded stays in the remote's memory); `fwfont` declares all seven
@@ -366,6 +349,8 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
   for (const m of xml.matchAll(/<button\b[^>]*\simage=[^>]*>/g)) if (!/\splaceholderText="[^"]+"/.test(m[0]) || !/\splaceholderTextColor="/.test(m[0])) throw new Error('image button without placeholderText');
   for (const m of xml.matchAll(/ChangeScreen\('([^']+)'/g)) if (!ids.includes(m[1])) throw new Error(`ChangeScreen to unknown screen ${m[1]}`);
   for (const m of xml.matchAll(/source="([^"]+)"/g)) if (!ids.includes(m[1]) || xml.indexOf(`id="${m[1]}"`) > m.index) throw new Error(`Clone before its source ${m[1]}`);
+  // the remote's own build (not the viewer's): what it now carries, so Settings can say what waits for a Reload
+  if (ui === UI_FNS) { dockMode.markApplied(); markRadioApplied(radioOn()); }
   return xml;
 }
 // 21 Dec (boot install, src/fwauto.js bootStart): while a boot install's window is open the remote gets this small
@@ -383,9 +368,7 @@ export function buildInstallGui(brainXml) {
     let x = it.xml.split(`'${startId}'`).join(`'0'`);
     if (it.name === 'guiConfig') x = x.replace(/startScreenId="[^"]*"/, 'startScreenId="0"');
     // the same radio and dock settings as our interface (buildOursGui), so the install changes neither
-    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
-    if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockApp(x);
     return x;
   });
   const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
@@ -465,21 +448,38 @@ export const wifi = createWifiMove({
 });
 // firmware v18's docked screen (src/dock.js): v8's dock wake stays off while the screen is kept lit on the dock, and
 // the night starting or ending reloads the remote (appConfig is read only with a gui_xml)
-const dockWake = () => dockAwake() && !dockScreenOn(dockCfgNow(REMOTE.dockScreen), fwRunning());
-watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
+// 23 Dec: the dock mode (src/remoteprefs.js, Settings > Dock): Awake keeps v8's dock wake on, Screen the v18 attributes.
+// The watch compares with the mode of the last gui_xml, so a choice made in Settings waits for its Reload (the row
+// says "on reload") instead of reloading the remote under the person's finger.
+setDockModeLog((l) => log(l));
+watchDock({ cfg: () => dockMode.cfgFor(dockMode.applied() ?? dockMode.mode()), fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
 // 23 Dec: keys without polls = the remote's poll loop has stopped (src/pollstall.js). After a wake from the docked
 // screen (within 10 minutes) that holds the docked screen off (src/dock.js dockHold) until someone deletes the hold.
 export const DOCK_STALL_WINDOW_MS = 10 * 60_000;
 // src/alerts.js: the stall and the remote's own crash reports go to the log, Pushover, the Status page and HA
 export const alerts = createAlerts({ log: (l) => log(l), onChange: (list) => remoteFeed.problems(list) });
+// 23 Dec: the remote's Settings screen (src/ui/settings.js): its Firmware row (the same confirmation as Status's
+// "Install vN") and its Problems row (these alerts)
+setSettingsDeps({
+  fw: () => {
+    let running = null; try { running = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim() || null; } catch { /* not known */ }
+    const o = offered(), word = o.want ? offeredWord() : null, ready = fwAutoNeedsConfirm();
+    // an offered build other than the running one that installs without asking: "vN installs on the dock"
+    const coming = !ready && word && word !== running && o.want !== fwAuto.state().running && fwAutoMode() !== 'off' ? word : null;
+    return { running, ready, coming };
+  },
+  fwConfirm: () => fwAutoConfirm(),
+  alerts: () => alerts.list(),
+  clearAlert: (key, why) => alerts.clear(key, why)
+});
 const pollStall = createPollStall({
   log: (l) => { log(l); if (!/^POLL STALL|^poll stall/.test(l)) return; console.warn('[brain]', l); },
   onBack: () => alerts.clear('stall', 'the remote polls again'),
   onStall: (s) => {
     alerts.raise('stall', 'stopped polling', `${s.keys} keys in ${Math.round((s.at - s.first) / 1000)} s but no poll since ${new Date(s.lastPoll).toLocaleTimeString('en-GB', { timeZone: TIMEZONE })}: its screens cannot change. On the remote: Settings > Reload, or hold POWER to restart it.`);
     const woke = uiDockWokeAt();
-    if (!woke || s.lastPoll < woke || s.lastPoll - woke > DOCK_STALL_WINDOW_MS || !dockScreenOn(REMOTE.dockScreen, fwRunning()) || dockHeld()) return;
+    if (!woke || s.lastPoll < woke || s.lastPoll - woke > DOCK_STALL_WINDOW_MS || dockMode.mode() !== 'screen') return;
     try { dockHold(`poll stall ${Math.round((s.lastPoll - woke) / 1000)} s after a wake from the docked screen (firmware ${fwRunning()})`); } catch (e) { log(`dock screen: hold not written (${e.message})`); return; }
     log('dock screen: HELD OFF after that stall: the next gui_xml (Reload) carries the stock dark dock and the remote is no longer sent to the docked screen. To have it back: delete data/brain/dock-screen-hold and Reload');
     console.warn('[brain] dock screen held off (data/brain/dock-screen-hold) after a poll stall that followed a wake from it');

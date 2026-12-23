@@ -7,6 +7,9 @@
 //   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
 //   POST /admin/api/firmware-confirm   (a new install: the offered build may install by itself)
 //   POST /admin/api/switch       { radio | dock | fwauto: true / false } or { mode: relay | ours | standalone }   POST /admin/api/reload   (the remote reloads)
+//                                or (23 Dec, as the remote's Settings) { dockMode: screen | awake | sleep } { livePreset: tiny | smooth |
+//                                balanced | sharp | null (the config's) } { theme: auto | day | night }
+//   POST /admin/api/alert-clear  { key } (or none: all): a problem with the remote is over (and the stall's dock hold)
 //   POST /admin/api/firmware-installed   the downloaded firmware was installed (bootloader menu OK): it now runs
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
 //   POST /admin/api/check        { config | text } -> problems by path
@@ -95,7 +98,8 @@ async function readBody(req, limit) {
  * deps (all injected, so the tests run it with fakes):
  *   token, configFile, brainDir, status(), setRadio(on), setDock(on), reloadRemote(), haStates() (array or null),
  *   haUrl, haToken, maPlayers(), fetch, log(line), uiOptions() (words), publicHost, supervised, restart(), secrets(),
- *   extraOrigins, now, viewer (optional: src/viewer/api.js's { handle })
+ *   extraOrigins, now, viewer (optional: src/viewer/api.js's { handle }), setDockMode(m), setLivePreset(p | null),
+ *   setTheme(c), clearAlert(key | null) -> how many (optional: the remote's Settings, 23 Dec)
  */
 export function createAdmin(deps) {
   const auth = createAuth({ token: deps.token, extraOrigins: deps.extraOrigins ?? [], now: deps.now });
@@ -226,6 +230,11 @@ export function createAdmin(deps) {
       // round 3, item 8: as the page greys them, a switch cannot be turned ON for firmware it does not have (off is always allowed)
       const run = deps.fwRunning ? Number(deps.fwRunning()) || 0 : Infinity, NEED = { radio: 7, dock: 8, fwauto: 10 };
       for (const k of Object.keys(NEED)) if (b[k] === true && run < NEED[k]) throw new HttpError(409, `${k === 'radio' ? 'Brain radio' : k === 'dock' ? 'Stay awake on the dock' : 'Install firmware by itself'} needs firmware v${NEED[k]}; the remote runs ${run ? `v${run}` : 'stock or an unknown build'}`);
+      // 23 Dec: the remote's Settings rows (src/ui/settings.js), the same choices
+      const choice = (k, f, label) => { if (!f) throw new HttpError(400, `${label}: not here`); try { f(b[k]); } catch (e) { throw new HttpError(409, e.message); } deps.log?.(`admin: ${label} ${b[k] ?? 'from the config'}`); return { ok: true }; };
+      if ('dockMode' in b) return choice('dockMode', deps.setDockMode, 'dock mode');
+      if ('livePreset' in b) return choice('livePreset', deps.setLivePreset, 'camera picture');
+      if ('theme' in b) return choice('theme', deps.setTheme, 'theme');
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
       else if (typeof b.fwauto === 'boolean' && deps.setFwAuto) deps.setFwAuto(b.fwauto);
@@ -249,6 +258,11 @@ export function createAdmin(deps) {
       if (!build) throw new HttpError(409, 'no downloaded firmware is waiting to be installed');
       deps.log?.(`admin: firmware ${build} marked as installed (running)`);
       return { ok: true, running: build };
+    },
+    'POST /admin/api/alert-clear': (b) => {
+      const n = deps.clearAlert?.(typeof b.key === 'string' ? b.key : null) ?? 0;
+      deps.log?.(`admin: ${n} problem${n === 1 ? '' : 's'} cleared`);
+      return { ok: true, cleared: n };
     },
     'POST /admin/api/reload': () => { deps.reloadRemote(); deps.log?.('admin: reload-now (the remote reloads at its next poll)'); return { ok: true }; },
     'GET /admin/api/config': () => configNow(),

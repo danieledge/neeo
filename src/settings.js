@@ -282,7 +282,7 @@ export const SCHEMA = obj('the config', {
     }), null),
     // firmware v18 (docs/FIRMWARE-V18.md): on the dock the screen stays on, its brightness from the room light
     dock_screen: optional(obj('the docked screen (firmware v18): the LCD stays on while the remote sits on its dock', {
-      enabled: optional(bool('on: the screen stays on while docked (off: dark on the dock, as stock)'), false),
+      enabled: optional(bool('on: the docked screen is set up: the dock mode Screen can be chosen (the remote\'s Settings > Dock, or Status), and it is the default until another is chosen (off: Awake or Sleep only, dark on the dock)'), false),
       brightness: optional(oneOf('follow_room: from the remote\'s light sensors, between min and max; fixed: always level', ['follow_room', 'fixed']), 'follow_room'),
       min: optional(num('the brightness in a dark room, 0 to 100 (percent)', { min: 0, max: 100, int: true }), 15),
       max: optional(num('the brightness in a bright room, 0 to 100', { min: 0, max: 100, int: true }), 70),

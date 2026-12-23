@@ -11,7 +11,7 @@
 // Dry run. The viewer instance's actions go through its own exec(), with ui.js's dry hook set: every controller action
 // is collected and described (explain.js), none is run. A call with live = true clears the hook for the duration of
 // that one synchronous call, so its exec() runs the action as the remote's would (a deferred send, e.g. a held volume
-// key's, stays dry). A few actions change shared things outside exec() (the brain radio and dock switches, the room,
+// key's, stays dry). A few actions change shared things outside exec() (the brain radio and dock switches, Settings' rows, the room,
 // the doorbell alert, the POWER-held crash-guard note): in dry run they are refused and described instead, and the
 // files of data/brain/ an action could write are put back as they were.
 //
@@ -45,7 +45,7 @@ function hook() {
 }
 
 // data/brain files an action of ui.js can write outside exec(): put back after a dry action
-const GUARDED = ['search-recent.json', 'radio', 'dock-awake', 'reload-now', 'theme-last', 'held-pictures.json'];
+const GUARDED = ['search-recent.json', 'radio', 'dock-awake', 'dock-mode', 'dock-screen-hold', 'live-preset', 'theme-choice', 'fw-auto-confirmed', 'reload-now', 'theme-last', 'held-pictures.json'];
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /**
@@ -99,6 +99,9 @@ export async function createViewerSession(deps) {
     const [head, verb] = id.split('.');
     if (id === 'zzpwlong') return 'POWER held: the remote shows its power-off question (the crash guard is not told)';
     if (head === 'zzfw') return verb === 'radio' ? 'would switch the brain radio and reload the remote' : verb === 'dock' ? 'would switch "dock awake" and reload the remote' : 'would ping the remote';
+    // 23 Dec: Settings (src/ui/settings.js): each row changes the real remote's settings (or the alerts, or confirms a
+    // firmware install)
+    if (head === 'zzset') return `would change the remote's ${['', 'dock mode', 'brain radio', 'camera picture', 'theme', 'firmware install', 'problems', ''][Number(id.split('.')[2])] || 'settings'} (Settings)`;
     if (head === 'zzrm' && verb === 'ok') return `would make ${ROOMS[Number(id.split('.')[2])]?.name ?? 'that room'} the remote's room`;
     if (id === 'zzh.chu' || id === 'zzh.chd') {
       const np = vnp.npState(), tv = atvNow();

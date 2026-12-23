@@ -50,6 +50,8 @@ export const ENTITIES = {
   picked_up: { c: 'binary_sensor', name: 'Picked up', icon: 'mdi:hand-back-left', fmt: onOff, event: true, extra: { off_delay: 30 } },
   docked: { c: 'binary_sensor', name: 'Docked', dc: 'plug', icon: 'mdi:dock-bottom', fmt: onOff },
   firmware: { c: 'sensor', name: 'Firmware', icon: 'mdi:chip', cat: 'diagnostic', fmt: (v) => v ?? 'None' },
+  // 23 Dec: what the remote does on its dock (src/remoteprefs.js, the remote's Settings > Dock): Screen, Awake or Sleep
+  dock_mode: { c: 'sensor', name: 'Dock mode', icon: 'mdi:dock-bottom', cat: 'diagnostic', fmt: (v) => (v ? v[0].toUpperCase() + v.slice(1) : 'None') },
   // 23 Dec (src/alerts.js): the remote's poll loop stopped, or it reported a crash
   problem: { c: 'binary_sensor', name: 'Problem', dc: 'problem', fmt: onOff },
   problem_detail: { c: 'sensor', name: 'Problem detail', icon: 'mdi:alert-circle-outline', cat: 'diagnostic', fmt: (v) => (v ? String(v).slice(0, 250) : 'None') },
@@ -206,7 +208,7 @@ export function createRemoteSensors({ connect, events = [], prefix = 'neeo', dis
 /**
  * The feed brain.js calls on the remote's traffic (every call returns at once and never throws). Until start() it only
  * keeps what it hears. tick() (every 5 s, and after each call) works out awake, docked, the screen and the firmware.
- * state(): { screen, dockAwake, firmware } from ui.js and data/brain (read lazily, so tests need neither).
+ * state(): { screen, dockAwake, dockMode, firmware } from ui.js and data/brain (read lazily, so tests need neither).
  */
 export function createRemoteFeed({ now = () => Date.now(), state = () => ({}) } = {}) {
   let sink = null, lastPoll = 0, lastGap = 0, lastKey = 0, idSink = null, stateFn = state, exactDock = null, probs = { problem: false, problem_detail: null };
@@ -217,9 +219,9 @@ export function createRemoteFeed({ now = () => Date.now(), state = () => ({}) } 
     // (the last poll before this process started: brain.js keeps it in data/brain/remote-seen.json)
     const t = now(), s = stateFn() ?? {}, lp = lastPoll || s.lastPoll || 0, awake = !!lp && t - lp < AWAKE_GAP_MS;
     // docked: awake, and polling with short gaps although nobody touched it for 2 minutes (or fwauto saw it docked);
-    // asleep it is not on a dock that keeps it awake, and with dock-awake off nobody knows
+    // asleep it is not on a dock that keeps it awake, and in the dock mode Sleep nobody knows
     const docked = awake && exactDock != null ? exactDock : awake ? (t - lastKey >= DOCK_IDLE_MS && lastGap > 0 && lastGap < DOCK_GAP_MS) || !!s.fwDocked : s.dockAwake === false ? null : false;
-    feed({ ...probs, awake, last_seen: lp || null, docked, ...(s.screen !== undefined ? { screen: SCREEN_LABEL[s.screen] ?? s.screen } : {}), ...(s.firmware !== undefined ? { firmware: s.firmware } : {}) });
+    feed({ ...probs, awake, last_seen: lp || null, docked, ...(s.screen !== undefined ? { screen: SCREEN_LABEL[s.screen] ?? s.screen } : {}), ...(s.firmware !== undefined ? { firmware: s.firmware } : {}), ...(s.dockMode !== undefined ? { dock_mode: s.dockMode } : {}) });
   });
   return {
     /** A guidata poll from the remote. */

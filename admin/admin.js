@@ -192,7 +192,8 @@ async function viewStatus(main) {
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null,
         f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
       s.alerts?.length ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'Problem with the remote'),
-        ...s.alerts.map((a) => h('div', { class: 'row wrap' }, h('span', { class: 'pill bad' }, `${a.title[0].toUpperCase()}${a.title.slice(1)} · ${ago(a.since)}`), h('span', { style: 'font-size:13px;max-width:60ch' }, a.text)))) : null,
+        ...s.alerts.map((a) => h('div', { class: 'row wrap' }, h('span', { class: 'pill bad' }, `${a.title[0].toUpperCase()}${a.title.slice(1)} · ${ago(a.since)}`), h('span', { style: 'font-size:13px;max-width:60ch' }, a.text),
+          h('button', { class: 'ab small', onclick: async () => { const r = await api('/admin/api/alert-clear', { key: a.key }); toast(r.ok ? 'Cleared' : r.error, !r.ok); draw(); } }, 'Clear')))) : null,
       s.configMinimal ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'No config yet'), h('p', {}, 'The server started without a config and wrote the smallest one that works (one room, Lounge). Fill it in on the Config or Designer page, then restart.')) : null,
       s.off?.length ? h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'What is off, and why'),
         ...s.off.map((o) => h('div', { class: 'row wrap' }, h('span', {}, o.what), h('span', { class: 'muted', style: 'font-size:13px;max-width:60ch' }, o.why)))) : null,
@@ -203,16 +204,32 @@ async function viewStatus(main) {
         s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill wrap ${s.mqtt.on && s.mqtt.connected ? 'good' : 'plain'}`, title: s.mqtt.why }, !s.mqtt.on ? `Off: ${s.mqtt.why}` : s.mqtt.connected ? 'Publishing' : `Not connected to the broker${s.mqtt.error ? `: ${s.mqtt.error}` : ' (yet)'}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7 and later). Stock firmware has no such switch: its radio is always on, and this cannot be turned on there.', 'radio', s.switches.radio, 7),
-        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),
         sw('Install firmware by itself', s.firmware.auto?.confirm ? 'A new build waits for Install (above), then installs while the remote sleeps on its dock (from v10). On: no question asked.' : 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
+      s.remote ? remoteCard(s.remote, draw, runN) : null,
       ...(s.wifi ? [wifiCard(s.wifi, draw, f)] : []),
       ...(s.pendingApply ? [applyCard(s)] : [])
     ].filter((x) => x != null && x !== false)); // a null child showed as the text "null" (round 3, item 1)
   };
   await draw();
   S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
+}
+// ── Remote settings (23 Dec): the same choices as the remote's Settings screen (src/ui/settings.js) ──
+function remoteCard(r, draw, runN) {
+  const pick = (label, sub, key, now, options, after) => h('div', { style: 'margin:0 0 12px' },
+    h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, sub),
+    h('div', { class: 'row wrap', style: 'margin-top:6px' }, ...options.map(([v, word, can = true, why]) => h('button', { class: now === v ? 'ab primary' : 'ab', disabled: now === v || !can, title: can ? '' : why,
+      onclick: async () => { const x = await api('/admin/api/switch', { [key]: v }); toast(x.ok ? `${label}: ${word}.${after}` : x.error, !x.ok); draw(); } }, word))));
+  const d = r.dock, scr = d.available.includes('screen');
+  const dockSub = `${d.held ? 'Screen is held to Awake after a freeze: choose Screen to clear the hold. ' : ''}Screen: the docked screen (firmware v18, remote.dock_screen). Awake: dark, wakes at once (v8). Sleep: as stock.${d.pending ? ' Waiting for the remote to reload.' : ''}`;
+  const live = r.live, lpNow = live.from === 'ui-options' ? null : live.chosen;
+  return h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote settings'),
+    h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 10px' }, 'The same as Settings on the remote.'),
+    pick('Dock', dockSub, 'dockMode', d.held ? null : d.chosen, [['screen', 'Screen', scr, runN < 18 ? 'needs firmware v18' : 'set up the docked screen first (Setup > Dock)'], ['awake', 'Awake', runN >= 8 || d.chosen === 'awake', 'needs firmware v8'], ['sleep', 'Sleep']], ' The remote reloads at its next poll.'),
+    pick('Camera picture', live.from === 'ui-options' ? `Now ${live.name}: an option word in ui-options sets it and wins.` : `Now ${live.name} (${live.w} x ${live.h}). Smaller is steadier. Applies at once.`, 'livePreset', lpNow,
+      [[null, 'From the config'], ['tiny', 'Tiny'], ['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], ''),
+    pick('Theme', `Auto follows the sun. Now ${r.theme.now}.`, 'theme', r.theme.choice, [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']], ' The remote reloads at its next poll.'));
 }
 // ── Remote Wi-Fi (firmware v17): preview, then confirm in a dialog; the password is never shown or sent back ──
 function wifiCard(w, draw, f = {}) {
