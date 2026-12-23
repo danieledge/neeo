@@ -1,6 +1,13 @@
 # Prod brain on the NAS. Host networking: the remote talks to the NAS's own address on :3000 (HTTP) and :3201 (UDP).
 # Standalone (no hardware brain) is data/brain/standalone = on in the data volume (src/brain.js).
-# Secrets come from neeo.env next to this file's deployed copy (chmod 600, copied from the dev box by tools/deploy-nas).
+# Settings, all with neutral defaults, from the shell or a `.env` next to this file (see README, "Docker"):
+#   NEEO_DATA      the data volume (default ../data: the repo's data/; it must be writable by NEEO_UID:NEEO_GID)
+#   NEEO_ENV_FILE  secrets and addresses (default ../neeo.env, copy deploy/neeo.env.example; optional)
+#   NEEO_UID / NEEO_GID  the user the server runs as (default 1000:1000)   NEEO_TZ  the time zone (default UTC)
+# The author's NAS values (1027:100, Europe/London, ../../data, ../../neeo.env) are written to .env by tools/deploy-nas.
+# NEEO_PUBLIC_HOST (this machine's address, as the remote reaches it) is read from the env file; unset: the config's
+# server.public_host, else this machine's first address.
+# Secrets come from neeo.env (chmod 600; tools/deploy-nas writes it on the NAS from the dev box's environment).
 # The setup page (/admin/ on the simulator port) is on only when neeo.env sets NEEO_ADMIN_TOKEN (16+ characters).
 # NEEO_SUPERVISED: the page may restart the server to apply a saved config (exit 75; `restart` brings it back).
 services:
@@ -21,13 +28,15 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    user: "${NEEO_UID:-1027}:${NEEO_GID:-100}"
-    env_file: ../../neeo.env
+    user: "${NEEO_UID:-1000}:${NEEO_GID:-1000}"
+    env_file:
+      - path: ${NEEO_ENV_FILE:-../neeo.env}
+        required: false
     environment:
-      NEEO_PUBLIC_HOST: "${NEEO_PUBLIC_HOST:-172.24.1.245}"
+      TZ: "${NEEO_TZ:-UTC}"
       NEEO_SUPERVISED: "1"
     volumes:
-      - ../../data:/app/data
+      - ${NEEO_DATA:-../data}:/app/data
     mem_limit: 512m
     logging:
       driver: json-file

@@ -218,4 +218,4 @@ function lanAddress() {
   return '127.0.0.1';
 }
 // Address the remote/browser uses to reach this server (for image URLs).
-export const PUBLIC_HOST = process.env.NEEO_PUBLIC_HOST ?? S.server.public_host ?? lanAddress();
+export const PUBLIC_HOST = process.env.NEEO_PUBLIC_HOST || S.server.public_host || lanAddress();

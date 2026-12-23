@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# deploy-nas's config guard (review round 1, item 16): may the local config replace prod's?
+#   deploy-nas-guard LOCAL_FILE PROD_SHA256 PROD_MTIME_EPOCH
+# exit 0: yes (prod has none, they are the same, or prod's is older than the local one)
+# exit 3: no: prod's differs AND is newer (a save made on prod's setup page would be wiped)
+set -euo pipefail
+local_file=$1 prod_hash=${2:-} prod_mtime=${3:-0}
+[ -n "$prod_hash" ] || exit 0                                   # prod has no config yet
+local_hash=$(sha256sum "$local_file" | cut -d' ' -f1)
+[ "$local_hash" != "$prod_hash" ] || exit 0                     # the same
+local_mtime=$(stat -c %Y "$local_file")
+[ "$prod_mtime" -gt "$local_mtime" ] && exit 3
+exit 0
