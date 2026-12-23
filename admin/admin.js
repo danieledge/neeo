@@ -99,7 +99,7 @@ function gate() {
 }
 
 const VIEWS = [
-  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['home', 'Home screen', 'house', 'Home'], ['designer', 'Designer', 'layout-grid', 'Design'],
+  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['designer', 'Designer', 'layout-grid', 'Design'],
   ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log']
 ];
 function shell() {
@@ -120,6 +120,7 @@ function shell() {
 }
 function stopTimers() { for (const t of S.timers) clearInterval(t); S.timers = []; }
 async function go(view) {
+  if (view === 'home') view = 'designer'; // the old Home screen page is the Designer's now (round 2, item 19)
   if (!VIEWS.some(([id]) => id === view)) view = 'status';
   S.view = view; history.replaceState(null, '', `#${view}`);
   stopTimers();
@@ -127,7 +128,7 @@ async function go(view) {
   const main = document.getElementById('main');
   main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   scrollTo(0, 0);
-  try { await ({ status: viewStatus, config: viewConfig, home: viewHome, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
+  try { await ({ status: viewStatus, config: viewConfig, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
   catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
 }
 const head = (title, text, ...actions) => h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), text ? h('p', {}, text) : null), actions.length ? h('div', { class: 'actions' }, ...actions) : null);
@@ -284,7 +285,6 @@ function changed() {
     S.problems = r.problems ?? []; if (r.effective) S.effective = r.effective;
     S.warnings = r.warnings ?? [];
     showProblems(); drawWarnings();
-    if (S.view === 'home') previewSoon();
   }, 350);
   const st = document.getElementById('savestate');
   if (st) { st.textContent = dirty() ? 'Unsaved changes' : 'No changes'; st.classList.toggle('dirty', dirty()); }
@@ -517,114 +517,6 @@ function dictBody(node, p, obj = {}) {
       if (!(k in o)) o[k] = node.of.kind === 'obj' ? {} : '';
       changed(); drawAgain();
     } }, ico('plus', 16), 'Add')));
-}
-
-// ── Home screen editor with the live preview ─────────────────────────
-const ROWS = { tv: ['TV', 'tv'], music: ['Music', 'music'], library: ['Library', 'layout-grid'], lights: ['Lights', 'lightbulb'], cameras: ['Cameras', 'video'], rooms: ['Rooms', 'house'], heating: ['Heating', 'thermometer'] };
-const GLYPHS = () => S.cfg.schema.fields.home.fields.rows.of.b.fields.icon.values;
-async function viewHome(main) {
-  await loadConfig();
-  const ed = h('div', { class: 'form', id: 'homeform' });
-  const scr = h('div', { class: 'screen', 'data-theme': S.theme }), wrap = h('div', { class: 'pwrap' }, scr);
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(S.theme === t), onclick: (ev) => { S.theme = t; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(); } }, t === 'night' ? 'Night' : 'Day')));
-  const roomSel = h('select', { id: 'proom', 'aria-label': 'Room shown', onchange: (ev) => { S.room = Number(ev.target.value); previewSoon(); } });
-  const look = S.cfg.look;
-  const jump = h('button', { class: 'ab phone-only', onclick: () => document.getElementById('pvbox')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, ico('eye', 18), 'Preview');
-  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is this server\'s own drawing of the unsaved config; nothing reaches the remote until you save and the server restarts. The Designer edits the same rows (and scenes, keys and more).', h('span', {}, h('a', { class: 'ab', href: '#designer' }, ico('layout-grid', 18), 'Open the Designer'), jump)),
-    h('div', { class: 'problems', id: 'problems', hidden: true }),
-    h('div', { class: 'homeed' }, ed,
-      h('aside', { class: 'preview', id: 'pvbox', 'aria-label': 'Preview' }, h('div', { class: 'pvctl' }, seg, roomSel),
-        h('div', { class: 'frame' }, wrap), h('p', { class: 'note', id: 'pnote' }, `Layout as this server draws it: ${look.native ? 'rows (native)' : 'tiles'}${look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`))),
-    saveBar());
-  S.previewEl = scr;
-  fitPreview(wrap, scr);
-  drawHomeForm();
-  previewSoon(0);
-}
-/** The remote's 480×800 screen scaled to the width the frame has (336 px on a wide screen, less on a narrow phone). */
-let fitObs;
-function fitPreview(wrap, scr) {
-  fitObs?.disconnect();
-  fitObs = new ResizeObserver(() => { const k = wrap.clientWidth / 480; if (k > 0) scr.style.transform = `scale(${k})`; });
-  fitObs.observe(wrap);
-}
-/** home.rows as objects, the config's or (none set) the default rows. */
-function currentRows() {
-  const rows = S.work.home?.rows ?? S.effective?.rows?.map((r) => r.row) ?? [];
-  return rows.map((r) => (typeof r === 'string' ? { row: r, label: null, icon: null } : { row: r.row, label: r.label ?? null, icon: r.icon ?? null }));
-}
-function setRows(rows) {
-  S.work.home ??= {};
-  S.work.home.rows = rows.map((r) => (r.label || r.icon ? { row: r.row, ...(r.label ? { label: r.label } : {}), ...(r.icon ? { icon: r.icon } : {}) } : r.row));
-  changed();
-}
-function drawHomeForm() {
-  const ed = document.getElementById('homeform');
-  const shown = currentRows(), hidden = Object.keys(ROWS).filter((k) => !shown.some((r) => r.row === k));
-  const list = [...shown.map((r) => ({ ...r, on: true })), ...hidden.map((k) => ({ row: k, label: null, icon: null, on: false }))];
-  const rowEl = (r, i) => h('div', { class: `hrow${r.on ? '' : ' off'}`, 'data-path': r.on ? `home.rows[${i}]` : null },
-    h('button', { class: 'ab small icon ghost', 'aria-label': r.on ? `Hide ${ROWS[r.row][0]}` : `Show ${ROWS[r.row][0]}`, 'aria-pressed': String(r.on), onclick: () => {
-      const rows = currentRows();
-      if (r.on) rows.splice(i, 1); else rows.push({ row: r.row, label: null, icon: null });
-      setRows(rows); drawHomeForm();
-    } }, ico(r.on ? 'eye' : 'eye-off', 18)),
-    Object.assign(ico(ROWS[r.row][1], 20), { className: 'gl' }), h('span', { class: 'name' }, ROWS[r.row][0]),
-    h('input', { class: 'lbl', type: 'text', value: r.label ?? '', placeholder: 'Its name on Home', 'aria-label': `${ROWS[r.row][0]}: name on Home`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].label = ev.target.value.trim() || null; setRows(rows); } }),
-    h('select', { class: 'ico', 'aria-label': `${ROWS[r.row][0]}: glyph`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].icon = ev.target.value || null; setRows(rows); } },
-      h('option', { value: '' }, 'Its own glyph'), ...GLYPHS().map((g) => h('option', { value: g, selected: r.icon === g }, g))),
-    h('div', { class: 'moves' },
-      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} up`, disabled: !r.on || i === 0, onclick: () => { const rows = currentRows(); [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-up', 16)),
-      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} down`, disabled: !r.on || i >= shown.length - 1, onclick: () => { const rows = currentRows(); [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-down', 16))));
-  // the scene row: the top-level one, or a room's own
-  const rooms = S.work.rooms ?? null;
-  const sp = rooms?.[S.room]?.home_scene_row ? ['rooms', S.room, 'home_scene_row'] : ['home_scene_row']; // a room's own row, else the shared one
-  const row = getIn(S.work, sp) ?? [];
-  const eff = S.effective?.rooms?.[S.room] ?? S.effective?.rooms?.[0];
-  const choices = [...(S.effective?.house_scenes ?? []).map((x) => ({ k: x.key, name: `${x.name} (house scene)` })), ...(eff?.scenes ?? []).map((x) => ({ k: x.id, name: `${x.name} (lighting scene)` }))];
-  const nameOf = (k) => choices.find((c) => c.k === k)?.name ?? k;
-  const add = h('select', { 'aria-label': 'Add a scene to the row', disabled: row.length >= 4 || !choices.length, onchange: (ev) => { if (!ev.target.value) return; const a = getIn(S.work, sp) ?? []; a.push(ev.target.value); setIn(sp, a); drawHomeForm(); } },
-    h('option', { value: '' }, row.length >= 4 ? 'The row is full (4)' : choices.length ? 'Add a scene…' : 'No scenes in the config'), ...choices.filter((c) => !row.includes(c.k)).map((c) => h('option', { value: c.k }, c.name)));
-  const roomSel = document.getElementById('proom');
-  if (roomSel) roomSel.replaceChildren(...(S.effective?.rooms ?? []).map((r, i) => h('option', { value: i, selected: i === S.room }, r.name)));
-  if (roomSel) roomSel.hidden = (S.effective?.rooms?.length ?? 1) < 2;
-  ed.replaceChildren(
-    h('section', { class: 'group', 'data-path': 'home.rows' }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, 'Rows'), h('p', {}, 'Up to five, below the hero. A row the house has nothing for is refused when you save (the problems say which).'))),
-      h('div', { class: 'rowlist' }, list.map(rowEl)),
-      S.work.home?.rows ? h('div', {}, h('button', { class: 'ab small ghost', onclick: () => { delete S.work.home.rows; changed(); drawHomeForm(); } }, ico('rotate-ccw', 16), 'Back to the default rows')) : h('p', { class: 'doc muted' }, 'Default rows: every part this house has, in the usual order.')),
-    h('section', { class: 'group', 'data-path': pathStr(sp) }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, `Scene row${sp[0] === 'rooms' ? ` · ${rooms[S.room].name}` : ''}`),
-      h('p', {}, S.cfg.look.scenes ? 'The four buttons under the rows: house scenes or lighting scenes, in this order. Empty = no scene row.' : 'This server draws Home without the `scenes` option word: the scene places are the room\'s lighting scenes and All off. The list below is used once `native` and `scenes` are on.'))),
-      h('div', { class: 'items' }, row.length ? row.map((k, i) => h('div', { class: 'hrow srow' },
-        h('span', { class: 'num muted' }, String(i + 1)), Object.assign(ico('sparkles', 18), { className: 'gl' }), h('span', { class: 'name' }, nameOf(k)),
-        h('div', { class: 'moves' },
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} left`, disabled: i === 0, onclick: () => { const a = getIn(S.work, sp); [a[i - 1], a[i]] = [a[i], a[i - 1]]; changed(); drawHomeForm(); } }, ico('arrow-up', 16)),
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} right`, disabled: i === row.length - 1, onclick: () => { const a = getIn(S.work, sp); [a[i + 1], a[i]] = [a[i], a[i + 1]]; changed(); drawHomeForm(); } }, ico('arrow-down', 16)),
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${nameOf(k)}`, onclick: () => { const a = getIn(S.work, sp); a.splice(i, 1); changed(); drawHomeForm(); } }, ico('trash-2', 16))))) : h('p', { class: 'empty' }, 'No scene row.'),
-      h('label', { class: 'f' }, add))));
-  showProblems();
-}
-let previewT, previewSeq = 0;
-function previewSoon(ms = 300) {
-  clearTimeout(previewT);
-  previewT = setTimeout(async () => {
-    const scr = S.previewEl; if (!scr) return;
-    const my = ++previewSeq;
-    scr.classList.add('wait');
-    const r = await api('/admin/api/preview', { config: S.work, theme: S.theme, room: S.room }).catch((e) => ({ ok: false, problems: [{ path: '', message: e.message }] }));
-    if (my !== previewSeq) return;
-    scr.classList.remove('wait');
-    const note = document.getElementById('pnote');
-    if (!r.ok) { if (note) note.textContent = `No preview while the config has problems (${(r.problems ?? []).length}).`; return; }
-    if (note) note.textContent = `Layout as this server draws it: ${r.model.plan.look === 'native' ? 'rows (native)' : 'tiles'}${S.cfg.look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`;
-    drawPreview(scr, r.model);
-  }, ms);
-}
-function drawPreview(scr, m) {
-  scr.dataset.theme = m.theme;
-  scr.style.background = m.bg;
-  const layer = h('div', { class: 'layer' });
-  // the simulator's renderer; nothing in the plan can be pressed or loads a picture
-  renderEls(m.els, layer, { svg: (n, c, z) => iconSvg(S.simIcons, n, c, z), setImg: () => {}, wirePress: (el) => { el.style.pointerEvents = 'none'; el.tabIndex = -1; } });
-  scr.replaceChildren(h('div', { class: 'bar0' }, h('span', {}, 'NEEO'), h('span', { class: 'num' }, '100%')), layer);
 }
 
 // ── Pairing ──────────────────────────────────────────────────────────
