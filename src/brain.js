@@ -30,6 +30,7 @@ import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
 import { dockAttrs, withDockAttrs, dockScreenOn, watchDock, dockHeld, dockHold, dockCfgNow } from './dock.js';
 import { createPollStall } from './pollstall.js';
+import { createAlerts, remoteFatal } from './alerts.js';
 import { fwRunning } from './live.js';
 import { brainProblem, BRAIN_FIX, HOP_HEADER, warnOncePerMinute } from './brainguard.js';
 import { setSinkLog } from './providers/sink.js';
@@ -99,6 +100,11 @@ function keepGuilog(req) {
     try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${text}\n`, 5 * 1024 * 1024); } catch {}
     try { fwAuto.remoteLog(text, req.socket.remoteAddress); } catch { /* only a check */ } // 21 Dec: a failed download ends the install window
     remoteFeed.brightness(lastBrightness(text)); // 23 Dec: the backlight it set last, for Home Assistant (src/hasensors.js)
+    // 23 Dec (20:18:21, "FATAL ERROR: SuspendThreads 548 ... [STATEMANAGER] not sleeping"): a crash the remote reports
+    if (/^\/guilogger\/[^/]+\/exception/.test(req.url)) try {
+      const f = remoteFatal(text);
+      if (f) alerts.raise('fatal', 'crashed', `it reported "FATAL ERROR: ${f.fatal}"${f.stuck.length ? ` (${f.stuck.join(', ')} not sleeping)` : ''} and restarted. Its upload is in data/brain/guilogger.log.`, { forMs: 6 * 3600_000 });
+    } catch { /* only an alert */ }
   });
 }
 
@@ -459,9 +465,13 @@ watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, l
 // 23 Dec: keys without polls = the remote's poll loop has stopped (src/pollstall.js). After a wake from the docked
 // screen (within 10 minutes) that holds the docked screen off (src/dock.js dockHold) until someone deletes the hold.
 export const DOCK_STALL_WINDOW_MS = 10 * 60_000;
+// src/alerts.js: the stall and the remote's own crash reports go to the log, Pushover, the Status page and HA
+export const alerts = createAlerts({ log: (l) => log(l), onChange: (list) => remoteFeed.problems(list) });
 const pollStall = createPollStall({
   log: (l) => { log(l); if (!/^POLL STALL|^poll stall/.test(l)) return; console.warn('[brain]', l); },
+  onBack: () => alerts.clear('stall', 'the remote polls again'),
   onStall: (s) => {
+    alerts.raise('stall', 'stopped polling', `${s.keys} keys in ${Math.round((s.at - s.first) / 1000)} s but no poll since ${new Date(s.lastPoll).toLocaleTimeString('en-GB', { timeZone: TIMEZONE })}: its screens cannot change. On the remote: Settings > Reload, or hold POWER to restart it.`);
     const woke = uiDockWokeAt();
     if (!woke || s.lastPoll < woke || s.lastPoll - woke > DOCK_STALL_WINDOW_MS || !dockScreenOn(REMOTE.dockScreen, fwRunning()) || dockHeld()) return;
     try { dockHold(`poll stall ${Math.round((s.lastPoll - woke) / 1000)} s after a wake from the docked screen (firmware ${fwRunning()})`); } catch (e) { log(`dock screen: hold not written (${e.message})`); return; }
@@ -568,6 +578,13 @@ function crashGuard(req, url) {
 // file, so a server restart does not leave a remote that is on our screens without content.
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
 const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
+// 23 Dec: the good-build proof needs the current layout loaded by a start or a Reload (gui_xml?serial=...) since this
+// process started, not only a query-less reconnect (after our own restart), which keeps whatever layout the remote had
+let loadedByStart = false;
+/** Has this build run on the remote long enough to keep its source as good (data/brain/good-src)? */
+export function goodBuildProven({ mode, oursLoaded, stale, loadedByStart: byStart, loadedAt, lastPoll, now = Date.now() }) {
+  return mode === 'ours' && !!oursLoaded && !stale && !!byStart && now - loadedAt >= 180_000 && now - lastPoll <= 30_000;
+}
 let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null, remoteStart = 0, lastStartIp = null;
 // 20 Dec (the owner: the setup page said "not seen" and the wrong firmware): the last poll and the last boot are kept in
 // data/brain/remote-seen.json, so a restart of this server does not forget them (the remote may be asleep)
@@ -764,7 +781,7 @@ async function serveOurs(req, res, url) {
     let xml = liveAs(req.socket.remoteAddress, () => buildGuiOrLast(brainXml, { keepTheme: reconnect })), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) loadedByStart = true; if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
     // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
     // 21 Dec 21:15: INSTALL MODE: every gui_xml, with a query or not, after a POWER hold or not
     const instMode = !local(req) && !!fwAuto.install();
@@ -1220,7 +1237,7 @@ export function startBrain() {
   // crash guard), keep a copy of the source that produced it in data/brain/good-src/. To go back to it:
   //   cp data/brain/good-src/*.js src/   and restart.
   const snap = setInterval(() => {
-    if (mode() !== 'ours' || !oursLoaded || uiStaleNow() || Date.now() - loadedAt < 180_000 || Date.now() - lastPoll > 30_000) return;
+    if (!goodBuildProven({ mode: mode(), oursLoaded, stale: uiStaleNow(), loadedByStart, loadedAt, lastPoll })) return;
     try {
       const dir = new URL('../data/brain/good-src/', import.meta.url); mkdirSync(dir, { recursive: true });
       for (const f of readdirSync(new URL('.', import.meta.url))) if (f.endsWith('.js')) copyFileSync(new URL(f, import.meta.url), new URL(f, dir));

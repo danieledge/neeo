@@ -288,3 +288,15 @@ test('events: the sink logs once that a press went nowhere while MQTT is off, th
   sink.attach({ fire: () => { throw new Error('boom'); } });
   assert.equal(sink.fire('d'), false, 'never throws');
 });
+
+test('23 Dec: the remote\'s problems (src/alerts.js) as a Problem binary sensor and its detail', () => {
+  const sent = [], out = () => Object.assign({}, ...sent);
+  const feed = createRemoteFeed();
+  feed.problems([{ title: 'stopped polling', text: '5 keys in 21 s' }]);
+  feed.attach({ feed: (v) => sent.push(v) }, null, () => ({}));
+  assert.deepEqual([out().problem, out().problem_detail], [true, 'stopped polling: 5 keys in 21 s'], 'raised before the broker: sent on attach');
+  feed.problems([]);
+  assert.deepEqual([out().problem, out().problem_detail], [false, null]);
+  assert.equal(ENTITIES.problem.c, 'binary_sensor');
+  assert.equal(ENTITIES.problem.dc, 'problem');
+});

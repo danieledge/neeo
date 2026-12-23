@@ -225,6 +225,17 @@ async function poll() {
   pollSoon(document.hidden ? 5000 : 1000);
 }
 
+// 23 Dec: a problem with the real remote (it stopped polling, or reported a crash: src/alerts.js), from the Status API
+async function problems() {
+  try {
+    const s = await api('/admin/api/status');
+    const a = s?.alerts ?? [];
+    $('#problem').hidden = !a.length;
+    $('#problem').textContent = a.map((x) => `The remote ${x.title}: ${x.text}`).join(' ');
+  } catch { /* the viewer goes on */ }
+  setTimeout(problems, 10_000);
+}
+
 // ── start, reload ───────────────────────────────────────────────────
 async function reload() {
   const g = await api('/admin/api/viewer/gui');
@@ -253,6 +264,7 @@ async function start() {
   $('#live').checked = false; V.live = false; // off on every page load
   if (!(await gate())) return;
   try { await reload(); } catch (e) { say('note', `could not load the layout: ${e.message}`); }
+  problems();
 }
 document.fonts?.load?.('600 23px Geist').then(draw, () => {}); // the stand-in face, when there is no firmware font
 start();

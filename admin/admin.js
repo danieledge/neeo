@@ -191,6 +191,8 @@ async function viewStatus(main) {
           h('p', {}, h('strong', {}, `${f.pending} is not installed yet.`), ' It reports the same version as the running build, so it cannot install by itself. With the remote on its dock: restart it (it downloads the new one), hold POWER for 15 seconds until it turns off, press POWER and MUTE together, then OK (never MENU). It is back in about a minute.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null,
         f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
+      s.alerts?.length ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'Problem with the remote'),
+        ...s.alerts.map((a) => h('div', { class: 'row wrap' }, h('span', { class: 'pill bad' }, `${a.title[0].toUpperCase()}${a.title.slice(1)} · ${ago(a.since)}`), h('span', { style: 'font-size:13px;max-width:60ch' }, a.text)))) : null,
       s.configMinimal ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'No config yet'), h('p', {}, 'The server started without a config and wrote the smallest one that works (one room, Lounge). Fill it in on the Config or Designer page, then restart.')) : null,
       s.off?.length ? h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'What is off, and why'),
         ...s.off.map((o) => h('div', { class: 'row wrap' }, h('span', {}, o.what), h('span', { class: 'muted', style: 'font-size:13px;max-width:60ch' }, o.why)))) : null,

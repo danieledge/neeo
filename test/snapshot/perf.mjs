@@ -525,10 +525,47 @@ const checks = {
     ui.setDryHook((a) => { ran.push(a); });
     ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
     ui.uiAction('zzon.atv.0'); advance(500); ui.uiGuidata();
+    advance(500); ui.uiAction('zza.left'); ui.uiAction('zza.up');
+    const arrows = ran.filter((a) => /^atv:(left|up)$/.test(a)).length;
     advance(500); ui.uiAction('zza.back'); advance(300);
     const x = ui.uiGuidata();
     ui.setDryHook(null);
-    return { menu: ran.includes('atv:menu'), jump: /ChangeScreen\('zhome[^']*',-1\)/.test(x) };
+    return { menu: ran.includes('atv:menu'), jump: /ChangeScreen\('zhome[^']*',-1\)/.test(x), arrows };
+  },
+  // 23 Dec: the opening press (OK on a place that opens a screen reaches that screen's OK too), on either side of the
+  // screen's onLoad: 20:11:15 zza.ok 2 ms before zzon.atv.0; 20:11:38 zzon.rooms.0 then zzr.ok.0 1 ms later
+  async openpress() {
+    const ran = [];
+    ui.setDryHook((a) => { ran.push(a); });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
+    ui.uiAction('zza.ok'); advance(2); ui.uiAction('zzon.atv.0'); await wait(80);
+    const okBefore = [...ran]; ran.length = 0;
+    advance(1000); ui.uiAction('zza.ok'); await wait(10);
+    const okLater = [...ran]; ran.length = 0;
+    ui.uiAction('zzon.home.0'); advance(500);
+    ui.uiAction('zzon.rooms.0'); advance(1); ui.uiAction('zzr.ok.0'); await wait(80);
+    const roomsAfter = [...ran]; ran.length = 0;
+    advance(1000); ui.uiAction('zzr.ok.0'); await wait(10);
+    const roomsLater = [...ran]; ran.length = 0;
+    // an OK for a screen not reported yet, and no onLoad follows: it runs after the hold
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiAction('zza.ok'); await wait(80);
+    const okNoOpen = [...ran];
+    ui.setDryHook(null);
+    return { okBefore, okLater, roomsAfter, roomsLater: roomsLater.length, okNoOpen };
+  },
+  // 23 Dec: the docked screen is pushed at most DOCK_PUSH_MAX times without its onLoad, and never to an older layout
+  dockpush() {
+    const pushes = (n) => { let c = 0; for (let i = 0; i < n; i++) { advance(31_000); if (/ChangeScreen\('zdock/.test(ui.uiGuidata())) c++; } return c; };
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
+    const unanswered = pushes(20);
+    ui.uiAction('zzon.dock.0'); advance(300); ui.uiGuidata();
+    advance(5000); ui.uiGuidata(); // woken: back to Home
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
+    const again = pushes(8);
+    ui.uiReset('reload'); ui.uiStale(true);
+    const stale = pushes(8);
+    return { unanswered, again, stale };
   },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {

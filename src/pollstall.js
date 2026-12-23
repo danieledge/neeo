@@ -6,9 +6,9 @@
 // way to the remote is an answer to its own poll.
 //
 // Every key on firmware v3 or later is followed by a poll 0.2 s later (P3), so keys without a poll are a sure sign:
-// STALL_KEYS of them, the first STALL_MS ago, and no poll since. Then one line in the log (and on the console, so the
+// STALL_KEYS of them over more than STALL_MS, and no poll since. Then one line in the log (and on the console, so the
 // container log has it) says so and what to do on the remote; onStall runs once a stall, onBack when polls return.
-export const STALL_KEYS = 3, STALL_MS = 8000;
+export const STALL_KEYS = 3, STALL_MS = 20_000;
 
 export function createPollStall({ now = () => Date.now(), log = () => {}, onStall = () => {}, onBack = () => {} } = {}) {
   let lastPoll = 0, keys = [], stalled = null;
@@ -27,7 +27,7 @@ export function createPollStall({ now = () => Date.now(), log = () => {}, onStal
       if (id === 'zzpoke' || !lastPoll) return;
       if (stalled) { stalled.keys++; return; }
       keys.push(t);
-      if (keys.length >= STALL_KEYS && t - keys[0] >= STALL_MS) {
+      if (keys.length >= STALL_KEYS && t - keys[0] > STALL_MS) {
         stalled = { at: t, lastPoll, keys: keys.length, first: keys[0] };
         log(`POLL STALL: ${keys.length} keys in ${Math.round((t - keys[0]) / 1000)} s and no guidata poll for ${Math.round((t - lastPoll) / 1000)} s (each key brings one 0.2 s later): the remote's poll loop has stopped, so none of our screens can change on it. On the remote: Settings > Reload, or hold POWER to restart it`);
         try { onStall(stalled); } catch { /* only a note */ }

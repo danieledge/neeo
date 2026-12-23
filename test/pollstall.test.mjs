@@ -37,8 +37,11 @@ test('poll stall: normal use (a poll after each key) and the poke are never a st
   assert.equal(feed(ev).stalls.length, 0);
 });
 
-test('poll stall: needs STALL_KEYS keys and the first STALL_MS old; nothing before the first poll', () => {
-  assert.equal(STALL_KEYS, 3); assert.equal(STALL_MS, 8000);
+test('poll stall: needs STALL_KEYS keys over more than STALL_MS; nothing before the first poll', () => {
+  assert.equal(STALL_KEYS, 3); assert.equal(STALL_MS, 20_000);
+  // three keys over 15 s with no poll (one lost poll is not yet a stall): not yet; over 21 s: a stall
+  assert.equal(feed([['poll', '20:00:00.000'], ['key', '20:00:01.000', 'a'], ['key', '20:00:08.000', 'b'], ['key', '20:00:16.000', 'c']]).stalls.length, 0);
+  assert.equal(feed([['poll', '20:00:00.000'], ['key', '20:00:01.000', 'a'], ['key', '20:00:08.000', 'b'], ['key', '20:00:22.000', 'c']]).stalls.length, 1);
   // two keys long after the poll: not yet
   assert.equal(feed([['poll', '20:00:00.000'], ['key', '20:00:10.000', 'a'], ['key', '20:00:30.000', 'b']]).stalls.length, 0);
   // three quick keys (a poll may still be on its way): not yet
