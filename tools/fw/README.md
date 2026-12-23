@@ -24,11 +24,11 @@ server with the stock firmware; the patched builds add the fonts, icons, speed a
 ## The chain
 
 Every build pins the SHA-256 of the build before it (`BASE_SHA` in `build_vN.py`) and refuses to run on anything else, so a
-newcomer cannot build v18 alone: v2 reads the stock files, then run the chain in order, each one after the verify of the one before.
+newcomer cannot build v19 alone: v2 reads the stock files, then run the chain in order, each one after the verify of the one before.
 
 ```
 build_v2.py         -> verify_v2.py       (builds from the stock files; this is the chain's start)
-build_v3.py ... build_v18.py, each followed by its verify_vN.py (where one exists)
+build_v3.py ... build_v19.py, each followed by its verify_vN.py (where one exists)
 ```
 
 `python3 tools/fw/build_vN.py` writes `data/firmware/vN/` (image, manifest and `verify.json`); `verify_vN.py` re-reads it

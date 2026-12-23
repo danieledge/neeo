@@ -8,7 +8,7 @@ import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { liveMissing, fwLive, fwRunning, fwLivez, halfDetail, blockDetail, livePrefs, liveShape, setLiveWords, setLiveConfig, frameDue, LIVE_PRESETS, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { dmaGap, gapAttrs, liveMissing, fwLive, fwRunning, fwLivez, halfDetail, blockDetail, livePrefs, liveShape, setLiveWords, setLiveConfig, frameDue, LIVE_PRESETS, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
 import { jpegInfo, from4zl, picKind } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
@@ -391,4 +391,18 @@ test('frame requests keep the session as polls do (the poke may be off): no "no 
   const p = get(u); f.procs[0].stdout.write(noisy(1));
   assert.equal((await p).status, 200);
   assert.equal(liveState().sess.over, null);
+});
+
+test('dmaGap / gapAttrs (firmware v19): 0 by default; remote.live.dma2d_gap; the option word dmagap= wins; bad values ignored; sent only to v19+', () => {
+  const W = (...w) => new Set(w);
+  assert.equal(dmaGap(W(), null), 0);
+  assert.equal(dmaGap(W(), { dma2d_gap: 8 }), 8);
+  assert.equal(dmaGap(W('dmagap=16'), { dma2d_gap: 8 }), 16);
+  assert.equal(dmaGap(W('dmagap=0'), { dma2d_gap: 8 }), 0);
+  for (const bad of ['dmagap=256', 'dmagap=-1', 'dmagap=x', 'dmagap=', 'dmagap=1.5', 'DMAGAP=4']) assert.equal(dmaGap(W(bad), { dma2d_gap: 4 }), 4, bad);
+  for (const bad of [300, -1, 2.5, '8', null]) assert.equal(dmaGap(W(), { dma2d_gap: bad }), 0, String(bad));
+  assert.equal(gapAttrs(18, 8), null);
+  assert.equal(gapAttrs(0, 8), null);
+  assert.deepEqual(gapAttrs(19, 8), { dma2dGap: '8' });
+  assert.deepEqual(gapAttrs(20, 0), { dma2dGap: '0' }, 'always sent on v19+, so 0 turns a gap off again');
 });

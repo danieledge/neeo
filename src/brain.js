@@ -18,7 +18,7 @@ import { writeAtomic, writeAtomicAsync } from './safefile.js';
 import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } from './nowplaying.js';
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
-import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs } from './live.js';
+import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs, gapAttrs } from './live.js';
 import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
@@ -100,6 +100,9 @@ function keepGuilog(req) {
     try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${text}\n`, 5 * 1024 * 1024); } catch {}
     try { fwAuto.remoteLog(text, req.socket.remoteAddress); } catch { /* only a check */ } // 21 Dec: a failed download ends the install window
     remoteFeed.brightness(lastBrightness(text)); // 23 Dec: the backlight it set last, for Home Assistant (src/hasensors.js)
+    // 23 Dec, firmware v19 uploads each LTDC FIFO underrun (the panel's scan-out starved of SDRAM: the jolt) as an error
+    const under = (text.match(/LTDC FIFO Underrun Interrupt/g) ?? []).length;
+    if (under) log(`remote: ${under} LTDC FIFO underrun${under > 1 ? 's' : ''} in this upload (the screen jolted; docs/FIRMWARE-V19.md)`);
     // 23 Dec (20:18:21, "FATAL ERROR: SuspendThreads 548 ... [STATEMANAGER] not sleeping"): a crash the remote reports
     // Only from the configured remote (a spoofed upload must not raise a notification), and only a short, plain detail
     const fromRemote = !!REMOTE.address && req.socket.remoteAddress?.replace(/^::ffff:/, '') === REMOTE.address;
@@ -328,6 +331,7 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
     if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, gapAttrs(fwRunning())); // firmware v19: the DMA2D gap (src/live.js dmaGap)
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
     if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
@@ -386,6 +390,7 @@ export function buildInstallGui(brainXml) {
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
     if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, gapAttrs(fwRunning())); // firmware v19: the DMA2D gap (src/live.js dmaGap)
     return x;
   });
   const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
@@ -468,6 +473,20 @@ export const wifi = createWifiMove({
 const dockWake = () => dockAwake() && !dockScreenOn(dockCfgNow(REMOTE.dockScreen), fwRunning());
 watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
+// 23 Dec, firmware v19: the DMA2D gap (option word dmagap=, remote.live.dma2d_gap) rides in appConfig, which the remote
+// reads only with a gui_xml: a change asks it to reload (checked every 5 s; nothing on older builds)
+{
+  let last = JSON.stringify(gapAttrs(fwRunning()));
+  const t = setInterval(() => {
+    const a = JSON.stringify(gapAttrs(fwRunning()));
+    if (a === last) return;
+    const was = last; last = a;
+    if (a === 'null' || was === 'null') return; // the build changed, not the gap: the install reloads anyway
+    log(`dma2d gap: ${a} from now on; the remote reloads to take it`);
+    try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dma2d gap: reload-now not written (${e.message})`); }
+  }, 5000);
+  t.unref?.();
+}
 // 23 Dec: keys without polls = the remote's poll loop has stopped (src/pollstall.js). After a wake from the docked
 // screen (within 10 minutes) that holds the docked screen off (src/dock.js dockHold) until someone deletes the hold.
 export const DOCK_STALL_WINDOW_MS = 10 * 60_000;

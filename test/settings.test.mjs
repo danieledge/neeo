@@ -208,13 +208,17 @@ test('remote.live (the live picture\'s presets, 23 Dec): left out = null (live.j
   assert.equal(validate(example()).remote.live, null);
   const ok = example();
   ok.remote.live = { preset: 'balanced', fps: 0.5, size: 'small' };
-  assert.deepEqual(validate(ok).remote.live, { preset: 'balanced', fps: 0.5, detail: null, size: 'small', poke_s: null });
+  assert.deepEqual(validate(ok).remote.live, { preset: 'balanced', fps: 0.5, detail: null, size: 'small', poke_s: null, dma2d_gap: null });
+  ok.remote.live = { dma2d_gap: 8 };
+  assert.equal(validate(ok).remote.live.dma2d_gap, 8);
   const bad = (x) => { const r = example(); r.remote.live = x; return problems(r).join('\n'); };
   assert.match(bad({ preset: 'fast' }), /remote\.live\.preset.*not one of smooth, balanced, sharp, tiny/);
   assert.match(bad({ fps: 30 }), /remote\.live\.fps/);
   assert.match(bad({ size: 'huge' }), /remote\.live\.size/);
   assert.match(bad({ detail: 'eighth' }), /remote\.live\.detail/);
   assert.match(bad({ poke_s: -1 }), /remote\.live\.poke_s/);
+  assert.match(bad({ dma2d_gap: 256 }), /remote\.live\.dma2d_gap/);
+  assert.match(bad({ dma2d_gap: 2.5 }), /remote\.live\.dma2d_gap/);
   assert.match(bad({ quality: 3 }), /quality: unknown key/);
 });
 
