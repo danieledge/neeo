@@ -145,7 +145,7 @@ async function viewStatus(main) {
     const pollFresh = b.lastPoll && Date.now() - b.lastPoll < 120_000;
     const runN = Number(/^v(\d+)/.exec(f.running ?? '')?.[1] ?? 0); // 0: stock or not known
     const sw = (label, sub, key, on, need = 0) => h('label', { class: 'switch', style: need && runN < need ? 'opacity:.5' : '' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, need && runN < need ? `${sub} Needs firmware v${need}; running ${f.running ?? 'stock / not known'}.` : sub)),
-      h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: async (ev) => {
+      h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: !!need && runN < need && !on, onchange: async (ev) => {
         const r = await api('/admin/api/switch', { [key]: ev.target.checked });
         toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}.${key === 'fwauto' ? '' : ' The remote reloads at its next poll.'}` : r.error, !r.ok); draw();
       } }));
@@ -193,7 +193,7 @@ async function viewStatus(main) {
         sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
-      ...(s.wifi?.available ? [wifiCard(s.wifi, draw)] : []),
+      ...(s.wifi ? [wifiCard(s.wifi, draw, f)] : []),
       ...(s.pendingApply ? [applyCard(s)] : [])
     );
   };
@@ -201,9 +201,10 @@ async function viewStatus(main) {
   S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
 }
 // ── Remote Wi-Fi (firmware v17): preview, then confirm in a dialog; the password is never shown or sent back ──
-function wifiCard(w, draw) {
-  const o = w.offer, l = w.last;
-  return h('section', { class: o ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'),
+function wifiCard(w, draw, f = {}) {
+  const o = w.offer, l = w.last, off = !w.available; // round 2, item 21: below v17 it is shown, greyed, with the build it needs
+  return h('section', { class: o ? 'card lit' : 'card', style: off ? 'opacity:.5' : '' }, h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'),
+    off ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Needs firmware v${w.needs ?? 17}; running ${f.running ?? 'stock / not known'}.`) : null,
     o ? h('p', { class: 'big amber' }, o.served ? `Trying ${o.ssid}` : `Moving to ${o.ssid}`) : null,
     o ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, o.served
       ? `The remote fetched the network ${ago(o.servedAt)}. It keeps it only if it reaches this server there, otherwise it goes back by itself (up to about 4 minutes).`
@@ -214,7 +215,7 @@ function wifiCard(w, draw) {
     w.networks.length ? w.networks.map((n) => h('div', { class: 'row wrap' },
       h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, n.name), h('br'),
         h('span', { class: 'muted', style: 'font-size:13px' }, `${n.ssid || `(${n.ssidFrom} not set)`} · ${n.password === 'open' ? 'open' : n.password === 'env' ? `password from ${n.passwordEnv}${n.envSet ? '' : ' (not set)'}` : 'password asked once'}`)),
-      h('button', { class: 'ab', disabled: !!o || !!w.blocked, onclick: () => wifiDialog(n.name, draw) }, ico('wifi', 18), 'Move the remote…')))
+      h('button', { class: 'ab', disabled: off || !!o || !!w.blocked, onclick: () => wifiDialog(n.name, draw) }, ico('wifi', 18), 'Move the remote…')))
       : h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, 'No networks yet: add them under remote.wifi in the config (the password stays in the environment).'));
 }
 async function wifiDialog(name, draw) {
