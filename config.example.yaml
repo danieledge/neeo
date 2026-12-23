@@ -39,12 +39,13 @@ remote:
   #                           #   livebalanced, livesharp, livetiny, or one knob: livefps=1 livedetail=half livesize=full livepoke=0
   #                           #   The remote's Settings > Camera picture (or Status) picks a preset too: it wins over this
   #                           #   section, the option words still win over it
-  #   preset: smooth           # smooth (default: 320 x 240, quarter detail, a frame every 2 s, ~13 kB a frame),
-  #                            #   balanced (448 x 336, quarter, 1 fps, ~25 kB), sharp (448 x 336, half detail, as fast
-  #                            #   as the remote asks, ~75 kB: 22 Dec's), tiny (224 x 168, quarter, every 2 s, ~8 kB)
-  #   fps: 0.5                 # (optional, over the preset) frames a second at most, 0 = as fast as the remote asks
-  #   detail: quarter          # (optional) full, half (2 x 2 blocks) or quarter (4 x 4)
-  #   size: small              # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168
+  #   preset: smooth           # smooth (default: 288 x 216, full detail, 3 fps at most: the largest size that stays
+  #                            #   steady, 23 Dec), balanced (448 x 336, quarter, 1 fps, ~25 kB), sharp (448 x 336, half
+  #                            #   detail, as fast as the remote asks, ~75 kB: 22 Dec's), tiny (224 x 168, full, 3 fps)
+  #   fps: 3                   # (optional, over the preset) frames a second at most, 0 = as fast as the remote asks
+  #   detail: full             # (optional) full, half (2 x 2 blocks) or quarter (4 x 4)
+  #   size: s288               # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, s288 288 x 216,
+  #                            #   s256 256 x 192, tiny 224 x 168 (320 x 240 and above wobble, 23 Dec)
   #   poke_s: 10               # (optional) seconds between pokes while the picture runs; 0 = none, 2 = as other screens
   #   dma2d_gap: 8             # (optional, firmware v19) AHB cycles the DMA2D waits between accesses, so the panel's
   #                            #   scan-out is not starved (the jolt); 0 = off (stock). Option word dmagap=8 wins

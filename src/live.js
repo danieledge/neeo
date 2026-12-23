@@ -72,10 +72,12 @@ const CAMS_TTL = 600_000; // Protect's camera list (names, RTSP aliases) is fetc
 export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble)
 export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
 export const LIVE_PRESETS = {
-  smooth: { fps: 0.5, detail: 'quarter', size: 'small', poke: 10 }, // the default: a frame every 2 s, half the copy
+  // 23 Dec, measured on the device: the whole-screen wobble follows the frame's area (the copy over the shown picture),
+  // not its rate or detail: 224 x 168, 256 x 192 and 288 x 216 at full detail and ~3 fps are steady, 320 x 240 wobbles
+  smooth: { fps: 3, detail: 'full', size: 's288', poke: 10 }, // the default: the largest steady size, sharp
   balanced: { fps: 1, detail: 'quarter', size: 'full', poke: 6 },
-  sharp: { fps: 0, detail: 'half', size: 'full', poke: 2 }, // 22 Dec's: as fast as the remote asks
-  tiny: { fps: 0.5, detail: 'quarter', size: 'tiny', poke: 10 } // the test of the hypothesis: a quarter of the copy
+  sharp: { fps: 0, detail: 'half', size: 'full', poke: 2 }, // 22 Dec's: as fast as the remote asks (wobbles)
+  tiny: { fps: 3, detail: 'full', size: 'tiny', poke: 10 } // the test of the hypothesis: a quarter of the copy
 };
 export const LIVE_DEFAULT = 'smooth';
 let liveCfg = null; // remote.live (ui.js, from the config)

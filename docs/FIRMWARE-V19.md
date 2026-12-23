@@ -7,8 +7,9 @@ own version **0.54.19**. Built and verified offline with `tools/fw/build_v19.py`
 ## 1. The jolt: what it is
 
 **What was seen (23 Dec).** On the Doorbell's live screen the whole screen jolts once per picture: every text doubled
-and shifted sideways, tear bands across the Refresh button. It stays with the `smooth` preset (320 × 240, quarter
-detail, 0.5 fps, 11.4 kB a frame), so the frame's size and rate are not the cause.
+and shifted sideways, tear bands across the Refresh button. It stays with the `smooth` preset as it then was (320 × 240,
+quarter detail, 0.5 fps, 11.4 kB a frame), so the frame's size and rate seemed not to be the cause (the later device
+tests found the size is, section 5).
 
 **Not the server.** During the 21:25:34 session (31 frames in 60.6 s) the remote polled guidata 8 times in 67 s
 (`close lag ... guidata n=8`, 250 B average): one poll per four frames, so no variable can change once a frame. The
@@ -104,6 +105,11 @@ from 58 to 29 frames a second: slides and focus moves get coarser).
    underrun lines? Then try `dmagap=4` (faster drawing) and `dmagap=16` (if it still jolts). Check that a slide between
    screens and a focus move still feel quick. Put the value that works in `remote.live.dma2d_gap`.
 4. Back to v18 is the usual dock install; `dmagap=0` alone restores stock DMA2D timing on v19.
+
+**Results on the device (23 Dec):** `dmagap=8` and `dmagap=64` did not stop the wobble, nor did `live0` (the areas on
+layer 0); the wobble follows the frame's size: 288 × 216 and below are steady, 320 × 240 and above wobble, and tiny
+at 8 fps is steady, so smooth is now 288 × 216 at full detail and 3 fps (tiny 224 × 168, full, 3 fps); the remote
+stops asking for frames 2 min after the last key, by design.
 
 ## 6. Later, if the gap is not enough or costs too much
 

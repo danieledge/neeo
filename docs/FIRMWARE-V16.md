@@ -208,17 +208,21 @@ This is not proven.
 |---|---|---|
 | fps | 0 to 10 | The remote's next request is held until 1 / fps after the last answer. 0 = no hold (22 Dec). |
 | detail | full, half, quarter | Each 1, 2 × 2 or 4 × 4 block is one colour: fewer bytes to fetch and decode. |
-| size | full 448 × 336, medium 384 × 288, small 320 × 240, tiny 224 × 168 | The bytes copied each frame: 301 / 221 / 154 / 75 kB. The picture is centred in its place. |
+| size | full 448 × 336, medium 384 × 288, small 320 × 240, s288 288 × 216, s256 256 × 192, tiny 224 × 168 | The bytes copied each frame: 301 / 221 / 154 / 124 / 98 / 75 kB. The picture is centred in its place. |
 | poke | 0 to 10 s | A new poke id every that many seconds while the picture runs. 0 = none. The remote's frame requests keep the session alive, as polls do. |
 
-The knobs come in four presets. The frame sizes are livez, measured on five local photos:
+The knobs come in four presets (smooth and tiny as changed after the device tests late on 23 Dec, below). The
+frame sizes of balanced and sharp are livez, measured on five local photos:
 
 | Preset | Size | Detail | fps at most | Poke | Bytes a frame | Copy a frame |
 |---|---|---|---|---|---|---|
-| **smooth** (default) | 320 × 240 | quarter | 0.5 | 10 s | 11 to 16 kB | 154 kB |
+| **smooth** (default) | 288 × 216 (s288) | full | 3 | 10 s | not measured | 124 kB |
 | balanced | 448 × 336 | quarter | 1 | 6 s | 19 to 29 kB | 301 kB |
 | sharp (22 Dec's) | 448 × 336 | half | no limit | 2 s | 61 to 88 kB | 301 kB |
-| tiny | 224 × 168 | quarter | 0.5 | 10 s | 6 to 9 kB | 75 kB |
+| tiny | 224 × 168 | full | 3 | 10 s | not measured | 75 kB |
+
+Until then smooth was 320 × 240 at quarter detail and 0.5 fps (11 to 16 kB a frame), and tiny 224 × 168 at quarter
+detail and 0.5 fps (6 to 9 kB).
 
 The 4ZL format has no 8-bit or grey format that the remote is known to read: the 2-byte formats other than RGB565
 are not known (src/fourzl.js). Grey would therefore still be 2 bytes a pixel, so detail is the knob for bytes.
@@ -240,7 +244,7 @@ poke applies to the next request.
 
 **The log, per session.** Three kinds of line:
 
-- `session started (...), preset smooth (320x240, quarter detail, 0.5 fps at most, poke every 10 s; from default)`;
+- `session started (...), preset smooth (288x216, full detail, 3 fps at most, poke every 10 s; from default)`;
 - every 10 frames: the fps, the bytes a frame with the preset, the remote's time from an answer to its next
   request, and how long we held each request for the rate;
 - at the end: `over (why) after N frames in T s; preset ..., B a frame, fps, remote avg / most ms ..., held ...`.
@@ -266,6 +270,11 @@ own redraw instead: the layer-1 path, and the full-redraw global being set by so
 **Later on 23 Dec: the cause and v19.** The smooth preset still jolts, so size is not it. The firmware redraws our
 whole interface (it is on the top layer) every frame, and each live frame's decode and copy tips the SDRAM over: an
 LTDC FIFO underrun. v19 uploads each underrun and adds a DMA2D gap: FIRMWARE-V19.md.
+
+**The device tests, late on 23 Dec: it is the size after all.** Neither a DMA2D gap nor layer 0 stopped the wobble;
+the frame's area does. 224 × 168, 256 × 192 and 288 × 216 at full detail and about 3 fps are steady (tiny is steady
+at 8 fps too); 320 × 240 and above wobble. So smooth is now 288 × 216 (s288) at full detail, 3 fps at most, and tiny
+224 × 168 at full detail, 3 fps at most (FIRMWARE-V19.md, section 5).
 
 **Firmware options for a later build (design notes only, nothing built).**
 

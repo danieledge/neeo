@@ -314,10 +314,10 @@ test('v15 live camera: the live address only when fw-running is v15 and only for
   assert.equal(r.v13.live, false); assert.equal(r.v13.stills, true);
   assert.equal(r.v15other.live, false, 'a poll from another address than the verified remote never gets a live address');
   const P = r.presets; console.log('# presets', JSON.stringify(P));
-  // 23 Dec (the wobble): the default preset (smooth) is 320 x 240 centred in the 448 x 336 place; sharp is 22 Dec's
-  assert.deepEqual(P.default.shape.slice(2), [320, 240]); assert.deepEqual(P.livesharp.shape.slice(2), [448, 336]);
+  // 23 Dec (the wobble): the default preset (smooth) is 288 x 216 centred in the 448 x 336 place; sharp is 22 Dec's
+  assert.deepEqual(P.default.shape.slice(2), [288, 216]); assert.deepEqual(P.livesharp.shape.slice(2), [448, 336]);
   assert.deepEqual(P.livetiny.shape.slice(2), [224, 168]); assert.deepEqual(P['livebalanced livepoke=0'].shape.slice(2), [448, 336]);
-  assert.equal(P.default.shape[0] - P.livesharp.shape[0], 64); assert.equal(P.default.shape[1] - P.livesharp.shape[1], 48);
+  assert.equal(P.default.shape[0] - P.livesharp.shape[0], 80); assert.equal(P.default.shape[1] - P.livesharp.shape[1], 60);
   // the poke: a new id every 2 s on sharp (as other screens), every 10 s on smooth, none with livepoke=0 (11 s of polls)
   assert.ok(P.livesharp.pokeIds >= 5, `sharp: ${P.livesharp.pokeIds} poke ids`);
   assert.ok(P.default.pokeIds <= 2, `smooth: ${P.default.pokeIds} poke ids`);

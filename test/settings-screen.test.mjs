@@ -148,7 +148,7 @@ test('dock mode: appConfig per mode (dockLcdOff and the v18 attributes, powerSav
 });
 
 test('camera picture: a stored preset wins over the config, the option words over it; the cycle order', () => {
-  assert.deepEqual([livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').name, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').from, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').fps], ['tiny', 'settings', 0.5]);
+  assert.deepEqual([livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').name, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').from, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').fps], ['tiny', 'settings', 3]);
   assert.deepEqual([livePrefs(['livesharp'], null, 'tiny').name, livePrefs(['livesharp'], null, 'tiny').from], ['sharp', 'ui-options']);
   assert.equal(livePrefs(['livefps=1'], null, 'tiny').fps, 1, 'a knob word over the stored preset');
   assert.equal(livePrefs([], { preset: 'balanced' }, null).name, 'balanced', 'nothing stored: the config');
