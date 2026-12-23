@@ -135,7 +135,7 @@ function sections() {
     return [{ title: 'Cameras', doc: 'The Cameras screen, in this order (the first is the large one).', items: cams.map((c, i) => ({ id: `cam:${i}`, name: c.name, sub: `${c.id}${c.live === false ? ' · stills only' : ''}${c.home === false ? ' · not on Home' : ''}${c.refresh_s ? ` · every ${c.refresh_s} s` : ''}`, icon: 'camera', move: true, remove: removeAt(['cameras'], i) })),
       move: moveIn(['cameras']), opts: [['new', 'A camera']], add: () => { (D.work.cameras ??= []).push({ id: 'camera.new_camera', name: 'Camera' }); D.sel = `cam:${D.work.cameras.length - 1}`; } },
     { title: 'Doorbell', items: D.work.doorbell ? [{ id: 'door', name: 'Doorbell', sub: `${D.work.doorbell.camera} · ${D.work.doorbell.popup === false ? 'no popup' : `popup ${D.work.doorbell.popup_seconds ?? 60} s`}`, icon: 'bell' }] : [],
-      opts: D.work.doorbell ? [] : [['door', 'A doorbell']], add: () => { D.work.doorbell = { ring: 'event.doorbell_ring', camera: (D.work.cameras ?? [])[0]?.id ?? 'camera.doorbell' }; D.sel = 'door'; } }];
+      opts: D.work.doorbell ? [] : [['door', 'A doorbell']], add: () => { D.work.doorbell = {}; const cam = (D.work.cameras ?? [])[0]?.id; if (cam) D.work.doorbell.camera = cam; /* no made-up entity ids: the empty fields are flagged by the check */ D.sel = 'door'; } }];
   }
   if (D.screen === 'speakers') {
     if (!D.work.music) return [];
