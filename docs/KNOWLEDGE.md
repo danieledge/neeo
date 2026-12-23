@@ -1988,3 +1988,19 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   two publishers would overwrite each other's retained states. Config `ha_sensors { enabled, prefix (neeo),
   discovery_prefix (homeassistant) }`. Checked 23 Dec: the login connects to the broker (connect only, nothing
   published).
+- **Flows are Home Assistant's** (Daniel, 23 Dec: "a button just executes something in HA"). Two ways:
+  - `{ do: ha, service, entity }` scene steps, from an allow-list (`HA_STEP_SERVICES` in `src/settings.js`, checked at
+    load and again in controller.js `housePlan`): scene.turn_on, script.turn_on, **automation.trigger, button.press,
+    input_button.press** (new), light.turn_on / turn_off, switch.turn_on / turn_off, media_player.media_pause. Never
+    any service. (`tv.keys.map` full actions have no list: they are the house's own TV remote commands, as before.)
+  - **Events**: `{ do: event, name }` as a step, `event: name` on a house scene (with no steps that is all it does,
+    so a Home row / scene row entry can be just a trigger), or `tv.keys.map.<key>: { event: name }` for a hardware key
+    routed to the TV's keys. Names: `[a-z0-9_]{1,40}`. Each name is an MQTT device trigger of the "NEEO Remote" device
+    (`homeassistant/device_automation/neeo_<id>/<name>/config`, retained: `automation_type trigger`, `type
+    button_short_press`, `subtype <name>`, `topic neeo/remote/event/<name>`, `payload press`), so HA's automation
+    editor offers "NEEO Remote <name> pressed" (the wording is HA's, from the type). A press publishes `press` there,
+    not retained. A name that leaves the config is removed: the publisher subscribes to its own
+    `device_automation/neeo_<id>/+/config` and empties any retained one not in the config (also those of an older run);
+    `setEvents()` does it live. A new device id moves them. With MQTT off (no login, not in the container,
+    `ha_sensors.enabled: false`) the first press logs "event X went nowhere" once; with the broker away each press is
+    logged as not sent (QoS 0, nothing queued: a press later would surprise).

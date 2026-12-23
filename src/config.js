@@ -182,7 +182,17 @@ export const HEATING = {
 };
 // 23 Dec: the remote as a device in Home Assistant over MQTT (src/hasensors.js). The broker and its login come from the
 // environment only (MQTT_HOST, MQTT_PORT, Z2M_USERNAME, Z2M_PASSWORD); without the login the feature stays off.
-export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.prefix, discoveryPrefix: S.ha_sensors.discovery_prefix };
+/** 23 Dec: every event name the config gives (scene steps, house scenes, tv.keys.map): the remote's device triggers. */
+export function eventNames(cfg = S) {
+  const out = new Set();
+  for (const sc of cfg.house_scenes ?? []) {
+    if (sc.event) out.add(sc.event);
+    for (const st of sc.steps ?? []) if (st.do === 'event' && st.name) out.add(st.name);
+  }
+  for (const v of Object.values(cfg.tv?.keys?.map ?? {})) if (v && typeof v === 'object' && v.event) out.add(v.event);
+  return [...out];
+}
+export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.prefix, discoveryPrefix: S.ha_sensors.discovery_prefix, events: eventNames() };
 
 /** Day / night: the sun entity, and an optional house-mode entity for while the sun is unknown. */
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };

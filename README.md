@@ -90,9 +90,15 @@ Credentials come from the environment, never from the repo:
 | `HA_URL`, `HA_TOKEN` | Home Assistant |
 | `MA_URL`, `MA_TOKEN` | Music Assistant |
 | `ATV_BRIDGE_URL` | optional, the pyatv bridge |
+| `MQTT_HOST`, `MQTT_PORT`, `Z2M_USERNAME`, `Z2M_PASSWORD` | optional: the remote as a Home Assistant device (MQTT discovery), and its events as device triggers |
 
 The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`: copy
 `config.example.yaml`, which documents every field. The server checks it at start and names any field that is wrong.
+
+Flows are Home Assistant's: a scene button or a key can call one of a short list of Home Assistant actions
+(`scene.turn_on`, `script.turn_on`, `automation.trigger`, `button.press`, `input_button.press`, lights, switches), or
+press an **event**, which Home Assistant offers as a device trigger ("NEEO Remote film_night pressed") in its automation
+editor. See `config.example.yaml` (house scenes, `tv.keys.map`) and KNOWLEDGE §15.
 
 ```bash
 npm install

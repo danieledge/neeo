@@ -228,3 +228,25 @@ test('23 Dec: heating and ha_sensors: defaults, the Home row, and bad values by 
   const row = example(); delete row.heating; row.home = { rows: ['tv', 'heating'] };
   assert.match(problems(row).join('\n'), /home\.rows\[1\]: "heating" needs a heating section/);
 });
+
+test('scene steps: do ha only from the allow-list (with automation.trigger, button.press, input_button.press); events by name', async () => {
+  const { eventNames } = await import('../src/config.js');
+  const r = example();
+  r.house_scenes.push({ key: 'flow', name: 'Flow', steps: [
+    { do: 'ha', service: 'automation.trigger', entity: 'automation.made_up' }, { do: 'ha', service: 'button.press', entity: 'button.made_up' },
+    { do: 'ha', service: 'input_button.press', entity: ['input_button.a', 'input_button.b'] }, { do: 'event', name: 'film_night' }] },
+  { key: 'bell', name: 'Bell', event: 'bell_pressed' });
+  r.tv.keys.map.info = { event: 'info_key' };
+  assert.deepEqual(problems(r), []);
+  assert.deepEqual(eventNames(validate(r)).sort(), ['bell_pressed', 'film_night', 'info_key']);
+  const bad = example();
+  bad.house_scenes.push({ key: 'x', name: 'X', steps: [{ do: 'ha', service: 'shell_command.run', entity: 'shell_command.x' }, { do: 'ha', service: 'scene.turn_on' }, { do: 'event', name: 'Bad Name' }] },
+    { key: 'y', name: 'Y' });
+  bad.tv.keys.map.info = { event: 'ok_name', action: 'script.turn_on' };
+  const p = problems(bad), n = bad.house_scenes.length - 2;
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[0].service: "shell_command.run" is not one a scene may call`)), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[1].entity: expected an entity id`)), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[2].name: expected an event name`)), p.join('\n'));
+  assert.ok(p.some((x) => x === `house_scenes[${n + 1}]: give steps, or an event (or both)`), p.join('\n'));
+  assert.ok(p.some((x) => /^tv\.keys\.map\.info\.action: unknown key/.test(x)), p.join('\n'));
+});

@@ -224,3 +224,12 @@ test('sink: timed() writes "run X done in N ms" or "failed", and hands the promi
   assert.match(lines[0], /^run ha light\.turn_on light\.desk done in \d+ ms$/);
   assert.match(lines[1], /^run ma players\/cmd\/play failed in \d+ ms: timed out$/);
 });
+
+test('tv keys: a key mapped to { event } presses that Home Assistant device trigger, no call of ours', async () => {
+  const rec = recorder(), fired = [];
+  const t = tvKeysProvider({ cfg: { style: 'samsung', remote: 'remote.made_up_tv', map: { info: { event: 'info_key' } } }, haP: haProvider(rec), events: { fire: (n) => { fired.push(n); return true; } } });
+  assert.equal(t.has('info'), true);
+  await t.press('info');
+  assert.deepEqual(fired, ['info_key']);
+  assert.deepEqual(rec.calls, []);
+});

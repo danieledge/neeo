@@ -10,6 +10,8 @@ import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
 import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
+import { HA_STEP_SERVICES as STEP_SERVICES } from './settings.js';
+import { haEvents } from './hasensors.js';
 import { savedRoom, saveRoom } from './roommem.js';
 
 // Phase 4: the room the remote was on before a restart (data/brain/room, by name); none kept = the first room
@@ -493,7 +495,7 @@ export function setRoom(i) {
 // Each is a plan: a list of { what, call } worked out from the state now. `what` says in words what the step does
 // (the checks print plans without running a single call); runPlan runs the calls in order, one failure does not stop
 // the rest. ui.js only ever reaches these through run() (exec, so `dryrun` / NEEO_DRYRUN log them instead).
-const HA_STEP_SERVICES = new Set(['scene.turn_on', 'script.turn_on', 'light.turn_on', 'light.turn_off', 'switch.turn_off', 'switch.turn_on', 'media_player.media_pause']);
+const HA_STEP_SERVICES = new Set(STEP_SERVICES); // (src/settings.js: the allow-list, checked there too)
 const atvPlaying = () => HAS.appleTv && (atvb.usable() ? atvb.atv.state.playing?.state === 'playing' : ha.state(APPLE_TV.media) === 'playing');
 const playingNow = (p) => p?.playback_state === 'playing' || p?.state === 'playing';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -516,8 +518,12 @@ export function housePlan(key) {
   const sc = HOUSE_SCENES.find((s) => s.key === key);
   if (!sc) throw new Error(`unknown house scene ${key}`);
   const out = [];
+  // 23 Dec: a scene's own event (a Home Assistant device trigger of the remote), first: HA's flow starts at once
+  const evStep = (name) => ({ what: `event ${name} (Home Assistant device trigger)`, call: async () => { haEvents.fire(name); } });
+  if (sc.event) out.push(evStep(sc.event));
   for (const st of sc.steps ?? []) {
     switch (st.do) {
+      case 'event': out.push(evStep(st.name)); break;
       case 'lights': {
         // 21 Dec: the lights set to 0 % go out in one light.turn_off; each light is its own chain (see runPlan)
         // (the one call goes where the first of them was; a single one is sent as before)

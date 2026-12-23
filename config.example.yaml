@@ -160,6 +160,7 @@ tv:
     map:
       apps: KEY_HOME                                                   # a command name of its own
       guide: { action: script.turn_on, target: script.lounge_tv_guide }   # or any Home Assistant action
+      info: { event: tv_info }      # or an event: Home Assistant's trigger "NEEO Remote tv_info pressed" (ha_sensors)
   # Where each group of the remote's TV keys goes (optional; the defaults are what this server always did):
   #   apple_tv  the Apple TV (bridge, or Home Assistant)       tv     the TV's remote above (tv.keys)
   #   music     the Music Assistant speaker (volume only)        none   nowhere
@@ -231,7 +232,8 @@ heating:
 
 # ── the remote in Home Assistant (MQTT discovery) ───────────────────────────────────────────────────────────────────
 # The remote as a device in Home Assistant: awake, last seen, last key, last action, screen, picked up, docked, firmware
-# and the backlight it last reported. Needs the broker's login in the environment (MQTT_HOST, default 172.24.20.228;
+# and the backlight it last reported, and the config's events (scene steps / house scenes / tv.keys.map) as device
+# triggers of that device ("NEEO Remote <name> pressed" in HA's automation editor). Needs the broker's login in the environment (MQTT_HOST, default 172.24.20.228;
 # MQTT_PORT, default 1883; Z2M_USERNAME / Z2M_PASSWORD): without it, nothing is published.
 # ha_sensors:
 #   enabled: true             # (optional, true) off: nothing is published even with the login there
@@ -242,14 +244,21 @@ heating:
 # Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Steps run in order:
 #   { do: lights, set: { light.x: 30, light.y: 0 } }      a level per light (0 = off)
 #   { do: lights.off, ids: downstairs }                   off, only those that are on (downstairs = all_off, or a list)
-#   { do: ha, service: scene.turn_on, entity: scene.x }   one Home Assistant action: scene.turn_on, script.turn_on,
-#                                                         light.turn_on / turn_off, switch.turn_on / turn_off, media_player.media_pause
+#   { do: ha, service: scene.turn_on, entity: scene.x }   one Home Assistant action, only of these: scene.turn_on,
+#                                                         script.turn_on, automation.trigger, button.press,
+#                                                         input_button.press, light.turn_on / turn_off,
+#                                                         switch.turn_on / turn_off, media_player.media_pause
+#                                                         (entity: one id or a list)
+#   { do: event, name: film_night }                       press an event: a device trigger of the remote in Home
+#                                                         Assistant ("NEEO Remote film_night pressed"), for its own
+#                                                         automations. Needs ha_sensors (MQTT); without it the log says so
 #   { do: tv, on: true }                                  the TV as the POWER key switches it (only if it is not already)
 #   { do: atv.app, id: com.netflix.Netflix }              start an Apple TV app (once the TV is on)
 #   { do: music.resume, player: lounge_speaker, join: [] }   group those speakers with it and play its queue
 #   { do: music.pause.all }                               pause every `downstairs` speaker that plays, and the Apple TV
 #   { do: ir, device: amp, command: power_on }            one command of an IR device (ir.devices below)
 # screen: where the remote goes after the press (atv, np, home). icon: a glyph of tools/fw/glyphs.mjs.
+# event: (optional) an event pressed first; a scene with an event needs no steps (Home Assistant does the rest).
 house_scenes:
   - key: movie
     name: Movie
@@ -279,6 +288,10 @@ house_scenes:
     screen: home
     steps:
       - { do: ha, service: script.turn_on, entity: script.evening_lights }
+  # - key: bedtime              # an event only: Home Assistant's automation on "NEEO Remote bedtime pressed" does it all
+  #   name: Bedtime
+  #   icon: power
+  #   event: bedtime
 home_scene_row: [movie, scene.lounge_bright, scene.lounge_cosy, evening]   # (optional, at most 4) keys or scene ids
 
 # ── IR ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

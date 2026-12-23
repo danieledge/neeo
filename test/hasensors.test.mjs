@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createRemoteSensors, createRemoteFeed, startHaSensors, lastBrightness, serialId, firmwareText, ENTITIES, AWAKE_GAP_MS } from '../src/hasensors.js';
+import { createRemoteSensors, createRemoteFeed, createEventSink, startHaSensors, lastBrightness, serialId, firmwareText, ENTITIES, AWAKE_GAP_MS } from '../src/hasensors.js';
 
 /** A fake mqtt.js client: records publishes; the test fires connect / close. */
 function fakeBroker() {
@@ -13,6 +13,7 @@ function fakeBroker() {
   const connect = (opts) => {
     const c = Object.assign(new EventEmitter(), { opts, options: { reconnectPeriod: opts.reconnectPeriod }, sent: [], ended: false,
       publish(topic, payload, o, cb) { this.sent.push({ topic, payload: String(payload), retain: !!o?.retain }); cb?.(); },
+      subs: [], subscribe(t) { this.subs.push(t); }, unsubscribe(t) { this.subs = this.subs.filter((x) => x !== t); },
       end() { this.ended = true; } });
     clients.push(c);
     return c;
@@ -199,4 +200,52 @@ test('off without the login, when switched off, and on the dev box unless asked;
   assert.ok(logs.every((l) => !l.includes('pw-example-31415')), 'the password is never logged');
   assert.ok(b.clients[0].sent.every((m) => !m.payload.includes('pw-example-31415')), 'nor published');
   pub.stop();
+});
+
+test('events: one retained device trigger per name on the NEEO Remote device; a press is not retained; dropped names removed', () => {
+  const b = fakeBroker(), clk = fakeTime(), logs = [];
+  const s = createRemoteSensors({ connect: b.connect, events: ['film_night', 'bell', 'Bad Name'], now: clk.now, setTimer: clk.setTimer, clearTimer: clk.clearTimer, log: (l) => logs.push(l) }).start();
+  const c = b.clients[0];
+  assert.equal(s.fire('bell'), false, 'not before the broker answers');
+  c.emit('connect');
+  assert.deepEqual(c.subs, ['homeassistant/device_automation/neeo_remote/+/config']);
+  const trig = c.sent.filter((m) => m.topic.includes('/device_automation/'));
+  assert.deepEqual(trig.map((m) => m.topic).sort(), ['homeassistant/device_automation/neeo_remote/bell/config', 'homeassistant/device_automation/neeo_remote/film_night/config']);
+  assert.ok(trig.every((m) => m.retain));
+  const cfg = JSON.parse(last(c, 'homeassistant/device_automation/neeo_remote/film_night/config').payload);
+  assert.deepEqual({ ...cfg, device: undefined }, { automation_type: 'trigger', type: 'button_short_press', subtype: 'film_night', topic: 'neeo/remote/event/film_night', payload: 'press', device: undefined });
+  assert.equal(cfg.device.name, 'NEEO Remote'); assert.deepEqual(cfg.device.identifiers, ['neeo_remote']);
+  // a press
+  assert.equal(s.fire('film_night'), true);
+  assert.deepEqual(c.sent.at(-1), { topic: 'neeo/remote/event/film_night', payload: 'press', retain: false });
+  assert.equal(s.fire('../x'), false);
+  // the config changes: bell goes, a new one comes
+  s.setEvents(['film_night', 'lights_out']); clk.advance(2000);
+  assert.equal(last(c, 'homeassistant/device_automation/neeo_remote/bell/config').payload, '');
+  assert.ok(last(c, 'homeassistant/device_automation/neeo_remote/lights_out/config').payload.includes('"subtype":"lights_out"'));
+  // a trigger left retained by an older config is removed when the broker hands it back; the current ones stay
+  const n = c.sent.length;
+  c.emit('message', 'homeassistant/device_automation/neeo_remote/old_one/config', Buffer.from('{"x":1}'));
+  c.emit('message', 'homeassistant/device_automation/neeo_remote/film_night/config', Buffer.from('{"x":1}'));
+  c.emit('message', 'homeassistant/device_automation/neeo_remote/gone/config', Buffer.from(''));
+  assert.deepEqual(c.sent.slice(n), [{ topic: 'homeassistant/device_automation/neeo_remote/old_one/config', payload: '', retain: true }]);
+  // the device's id changes: the triggers move with it
+  s.setId('abc123'); clk.advance(2000);
+  assert.equal(last(c, 'homeassistant/device_automation/neeo_remote/film_night/config').payload, '');
+  assert.ok(last(c, 'homeassistant/device_automation/neeo_abc123/film_night/config').payload.length > 0);
+  assert.deepEqual(c.subs, ['homeassistant/device_automation/neeo_abc123/+/config']);
+  c.emit('close');
+  assert.equal(s.fire('film_night'), false, 'broker away: not sent');
+});
+
+test('events: the sink logs once that a press went nowhere while MQTT is off, then each press it sends or cannot', () => {
+  const logs = [], sink = createEventSink({ log: (l) => logs.push(l) });
+  assert.equal(sink.fire('a'), false); assert.equal(sink.fire('b'), false);
+  assert.equal(logs.length, 1); assert.match(logs[0], /event a went nowhere: MQTT is off/);
+  let up = true;
+  sink.attach({ fire: () => up });
+  assert.equal(sink.fire('c'), true); up = false; assert.equal(sink.fire('c'), false);
+  assert.match(logs[1], /event c pressed/); assert.match(logs[2], /not connected/);
+  sink.attach({ fire: () => { throw new Error('boom'); } });
+  assert.equal(sink.fire('d'), false, 'never throws');
 });

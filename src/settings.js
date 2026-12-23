@@ -82,7 +82,14 @@ function run(node, v, p, e) {
 }
 
 // ── the schema ───────────────────────────────────────────────────────
-const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'ir'];
+const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'ir', 'event'];
+/** The Home Assistant actions a scene step ({ do: ha }) may call: an allow-list, never any service (controller.js runs
+ *  only these). 23 Dec: automation.trigger, button.press and input_button.press, so a scene can start HA's own flows. */
+export const HA_STEP_SERVICES = ['scene.turn_on', 'script.turn_on', 'automation.trigger', 'button.press', 'input_button.press',
+  'light.turn_on', 'light.turn_off', 'switch.turn_on', 'switch.turn_off', 'media_player.media_pause'];
+/** An event's name (a Home Assistant device trigger of the remote, src/hasensors.js): lower case, digits, _. */
+const EVENT_RE = /^[a-z0-9_]{1,40}$/;
+const eventName = (doc) => str(doc, { pattern: EVENT_RE, hint: 'a name in lower case (letters, digits, _), at most 40' });
 // Phase 2: roles and providers (src/providers/). The remote's keys, by name (providers/keys.js has the same list).
 const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'cc', 'apps', 'info', 'guide', 'ch_up', 'ch_down',
   'play_pause', 'play', 'pause', 'fwd', 'rew', 'next', 'previous', 'vol_up', 'vol_down', 'mute', 'power', 'power_on', 'power_off'];
@@ -120,6 +127,9 @@ const action = obj('an action', {
     if (a.macro && a.recipe) e.push(`${p}: give either macro or recipe`);
   }
 });
+/** A key's own: a command name, a full action, or { event: name } (a Home Assistant device trigger of the remote). */
+const keyEvent = obj('a key\'s event', { event: eventName('the event: Home Assistant shows "NEEO Remote <name> pressed" as a device trigger') });
+const keyCmd = (doc) => either(doc, (v) => typeof v === 'string' || typeof v === 'number', str(doc), either(doc, (v) => v && typeof v === 'object' && 'event' in v, keyEvent, action));
 /** A command name (the blaster's learned name, or the brain's macro name), or a full action. */
 const command = (doc) => either(doc, (v) => typeof v === 'string' || typeof v === 'number', str(doc), action);
 /** Where a group of the remote's keys goes: apple_tv, tv (tv.keys), music, none, ir:<device>, or an entity. */
@@ -246,7 +256,7 @@ export const SCHEMA = obj('the config', {
     keys: optional(obj('the TV\'s own remote in Home Assistant: how the remote\'s keys become its commands', {
       style: oneOf('the command names: appletv, samsung (KEY_UP ...), androidtv (DPAD_UP ...) or custom', KEY_STYLES),
       remote: entity('the TV\'s remote entity (remote.send_command)', 'remote'),
-      map: optional(dict('per key: a command name or a full action (custom: every key it uses)', command('the key\'s command'), { keys: new RegExp(`^(${KEY_NAMES.join('|')})$`), keyHint: `a key (${KEY_NAMES.join(', ')})` }), {})
+      map: optional(dict('per key: a command name, a full action, or { event: name } (custom: every key it uses)', keyCmd('the key\'s command'), { keys: new RegExp(`^(${KEY_NAMES.join('|')})$`), keyHint: `a key (${KEY_NAMES.join(', ')})` }), {})
     }, { check: (k, p, e) => { if (k.style === 'custom' && !Object.keys(k.map ?? {}).length) e.push(`${p}.map: style custom needs a map of keys`); } }), null),
     routes: optional(obj('where each group of the remote\'s TV keys goes', {
       nav: optional(route('arrows, OK, BACK, MENU / Home', ['remote']), null),
@@ -297,10 +307,18 @@ export const SCHEMA = obj('the config', {
   }), null),
   house_scenes: optional(list('one-press house scenes', obj('a house scene', {
     key: str('its id'), name: str('its label'), icon: optional(glyph('a glyph name'), null), screen: optional(oneOf('where the remote goes after the press', ['atv', 'np', 'home']), null),
-    steps: list('the steps, in order', obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
-      open: true, check: (s, p, e) => { if (s.do && !STEP_DOS.includes(s.do)) e.push(`${p}.do: ${show(s.do)} is not one of ${STEP_DOS.join(', ')}`); }
-    }))
-  })), []),
+    // 23 Dec: event: a name pressed as a Home Assistant device trigger (with no steps, that is all the scene does)
+    event: optional(eventName('a Home Assistant device trigger pressed with the scene (NEEO Remote <name> pressed)'), null),
+    steps: optional(list('the steps, in order', obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
+      open: true, check: (s, p, e) => {
+        if (s.do && !STEP_DOS.includes(s.do)) e.push(`${p}.do: ${show(s.do)} is not one of ${STEP_DOS.join(', ')}`);
+        if (s.do === 'ha' && !HA_STEP_SERVICES.includes(s.service)) e.push(`${p}.service: ${show(s.service)} is not one a scene may call (${HA_STEP_SERVICES.join(', ')})`);
+        const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
+        if (s.do === 'ha' && !(ent(s.entity) || (Array.isArray(s.entity) && s.entity.length && s.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(s.entity)}`);
+        if (s.do === 'event' && !(typeof s.name === 'string' && EVENT_RE.test(s.name))) e.push(`${p}.name: expected an event name in lower case (letters, digits, _), got ${show(s.name)}`);
+      }
+    })), [])
+  }, { check: (sc, p, e) => { if (!sc.steps?.length && !sc.event) e.push(`${p}: give steps, or an event (or both)`); } })), []),
   home_scene_row: optional(HOME_SCENE_ROW, []),
   // 23 Dec: the Heating screen (Home's row `heating`): Home Assistant climate entities, target up / down and their mode
   heating: optional(obj('the Heating screen: Home Assistant climate entities (Home\'s row heating)', {

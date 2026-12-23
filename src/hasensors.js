@@ -9,6 +9,12 @@
 // last key every 10 s), fire and forget (QoS 0, nothing queued while the broker is away; everything is published again
 // on every connect). The broker is reconnected with backoff (5 s, doubling to 5 min).
 //
+// Events (23 Dec): names the config gives to scene steps ({ do: event, name }), house scenes (event: name) and keys
+// (tv.keys.map key: { event: name }) become Home Assistant MQTT device triggers of the same device (device_automation
+// discovery, type button_short_press, subtype the name, retained; removed when the name leaves the config), so HA's
+// automation editor offers "NEEO Remote <name> pressed". A press publishes `press` (not retained) on
+// <prefix>/remote/event/<name>. What happens then is HA's (an automation); this server only says it was pressed.
+//
 // Configuration: ha_sensors in the config (enabled, prefix, discovery_prefix); the broker and its login only from the
 // environment: MQTT_HOST (172.24.20.228), MQTT_PORT (1883), Z2M_USERNAME, Z2M_PASSWORD (as ha-dash). No login: off,
 // one line in the log. It runs where the remote's traffic arrives: in the container (NODE_ENV=production), or with
@@ -59,12 +65,15 @@ export const serialId = (serial) => createHash('sha256').update(String(serial)).
  * start(). feed({ key: value }) notes values; publishing follows on a timer. setId(id): the device's id (the serial's,
  * once known): the old id's entities are removed from Home Assistant.
  */
-export function createRemoteSensors({ connect, prefix = 'neeo', discoveryPrefix = 'homeassistant', id = FIXED_ID, now = () => Date.now(), log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, minGapMs = 1000 }) {
+export const EVENT_NAME = /^[a-z0-9_]{1,40}$/;
+export function createRemoteSensors({ connect, events = [], prefix = 'neeo', discoveryPrefix = 'homeassistant', id = FIXED_ID, now = () => Date.now(), log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout, minGapMs = 1000 }) {
   const base = `${prefix}/remote`, bridge = `${base}/bridge`, avail = `${base}/availability`;
   const values = {};             // key -> the value fed last
   const sent = new Map();        // key -> { payload, at } published on this connection
   const seen = new Set();        // keys with a value (the `later` entities are announced from then on)
   const announced = new Set();   // keys whose discovery config went out on this connection
+  let evNames = new Set(events.filter((n) => EVENT_NAME.test(n)));
+  const evAnnounced = new Set(); // event names whose trigger config went out on this connection
   let client = null, up = false, timer = null, lastFlush = 0, backoff = 5000, devId = id, sw = null, stopped = false, availSent = null;
 
   const objectId = (k) => `neeo_remote_${k}`;
@@ -85,7 +94,11 @@ export function createRemoteSensors({ connect, prefix = 'neeo', discoveryPrefix 
       ...(e.extra ?? {}), device: device()
     });
   }
+  const trigTopic = (n, d = devId) => `${discoveryPrefix}/device_automation/neeo_${d}/${n}/config`;
+  const trigWild = () => `${discoveryPrefix}/device_automation/neeo_${devId}/+/config`;
+  const trigConfig = (n) => JSON.stringify({ automation_type: 'trigger', type: 'button_short_press', subtype: n, topic: `${base}/event/${n}`, payload: 'press', device: device() });
   function announce() {
+    for (const n of evNames) if (!evAnnounced.has(n)) { pub(trigTopic(n), trigConfig(n)); evAnnounced.add(n); }
     for (const k of Object.keys(ENTITIES)) if (!ENTITIES[k].later || seen.has(k)) { if (!announced.has(k)) { pub(cfgTopic(k), config(k)); announced.add(k); } }
   }
 
@@ -123,9 +136,11 @@ export function createRemoteSensors({ connect, prefix = 'neeo', discoveryPrefix 
       client = connect({ will: { topic: bridge, payload: 'offline', retain: true, qos: 0 }, reconnectPeriod: backoff, queueQoSZero: false });
       client.on('connect', () => {
         up = true; backoff = 5000; if (client.options) client.options.reconnectPeriod = backoff;
-        sent.clear(); announced.clear(); availSent = null;
+        sent.clear(); announced.clear(); evAnnounced.clear(); availSent = null;
         log('connected');
         pub(bridge, 'online');
+        // the triggers a config before this one left behind (retained): removed once the broker hands them back
+        try { client.subscribe?.(trigWild(), { qos: 0 }); } catch (e) { log(`subscribe failed: ${e.message}`); }
         flush();
       });
       client.on('close', () => {
@@ -135,6 +150,11 @@ export function createRemoteSensors({ connect, prefix = 'neeo', discoveryPrefix 
         backoff = Math.min(backoff * 2, 300_000); if (client.options) client.options.reconnectPeriod = backoff;
       });
       client.on('error', (e) => log(`broker: ${e.message}`));
+      client.on('message', (topic, payload) => {
+        const m = /\/device_automation\/neeo_([^/]+)\/([^/]+)\/config$/.exec(topic);
+        if (!m || !up || !String(payload ?? '').length || m[1] !== devId || evNames.has(m[2])) return;
+        pub(topic, ''); log(`event trigger ${m[2]} removed (no longer in the config)`);
+      });
       return this;
     },
     /** Note values ({ key: value }, keys of ENTITIES); unknown keys are ignored. Returns at once. */
@@ -150,9 +170,24 @@ export function createRemoteSensors({ connect, prefix = 'neeo', discoveryPrefix 
     /** The device's id: the serial's once known. The entities of the old id are removed (empty retained configs). */
     setId(next) {
       if (!next || next === devId) return false;
-      if (up) for (const k of announced) pub(cfgTopic(k), '');
-      devId = next; announced.clear();
+      if (up) { for (const k of announced) pub(cfgTopic(k), ''); for (const n of evAnnounced) pub(trigTopic(n), ''); }
+      if (up) { try { client.unsubscribe?.(trigWild()); } catch { /* gone */ } }
+      devId = next; announced.clear(); evAnnounced.clear();
+      if (up) { try { client.subscribe?.(trigWild(), { qos: 0 }); } catch { /* gone */ } }
       schedule();
+      return true;
+    },
+    /** The event names of the config now: dropped ones removed from Home Assistant, new ones announced. */
+    setEvents(names) {
+      const next = new Set((names ?? []).filter((n) => EVENT_NAME.test(n)));
+      for (const n of evNames) if (!next.has(n)) { if (up && evAnnounced.has(n)) pub(trigTopic(n), ''); evAnnounced.delete(n); }
+      evNames = next;
+      schedule();
+    },
+    /** A press of event `name`: published at once (not retained). False when the broker is not connected. */
+    fire(name) {
+      if (!up || stopped || !EVENT_NAME.test(String(name))) return false;
+      pub(`${base}/event/${name}`, 'press', false);
       return true;
     },
     stop() { stopped = true; if (timer) clearTimer(timer); timer = null; if (client) { if (up) pub(bridge, 'offline'); try { client.end(); } catch { /* gone */ } } up = false; },
@@ -220,6 +255,27 @@ export function lastBrightness(text) {
 
 export const remoteFeed = createRemoteFeed();
 
+/**
+ * Where a press of a named event goes (controller.js scene steps, providers/tvkeys.js keys): the publisher once
+ * startHaSensors has one. Without one (MQTT off) the first press says so in the log, once; with the broker away each
+ * press is logged. Never throws.
+ */
+export function createEventSink({ log = (l) => console.log(`[ha-events] ${l}`) } = {}) {
+  let pub = null, saidOff = false;
+  return {
+    attach(p) { pub = p; },
+    fire(name) {
+      try {
+        if (!pub) { if (!saidOff) { saidOff = true; log(`event ${name} went nowhere: MQTT is off (ha_sensors; this line once)`); } return false; }
+        if (pub.fire(name)) { log(`event ${name} pressed`); return true; }
+        log(`event ${name} not sent: the broker is not connected`);
+      } catch (e) { log(`event ${name} failed: ${e.message}`); }
+      return false;
+    }
+  };
+}
+export const haEvents = createEventSink();
+
 /** The firmware the remote runs, as the setup page names it: the build (data/brain/fw-running) and its version. */
 export function firmwareText(build, version) {
   if (!build && !version) return null;
@@ -227,7 +283,7 @@ export function firmwareText(build, version) {
 }
 
 /** Start publishing, when the config and the environment say so. Returns the publisher, or null (off). */
-export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed, state, log = (l) => console.log(`[ha-sensors] ${l}`), idFile = null, mqttConnect = null }) {
+export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed, state, log = (l) => console.log(`[ha-sensors] ${l}`), idFile = null, mqttConnect = null, eventSink = haEvents }) {
   const on = env.NEEO_HA_SENSORS === '1' || (env.NEEO_HA_SENSORS !== '0' && env.NODE_ENV === 'production');
   if (!cfg?.enabled) { log('off (ha_sensors.enabled is false)'); return null; }
   if (!on) { log('off on this machine (NEEO_HA_SENSORS=1 to publish here; the container publishes by itself)'); return null; }
@@ -238,9 +294,10 @@ export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed
   if (idFile) try { id = JSON.parse(readFileSync(idFile, 'utf8')).id || FIXED_ID; } catch { /* none yet */ }
   const connect = mqttConnect ?? (await import('mqtt')).default.connect;
   const pub = createRemoteSensors({
-    prefix: cfg.prefix, discoveryPrefix: cfg.discoveryPrefix, id, log,
+    events: cfg.events ?? [], prefix: cfg.prefix, discoveryPrefix: cfg.discoveryPrefix, id, log,
     connect: (opts) => connect(`mqtt://${host}:${port}`, { ...opts, username: user, password: pass, clientId: `neeo-brain-${id}-${Math.floor(Date.now() / 1000)}`, connectTimeout: 10_000 })
   }).start();
+  eventSink.attach(pub);
   feed.attach(pub, (next) => { if (pub.setId(next) && idFile) try { writeAtomic(idFile, JSON.stringify({ id: next })); } catch { /* read-only */ } }, state);
   setInterval(feed.tick, 5000).unref();
   log(`publishing to ${host}:${port} as device neeo_${id} (topics ${cfg.prefix}/remote/...)`);
