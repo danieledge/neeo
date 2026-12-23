@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { STOCK, CODE_PATCHES, FW_BUILDS, FwRefused, cksum, parseManifest, patchedManifest, checkStockFile, checkPatchedImage, fwGate, fwBody, fwPatchOn, fwPatchWhich, loadPatched, FW_PATH, FW_VERSIONS, buildVersion, manifestWithVersion, goodVersion } from '../src/fwpatch.js';
+import { createHash } from 'node:crypto';
+import { STOCK, CODE_PATCHES, ROM_CODE, FW_BUILDS, FwRefused, cksum, parseManifest, patchedManifest, checkStockFile, checkPatchedImage, fwGate, fwBody, fwPatchOn, fwPatchWhich, loadPatched, FW_PATH, FW_VERSIONS, buildVersion, manifestWithVersion, goodVersion } from '../src/fwpatch.js';
 
 const D = new URL('../data/firmware/', import.meta.url);
 const rd = (p) => readFileSync(new URL(p, D));
@@ -150,7 +151,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', 'v15'], ['v15\n', 'v15'], ['V15', null], ['v16', 'v16'], ['v16\n', 'v16'], ['V16', null], ['v17', null], ['v15 v16', null], ['v14 v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', 'v15'], ['v15\n', 'v15'], ['V15', null], ['v16', 'v16'], ['v16\n', 'v16'], ['V16', null], ['v17', 'v17'], ['v17\n', 'v17'], ['V17', null], ['v18', null], ['v16 v17', null], ['v15 v16', null], ['v14 v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -734,6 +735,40 @@ test('v16 REFUSED: ShouldDraw not hooked, or a byte of the check changed', () =>
   refused(() => checkPatchedImage(hook, app, fake(hook), v.codePatches), /before the ROMFS/);
   const code = Buffer.from(v.patchedImage); code[0x7c3cc + 0x10] ^= 0x01; reheader(code);
   refused(() => checkPatchedImage(code, app, fake(code), v.codePatches), /before the ROMFS/);
+});
+
+// v17 = v16 with the Wi-Fi move (docs/FIRMWARE-V17.md): P36/P36L/P37 (UpdateFromGuiXml), P38 (the connection check)
+// and P39 (MOVE) in the ROMFS region's padding, pinned in ROM_CODE
+test('v17: v16\'s pins plus P36, P36L, P37, P38 and "0.54.17"; P39 pinned in ROM_CODE after the ROMFS; v16\'s ROMFS files; passes the gate', async () => {
+  const v = loadPatched('v17'), b = loadPatched('v16');
+  assert.equal(FW_BUILDS.v17, 'v17'); assert.equal(FW_VERSIONS.v17, '0.54.17'); assert.equal(buildVersion('v17'), '0.54.17');
+  const sites = [0x1074a, 0x19144, 0x19154, 0x1920c, 0x853d4];
+  assert.deepEqual(v.codePatches.filter((p) => !sites.includes(p.at)), b.codePatches.filter((p) => p.at !== 0x853d4));
+  assert.deepEqual(v.romCode.map((p) => p.at), [0xea000]);
+  const code = Buffer.from(v.romCode[0].new, 'hex');
+  assert.ok(v.patchedImage.subarray(0xea000, 0xea000 + code.length).equals(code));
+  assert.ok(b.patchedImage.subarray(0xea000, 0xea000 + code.length).equals(Buffer.alloc(code.length)), 'v16: zero padding there');
+  const within = (i) => v.codePatches.some((p) => sites.includes(p.at) && i >= p.at && i < p.at + p.old.length / 2) || (i >= 0xea000 && i < 0xea000 + code.length);
+  for (let i = 12; i < v.patchedImage.length; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(within(i), `byte ${i} differs from v16 outside the v17 sites`);
+  assert.equal(v.patchedImage.subarray(0x853d4, 0x853dc).toString('latin1'), '0.54.17\0');
+  assert.ok(code.includes(Buffer.from('neeo/wifimove\0')) && code.includes(Buffer.from('NEEOWIFI\0')) && code.includes(Buffer.from('wifiMove\0')));
+  assert.equal(v.patchedImage.readUInt32LE(0x1920c), 0x080e0000 + 0xea000 + code.indexOf(Buffer.from('wifiMove\0')), 'the attribute name points at P39\'s "wifiMove"');
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v17/build.json')).crc);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v16), /before the ROMFS/);   // v16's pins do not cover v17
+});
+
+test('v17 REFUSED: a byte of MOVE changed (even with a verify.json made for it), the hook gone, or ROM_CODE outside the ROMFS region', () => {
+  const v = loadPatched('v17'), b = loadPatched('v16');
+  const fake = (buf) => ({ ...v.verify, sha256: createHash('sha256').update(buf).digest('hex'), crc: '0x' + cksum(buf).toString(16).padStart(8, '0') });
+  const m = Buffer.from(v.patchedImage); m[0xea000 + 0x40] ^= 0x01; reheader(m);
+  refused(() => checkPatchedImage(m, app, fake(m), v.codePatches, v.romCode), /ROMFS-region code/);
+  const hook = Buffer.from(v.patchedImage); b.patchedImage.copy(hook, 0x1074a, 0x1074a, 0x1074e); reheader(hook);
+  refused(() => checkPatchedImage(hook, app, fake(hook), v.codePatches, v.romCode), /before the ROMFS/);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, v.codePatches, [{ at: 0x1000, new: '00' }]), /bad ROMFS-region code/);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, v.codePatches, [{ at: STOCK.romOff + STOCK.romUsed - 1, new: '0000' }]), /bad ROMFS-region code/);
+  assert.ok(Object.isFrozen(ROM_CODE) && Object.isFrozen(ROM_CODE.v17));
 });
 
 test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {

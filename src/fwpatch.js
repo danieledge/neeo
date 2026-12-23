@@ -161,10 +161,29 @@ CODE_PATCHES.v16 = sorted([...CODE_PATCHES.v15.filter((p) => ![0x3a294, 0x7b41c,
     'P35 ShouldDraw: a Button whose picture is marked draws now (dead __gnu_Unwind_Save_WMMXD: iWMMXt, never reached)'),
   P(0x853d4, '302e35332e380000', '302e35342e313600', 'P21 the app version string "0.53.8" -> "0.54.16" (8-byte slot)')
 ]);
+// v17 = v16 with the remote's Wi-Fi changed from our server, without the brain (docs/FIRMWARE-V17.md,
+// tools/fw/build_v17.py): gui_xml can no longer set the Wi-Fi name or password (appConfig "wifiSsid" / "wifiPass" are not
+// read; "wifiMove", a token, marks an offer in config key 0x20, memory only); the StateManager's connection check then
+// fetches neeo/wifimove from its server, tries the network it names, keeps it only if the server answers there and goes
+// back to the old one otherwise (P39, MOVE, in the ROMFS region's padding: ROM_CODE below); "0.54.17".
+CODE_PATCHES.v17 = sorted([...CODE_PATCHES.v16.filter((p) => p.at !== 0x853d4),
+  P(0x1074a, '11f0d1fa', 'd9f059fc', 'P38 the StateManager\'s connection check: MOVE first (it ends in CheckConnection)'),
+  P(0x19144, '0021', '2021', 'P36 UpdateFromGuiXml: appConfig "wifiMove" -> config key 0x20 (was "wifiSsid" -> key 0)'),
+  P(0x19154, 'fff7a6fa', 'aff30080', 'P37 UpdateFromGuiXml: appConfig "wifiPass" no longer read (nop.w)'),
+  P(0x1920c, '5c8e1608', '38a21c08', 'P36 the attribute name: "wifiMove" (P39\'s string)'),
+  P(0x853d4, '302e35332e380000', '302e35342e313700', 'P21 the app version string "0.53.8" -> "0.54.17" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
+/** Code a build keeps in the ROMFS region's zero padding (after its own ROMFS, before the stock ROMFS end: the bytes the
+ *  gate lets differ from stock). Pinned here byte for byte, as the code patches are. */
+export const ROM_CODE = Object.freeze({
+  v17: Object.freeze([P(0xea000, '', 'f0b5a1b004467a4b59689a680a44914280f0e7800878202801d01431f7e7c868002800f0de80081d7249002288f782fa41f7e6fd032840f0d48004a86f4988f735fa08a8002188f731fa0ca86a4907222ef7fcfb00200290039008a8009002a80190204600210caa04ab37f78bf906460ca887f719fb08a887f716fb04a887f713fb029d002e40f0a680002d00f0a980284603689b689847074628460368db68984706460c2ec0f096806a2e00f29380b81910f8010c002840f08d803846504978f77cfd002840f0868007f1090078f7f5fd411e1f2900f27e8007f10a0101442091084678f7eafd3f2800f2748020990144491cba19914240f06d8018a807f1090188f7d3f91ca8209988f7cff910a8394900222ef79afb14a8374901222ef795fb07f10900019039480090032036492222364b2ff78afb2f48002118aa2ef799fa2d4801211caa2ef794fa18a887f7abfa1ca887f7a8fa284603685b689847002541f719fd204636f746ff0646002840f01380204637f7cffb0646002840f00c801d482ef7bafd2248009003201e4922221e4b2ff75afb17e01748002110aa2ef768fa1448012114aa2ef763fa019619480090032014492222144b2ff746fb41f7eafc204636f717ff10a887f76cfa14a887f769fa002d03d0284603685b689847204621b0bde8f04037f781bd00bf1c1600201cc31608081600201ca21c082ca21c0838a21c0844a21c0848a21c0854a21c085ca21c0878a21c086e65656f2f776966696d6f76650000004e45454f5749464900000000776966694d6f766500000000494e4600576966694d6f766500000000746f205b25735d0073617665643a206f6e20746865206e6577206e6574776f726b0000006661696c656420282564293a206261636b20746f20746865206f6c64206e6574776f726b00000000', 'P39 MOVE: the Wi-Fi move, its literals and strings')])
+});
+
+
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16', v17: '0.54.17' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -242,7 +261,7 @@ export function checkStockFile(kind, buf) {
 
 /** The patched app image: stock everywhere outside the ROMFS (bar the pinned code patches `codePatches`, if any), a
  *  right header, the stock version, the offline verification passed for exactly this file. Returns its manifest crc. */
-export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
+export function checkPatchedImage(img, stockApp, verify, codePatches = [], romCode = []) {
   checkStockFile('app', stockApp);
   if (!Buffer.isBuffer(img)) refuse('no patched image');
   if (img.length !== STOCK.app.size || img.length > STOCK.slot) refuse(`patched image is ${img.length} bytes, stock is ${STOCK.app.size}`);
@@ -263,20 +282,26 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = []) {
   if (!img.subarray(4, a).equals(want.subarray(4, a))) refuse('patched image differs from stock before the ROMFS (code!)');
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
+  // code in the ROMFS region's padding (ROM_CODE): there, byte for byte, and only after the build's own ROMFS
+  for (const p of romCode) {
+    const nu = Buffer.from(p.new, 'hex');
+    if (!Number.isInteger(p.at) || p.at < a || p.at + nu.length > b || !nu.length) refuse(`bad ROMFS-region code at ${p.at}`);
+    if (!img.subarray(p.at, p.at + nu.length).equals(nu)) refuse(`ROMFS-region code at ${p.at} is not the pinned bytes`);
+  }
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py or verify_v16.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py, verify_v16.py or verify_v17.py) has not passed for this exact file');
   return crc;
 }
 
 /** The whole gate. `get(path)` fetches a path from the real brain (Buffer). Returns what to serve, or throws FwRefused. */
-export async function fwGate({ get, manifestPath, patchedImage, verify, codePatches = [] }) {
+export async function fwGate({ get, manifestPath, patchedImage, verify, codePatches = [], romCode = [] }) {
   const xml = (await get(manifestPath)).toString('latin1');
   const m = parseManifest(xml);
   if (!manifestPath.startsWith(m.f.slice(0, 41))) refuse('the manifest names another folder than the one asked for');
   const [recovery, bootloader, stockApp] = await Promise.all([get(m.r), get(m.b), get(m.f)]);
   checkStockFile('recovery', recovery);
   checkStockFile('bootloader', bootloader);
-  const crc = checkPatchedImage(patchedImage, stockApp, verify, codePatches);
+  const crc = checkPatchedImage(patchedImage, stockApp, verify, codePatches, romCode);
   const manifest = patchedManifest(xml, crc);
   return { manifest: Buffer.from(manifest, 'latin1'), brainManifest: xml, image: patchedImage, crc, paths: m, recovery, bootloader };
 }
@@ -297,10 +322,11 @@ const DIR = new URL('../data/', import.meta.url);
  *  reloading the project GUI after a failed update, reporting 0.54.14), `v15` = data/firmware/v15 (v14 with a live
  *  picture: an address ending in "live" is fetched again and copied over itself until the server answers 204,
  *  reporting 0.54.15), `v16` = data/firmware/v16 (v15 drawing only the live picture's button for each frame, not the
- *  whole screen, reporting 0.54.16). Anything
+ *  whole screen, reporting 0.54.16), `v17` = data/firmware/v17 (v16 with the Wi-Fi changed from our server, tested
+ *  before it is kept, reporting 0.54.17). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16', v17: 'v17' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
@@ -318,7 +344,7 @@ export function fwPatchOffer(file = new URL('brain/fw-patch', DIR)) {
 export function loadPatched(build = 'poc') {
   if (!Object.values(FW_BUILDS).includes(build)) refuse(`no such patched build: ${build}`);
   const dir = new URL(`firmware/${build}/`, DIR);
-  return { patchedImage: readFileSync(new URL('neeo_release.bin', dir)), verify: JSON.parse(readFileSync(new URL('verify.json', dir), 'utf8')), codePatches: CODE_PATCHES[build] ?? [] };
+  return { patchedImage: readFileSync(new URL('neeo_release.bin', dir)), verify: JSON.parse(readFileSync(new URL('verify.json', dir), 'utf8')), codePatches: CODE_PATCHES[build] ?? [], romCode: ROM_CODE[build] ?? [] };
 }
 export const FW_PATH = /^\/[0-9a-f]{40}\/(neeo\.xml|neeo_release\.bin|recovery_release\.bin|bootloader_release\.bin)$/;
 

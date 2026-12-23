@@ -163,7 +163,7 @@ Not verified offline:
   reload gui now"). That is the existing, tested behaviour of HandleGuiUpdateRequest.
 - If the download itself fails in a new way, the usual fallbacks still work. Recovery mode needs nothing from the app.
 
-## 5. Changing the remote's Wi-Fi from our server (designed, not built)
+## 5. Changing the remote's Wi-Fi from our server (designed here; superseded by FIRMWARE-V17.md, built as v17)
 
 ### 5.1 What the stock app already does (decompile evidence)
 
