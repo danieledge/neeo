@@ -33,12 +33,12 @@ test('deploy-nas parses, and its config guard keeps a newer, different prod conf
 });
 
 // Round 3, item 7: the whole script against a fake NAS (ssh runs the command here, under a scratch ROOT; docker is a stub).
-function fakeDeploy(t, { prodConfig, deployedHash, build = 'ok', args = [] }) {
+function fakeDeploy(t, { prodConfig, deployedHash, build = 'ok', args = [], env = {}, local = null }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'neeo-deploy-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = path.join(dir, 'repo'), root = path.join(dir, 'nas'), bin = path.join(dir, 'bin');
   mkdirSync(repo); mkdirSync(bin); mkdirSync(path.join(root, 'data'), { recursive: true });
-  for (const f of ['src', 'sim', 'admin', 'assets', 'tools', 'deploy', 'package.json', 'package-lock.json', '.dockerignore']) if (existsSync(at(f))) cpSync(at(f), path.join(repo, f), { recursive: true });
+  for (const f of ['src', 'sim', 'admin', 'assets', 'tools', 'deploy', 'package.json', 'package-lock.json', '.dockerignore']) if (existsSync(at(f))) cpSync(at(f), path.join(repo, f), { recursive: true, filter: (src) => !src.endsWith('.local') }); // (never this house's tools/house.local)
   symlinkSync(at('node_modules'), path.join(repo, 'node_modules'));
   mkdirSync(path.join(repo, 'data'));
   writeFileSync(path.join(repo, 'data', 'config.yaml'), 'room: { name: Lounge }\n');
@@ -47,9 +47,10 @@ function fakeDeploy(t, { prodConfig, deployedHash, build = 'ok', args = [] }) {
   run('git', ['init', '-q']); run('git', ['add', '-A']); run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'x']);
   writeFileSync(path.join(bin, 'ssh'), '#!/bin/bash\nshift\nexec bash -c "$1"\n'); chmodSync(path.join(bin, 'ssh'), 0o755);
   writeFileSync(path.join(bin, 'docker'), `#!/bin/bash\n[ "$2" = build ] && [ "${build}" = fail ] && exit 1\nexit 0\n`); chmodSync(path.join(bin, 'docker'), 0o755);
+  if (local != null) writeFileSync(path.join(repo, 'tools', 'house.local'), local.replaceAll('$ROOT', root));
   if (prodConfig) writeFileSync(path.join(root, 'data', 'config.yaml'), prodConfig);
   if (deployedHash) writeFileSync(path.join(root, 'data', 'config.yaml.deployed-sha256'), deployedHash);
-  const r = spawnSync('bash', [path.join(repo, 'tools', 'deploy-nas'), ...args], { cwd: repo, encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, HA_URL: 'http://ha.example.invalid:8123', HA_TOKEN: 'x', NEEO_PROD_SSH: 'nas', NEEO_PROD_ROOT: root, NEEO_PROD_DOCKER: path.join(bin, 'docker') } });
+  const r = spawnSync('bash', [path.join(repo, 'tools', 'deploy-nas'), ...args], { cwd: repo, encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, HA_URL: 'http://ha.example.invalid:8123', HA_TOKEN: 'x', NEEO_PROD_SSH: 'nas', NEEO_PROD_ROOT: root, NEEO_PROD_PUBLIC_HOST: '192.0.2.10', NEEO_PROD_DOCKER: path.join(bin, 'docker'), ...env } });
   return { r, root, out: r.stdout + r.stderr };
 }
 const sha = (x) => createHash('sha256').update(x).digest('hex');
@@ -73,4 +74,17 @@ test('deploy-nas: a failed compose build says what was already copied, and exits
   assert.equal(r.status, 1, out);
   assert.match(out, /Already copied: the new code \(app\/\), neeo\.env and deploy\/\.env, data\/config\.yaml and its recorded hash/);
   assert.equal(existsSync(path.join(root, 'app', 'src')), true);
+});
+
+test('deploy-nas: the house settings come from tools/house.local (the environment wins); none at all: it says which is missing', (t) => {
+  const none = fakeDeploy(t, { env: { NEEO_PROD_SSH: '', NEEO_PROD_ROOT: '', NEEO_PROD_PUBLIC_HOST: '' } });
+  assert.equal(none.r.status, 1, none.out);
+  assert.match(none.out, /NEEO_PROD_SSH is not set: put it in tools\/house\.local/);
+  const loc = fakeDeploy(t, { env: { NEEO_PROD_SSH: '', NEEO_PROD_ROOT: '', NEEO_PROD_PUBLIC_HOST: '', MQTT_HOST: '192.0.2.31' },
+    local: ': "${NEEO_PROD_SSH:=nas}"\n: "${NEEO_PROD_ROOT:=$ROOT}"\n: "${NEEO_PROD_PUBLIC_HOST:=192.0.2.11}"\n: "${MQTT_HOST:=192.0.2.30}"\nNEEO_WIFI_ENV_EXTRA="WIFI_MADE_UP_SSID"\n' });
+  assert.equal(loc.r.status, 0, loc.out);
+  const env = readFileSync(path.join(loc.root, 'neeo.env'), 'utf8');
+  assert.match(env, /^NEEO_PUBLIC_HOST=192\.0\.2\.11$/m);
+  assert.match(env, /^MQTT_HOST=192\.0\.2\.31$/m, 'the environment wins over house.local');
+  assert.doesNotMatch(env, /HA_DASH_URL|UNIFI_PROTECT_URL/, 'optional ones only when set');
 });

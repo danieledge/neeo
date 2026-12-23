@@ -3,24 +3,29 @@
 #   tools/deploy-nas          code only (prod's data/brain state is never overwritten)
 #   tools/deploy-nas --first  also seed prod's data dir from this box (first install only)
 #   tools/deploy-nas --force-config   copy data/config.yaml even when prod's is newer and different
-# For a dev box + Synology NAS setup (the author's; its addresses are the defaults below). Environment variables:
-#   NEEO_PROD_SSH (ssh host), NEEO_PROD_ROOT, NEEO_PROD_DOCKER, NEEO_PROD_UID / NEEO_PROD_GID (the data's owner),
-#   NEEO_PROD_PUBLIC_HOST (prod's address, for picture URLs), NEEO_PROD_TZ, NEEO_HA_DASH_URL (leave out: author's own),
-#   UNIFI_PROTECT_URL, MQTT_HOST (default: the author's broker when a Z2M_* / MQTT_* login is set).
+# For a dev box + NAS (Docker) setup. The house's own settings come from tools/house.local (git-ignored; copy
+# tools/house.local.example), and the environment wins over it: NEEO_PROD_SSH (ssh host), NEEO_PROD_ROOT,
+# NEEO_PROD_DOCKER, NEEO_PROD_UID / NEEO_PROD_GID (the data's owner), NEEO_PROD_PUBLIC_HOST (prod's address, for picture
+# URLs), NEEO_PROD_TZ, NEEO_HA_DASH_URL (optional), UNIFI_PROTECT_URL, MQTT_HOST, NEEO_WIFI_ENV_EXTRA.
 # Every deploy also copies the house config, data/config.yaml (git-ignored), to prod's data dir, unless prod's copy has
 # changed since the last deploy (a save from the setup page there; its hash is kept in data/config.yaml.deployed-sha256):
 # then the config is not copied, the code is, and it says how to pull prod's back. Before anything on the NAS is
 # replaced, `docker compose config -q` checks the new compose file and settings; a failure stops the deploy.
-# Layout on the NAS: /volume1/docker/neeo/{app,data,neeo.env}. Secrets go in neeo.env (chmod 600), written from the
+# Layout on the NAS: $NEEO_PROD_ROOT/{app,data,neeo.env}. Secrets go in neeo.env (chmod 600), written from the
 # environment of this shell (run with ~/.secrets sourced); never from a file in git.
 set -euo pipefail
 FIRST=0 FORCE_CONFIG=0
 for a in "$@"; do case "$a" in --first) FIRST=1 ;; --force-config) FORCE_CONFIG=1 ;; *) echo "unknown option $a"; exit 2 ;; esac; done
 CONFIG_SKIPPED=0 CONFIG_COPIED=0
-NAS=${NEEO_PROD_SSH:-synology-nas}
-ROOT=${NEEO_PROD_ROOT:-/volume1/docker/neeo}
-DOCKER=${NEEO_PROD_DOCKER:-sudo -n /usr/local/bin/docker}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null
+[ -f "$HERE/tools/house.local" ] && . "$HERE/tools/house.local"
+for v in NEEO_PROD_SSH NEEO_PROD_ROOT NEEO_PROD_PUBLIC_HOST; do
+  [ -n "${!v:-}" ] || { echo "$v is not set: put it in tools/house.local (copy tools/house.local.example) or the environment."; exit 1; }
+done
+NAS=$NEEO_PROD_SSH
+ROOT=$NEEO_PROD_ROOT
+DOCKER=${NEEO_PROD_DOCKER:-sudo -n /usr/local/bin/docker}
 cd "$HERE"
 
 [ -z "$(git status --porcelain src deploy tools/fw package.json package-lock.json)" ] || { echo "Commit first: deploy ships HEAD only."; exit 1; }
@@ -41,29 +46,28 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
 { umask 077
   printf 'HA_URL=%s\nHA_TOKEN=%s\n' "$HA_URL" "$HA_TOKEN"
   [ -n "${MA_URL:-}" ] && printf 'MA_URL=%s\nMA_TOKEN=%s\n' "$MA_URL" "$MA_TOKEN"
-  # the picture URLs the remote is given: prod's own address (the author's NAS unless NEEO_PROD_PUBLIC_HOST says otherwise)
-  printf 'NEEO_PUBLIC_HOST=%s\n' "${NEEO_PROD_PUBLIC_HOST:-172.24.1.245}"
-  printf 'HA_DASH_URL=%s\n' "${NEEO_HA_DASH_URL:-http://172.24.1.62:5179}"
+  # the picture URLs the remote is given: prod's own address
+  printf 'NEEO_PUBLIC_HOST=%s\n' "$NEEO_PROD_PUBLIC_HOST"
+  [ -n "${NEEO_HA_DASH_URL:-}" ] && printf 'HA_DASH_URL=%s\n' "$NEEO_HA_DASH_URL"
   [ -n "${ATV_BRIDGE_URL:-}" ] && printf 'ATV_BRIDGE_URL=%s\n' "$ATV_BRIDGE_URL"
   printf 'NEEO_BUILD=%s\n' "$(git log -1 --format=%h)"   # the About screen's server version
   [ -n "${NEEO_ADMIN_TOKEN:-}" ] && printf 'NEEO_ADMIN_TOKEN=%s\n' "$NEEO_ADMIN_TOKEN"   # the setup page (Vaultwarden: NEEO admin)
   # v15's live camera picture (src/live.js): Protect's login, only with the console's certificate pinned (fail closed)
-  if [ -n "${UNIFI_PROTECT_USERNAME:-}" ] && [ -n "${UNIFI_PROTECT_PASSWORD:-}" ] && [ -n "${UNIFI_PROTECT_FINGERPRINT:-}" ]; then
+  if [ -n "${UNIFI_PROTECT_URL:-}" ] && [ -n "${UNIFI_PROTECT_USERNAME:-}" ] && [ -n "${UNIFI_PROTECT_PASSWORD:-}" ] && [ -n "${UNIFI_PROTECT_FINGERPRINT:-}" ]; then
     printf 'UNIFI_PROTECT_URL=%s\nUNIFI_PROTECT_USERNAME=%s\nUNIFI_PROTECT_PASSWORD=%s\nUNIFI_PROTECT_FINGERPRINT=%s\n' \
-      "${UNIFI_PROTECT_URL:-https://172.24.1.1}" "$UNIFI_PROTECT_USERNAME" "$UNIFI_PROTECT_PASSWORD" "$UNIFI_PROTECT_FINGERPRINT"
+      "$UNIFI_PROTECT_URL" "$UNIFI_PROTECT_USERNAME" "$UNIFI_PROTECT_PASSWORD" "$UNIFI_PROTECT_FINGERPRINT"
   fi
-  # 23 Dec: the remote's sensors in Home Assistant (src/hasensors.js): the MQTT broker. MQTT_USERNAME / MQTT_PASSWORD, or
-  # the author's Z2M_* (as ha-dash's). MQTT_HOST has no default in the server: with a login and no MQTT_HOST here the
-  # author's broker is written (so prod keeps publishing); an anonymous broker needs MQTT_HOST set.
+  # 23 Dec: the remote's sensors in Home Assistant (src/hasensors.js): the MQTT broker of MQTT_HOST (environment or
+  # tools/house.local). The login: MQTT_USERNAME / MQTT_PASSWORD, or Z2M_*; an anonymous broker needs none.
   mq_user=${MQTT_USERNAME:-${Z2M_USERNAME:-}} mq_pass=${MQTT_PASSWORD:-${Z2M_PASSWORD:-}}
-  if [ -n "${MQTT_HOST:-}" ] || { [ -n "$mq_user" ] && [ -n "$mq_pass" ]; }; then
-    printf 'MQTT_HOST=%s\n' "${MQTT_HOST:-172.24.20.228}"
+  if [ -n "${MQTT_HOST:-}" ]; then
+    printf 'MQTT_HOST=%s\n' "$MQTT_HOST"
     [ -n "${MQTT_PORT:-}" ] && printf 'MQTT_PORT=%s\n' "$MQTT_PORT"
     [ -n "$mq_user" ] && [ -n "$mq_pass" ] && printf 'MQTT_USERNAME=%s\nMQTT_PASSWORD=%s\n' "$mq_user" "$mq_pass"
   fi
   # firmware v17's Wi-Fi move (src/wifimove.js): every WIFI_* name the config references (remote.wifi: ssid_env /
-  # password_env), plus the IoT pair the author has always sent
-  wifi_names=$( { grep -o 'WIFI_[A-Z0-9_]*' data/config.yaml 2>/dev/null || true; printf 'WIFI_IOT_SSID\nWIFI_IOT_PASSWORD\n'; } | sort -u)
+  # password_env), plus NEEO_WIFI_ENV_EXTRA's (tools/house.local)
+  wifi_names=$( { grep -o 'WIFI_[A-Z0-9_]*' data/config.yaml 2>/dev/null || true; for n in ${NEEO_WIFI_ENV_EXTRA:-}; do echo "$n"; done; } | { grep '^WIFI_[A-Z0-9_]*$' || true; } | sort -u)
   for n in $wifi_names; do
     [ -n "${!n:-}" ] && printf '%s=%s\n' "$n" "${!n}"
   done
@@ -75,9 +79,9 @@ compose_env() {   # $1: the env file's name under ROOT
 ssh "$NAS" "cat > '$ROOT/app.new/deploy/.env'" <<ENV
 NEEO_DATA=../../data
 NEEO_ENV_FILE=../../$1
-NEEO_UID=${NEEO_PROD_UID:-1027}
-NEEO_GID=${NEEO_PROD_GID:-100}
-NEEO_TZ=${NEEO_PROD_TZ:-Europe/London}
+NEEO_UID=${NEEO_PROD_UID:-1000}
+NEEO_GID=${NEEO_PROD_GID:-1000}
+NEEO_TZ=${NEEO_PROD_TZ:-UTC}
 ENV
 }
 # the new compose file and settings must parse on the NAS's Compose (2.20 there) before anything live is replaced

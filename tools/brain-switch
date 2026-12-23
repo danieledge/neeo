@@ -5,12 +5,18 @@
 #   tools/brain-switch status  which one is serving
 # The remote keeps one server address (only a radio re-pair changes it), so prod is that address and data/brain/upstream
 # on prod names the host to pass the remote on to (src/brain.js, "dev/prod switch").
-# Settings (environment): NEEO_PROD_SSH (ssh host of prod), NEEO_PROD_DATA (prod's data dir), NEEO_DEV_IP (this box).
+# Settings: NEEO_PROD_SSH (ssh host of prod), NEEO_PROD_DATA (prod's data dir), NEEO_DEV_IP (this box), from
+# tools/house.local (git-ignored; copy tools/house.local.example) or the environment, which wins.
 set -euo pipefail
-PROD_SSH=${NEEO_PROD_SSH:-synology-nas}
-PROD_DATA=${NEEO_PROD_DATA:-/volume1/docker/neeo/data}
-DEV_IP=${NEEO_DEV_IP:-172.24.1.62}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=/dev/null
+[ -f "$HERE/tools/house.local" ] && . "$HERE/tools/house.local"
+for v in NEEO_PROD_SSH NEEO_PROD_DATA NEEO_DEV_IP; do
+  [ -n "${!v:-}" ] || { echo "$v is not set: put it in tools/house.local (copy tools/house.local.example) or the environment."; exit 1; }
+done
+PROD_SSH=$NEEO_PROD_SSH
+PROD_DATA=$NEEO_PROD_DATA
+DEV_IP=$NEEO_DEV_IP
 
 dev_up() { curl -s -m 3 -o /dev/null "http://127.0.0.1:3000/projects/home/tr2/guidata_xml"; }
 

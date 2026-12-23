@@ -18,3 +18,5 @@ MEMORY.md
 CLAUDE.md
 CLAUDE.local.md
 *.jsonl
+# this house's settings for deploy-nas / brain-switch (tools/house.local.example)
+tools/*.local

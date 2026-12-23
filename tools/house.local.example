@@ -1,0 +1,17 @@
+# tools/house.local: this house's settings for tools/deploy-nas and tools/brain-switch (git-ignored; copy this file to
+# tools/house.local and fill it in). Sourced by both scripts; a variable already set in the environment wins.
+# No secrets here: those come from the environment (~/.secrets or similar), never from a file in git.
+
+: "${NEEO_PROD_SSH:=my-nas}"                  # ssh host of the prod server (an ~/.ssh/config alias is fine)
+: "${NEEO_PROD_ROOT:=/volume1/docker/neeo}"   # prod's folder: app/, data/, neeo.env (Synology: under /volume1/docker)
+: "${NEEO_PROD_DATA:=$NEEO_PROD_ROOT/data}"   # prod's data dir (brain-switch)
+: "${NEEO_PROD_PUBLIC_HOST:=192.0.2.10}"      # prod's address on the LAN, for the picture URLs the remote is given
+: "${NEEO_DEV_IP:=192.0.2.20}"                # this box's address (brain-switch dev)
+: "${NEEO_PROD_UID:=1000}"                    # owner of prod's data dir
+: "${NEEO_PROD_GID:=1000}"
+: "${NEEO_PROD_TZ:=Europe/London}"            # the container's time zone
+# optional
+# : "${NEEO_HA_DASH_URL:=http://192.0.2.20:5179}"   # a dashboard of your own, if you have one
+# : "${UNIFI_PROTECT_URL:=https://192.0.2.1}"       # UniFi Protect console (v15 live camera; login from the environment)
+# : "${MQTT_HOST:=192.0.2.30}"                      # MQTT broker (the remote in Home Assistant)
+# NEEO_WIFI_ENV_EXTRA="WIFI_IOT_SSID WIFI_IOT_PASSWORD"   # WIFI_* variables always sent, besides those data/config.yaml names
