@@ -600,7 +600,7 @@ function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r
     + (text != null ? ` alignment="Center" verticalPadding="${vp}" font="${tfont}" text="${esc(fwCut(tfont, asc(text), w - 12))}" textColor="${A(tfg ?? c.ink0)}" activeTextColor="${A(tfg ?? c.ink0)}"` : '') + '/>';
 }
 /** `overtext`: the surface under a group of native texts, a button of its own (so the whole card can be touched). */
-const under = (x, y, w, h, click, r = 14) => (overText() ? [`<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}" backgroundColor="${A(T().surface)}" activeBackgroundColor="${A(T().lit)}" edgeRadius="${r}"/>`] : []);
+const under = (x, y, w, h, click, r = 14, abg = T().lit) => (overText() ? [`<button x="${x}" y="${y}" height="${h}" width="${w}" onClick="${esc(click)}" backgroundColor="${A(T().surface)}" activeBackgroundColor="${A(abg)}" edgeRadius="${r}"/>`] : []);
 /** A round button without a picture (`overdisc`): the solid disc glyph (72 or 104 px) and the sign as a second glyph
  *  button on top of it, exactly the same place and size; the upper one is the touch target. */
 // 16 Dec (photo IMG_2588, v3 firmware): an element without a background of its own is not see-through on top of

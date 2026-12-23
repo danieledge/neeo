@@ -167,12 +167,13 @@ export function homeScreen(k) {
    *  the glyph is the button and the words stand on the page. */
   function homeRow(y, w, glyph, name, state, on, click, fg) {
     const c = T(), ov = overText(), nx = ov ? 88 : 104, nw = Math.min(fwTextWidth('geist22', asc(name)) + 8, w - 150), sx = nx + nw + 12, sw = P + w - 46 - sx;
-    return [...under(P, y, w, 72, click, 14),
-      ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.lit, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
+    // 23 Dec (Daniel: "no flash"): a press leaves the row as it is (it was the amber-tinted lit fill round the text)
+    return [...under(P, y, w, 72, click, 14, c.surface),
+      ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.surface, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
       vmark(ov ? 26 : 94, y + 20, 32, on, ov ? c.surface : undefined),
       nt(nx, y + 22, nw, 28, name, 'geist22', c.ink0),
       nt(sx, y + 25, sw, 22, state, 'geist15', c.ink1, 'Right'), // one text in one colour, set in place (two texts in one place hid each other on the remote, 16 Dec; a colour is fixed when the area is built): "on" is the amber bar at the left
-      gb(P + w - 42, y + 20, 32, 32, 'right', ov ? click : null, { fg: c.ink2, ...(ov ? { bg: c.surface, abg: c.lit, r: 4 } : {}) })];
+      gb(P + w - 42, y + 20, 32, 32, 'right', ov ? click : null, { fg: c.ink2, ...(ov ? { bg: c.surface, abg: c.surface, r: 4 } : {}) })];
   }
 
   /** Home's TV row (always the TV of the house: the Apple TV's remote when there is one, else the TV's own screen). */
