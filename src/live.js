@@ -76,12 +76,13 @@ export function fwRunning(file = fwFile ?? FW_FILE) {
 export function liveMissing({ cameras = 0, address = '', ffmpeg = true } = {}) {
   const e = env(), why = [];
   if (!cameras) return null; // nothing asks for it
+  // round 2, item 12: on stock firmware nothing else matters yet (the Protect names are noise to someone who has no v15)
+  if (fwRunning() < 15) return fwRunning() ? `needs firmware v15 (the remote runs v${fwRunning()})` : 'needs firmware v15 (the remote runs stock)';
   if (!e.url) why.push('UNIFI_PROTECT_URL'); if (!e.user) why.push('UNIFI_PROTECT_USERNAME'); if (!e.pass) why.push('UNIFI_PROTECT_PASSWORD');
   if (fpWant().length !== 64) why.push('UNIFI_PROTECT_FINGERPRINT (the console\'s SHA-256, openssl s_client ... | openssl x509 -noout -fingerprint -sha256)');
   const out = [];
   if (why.length) out.push(`not set: ${why.join(', ')}`);
   if (!address) out.push('remote.address is not set');
-  if (fwRunning() < 15) out.push(`firmware v${fwRunning() || '?'} is older than v15`);
   if (!ffmpeg) out.push('ffmpeg is not installed');
   return out.length ? out.join('; ') : null;
 }

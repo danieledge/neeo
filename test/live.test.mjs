@@ -264,6 +264,9 @@ test('liveMissing names what the live picture lacks (round 1, item 10)', () => {
   try {
     for (const k of ['UNIFI_PROTECT_URL', 'UNIFI_PROTECT_USERNAME', 'UNIFI_PROTECT_PASSWORD', 'UNIFI_PROTECT_FINGERPRINT']) delete process.env[k];
     assert.equal(liveMissing({ cameras: 0 }), null, 'no camera asks for it');
+    writeFileSync(fw, 'stock\n'); setLiveDeps({ fw });
+    assert.equal(liveMissing({ cameras: 1, address: '', ffmpeg: false }), 'needs firmware v15 (the remote runs stock)', 'stock firmware: that alone (round 2, item 12)');
+    writeFileSync(fw, 'v15\n'); setLiveDeps({ fw });
     const why = liveMissing({ cameras: 1, address: '', ffmpeg: false });
     assert.match(why, /UNIFI_PROTECT_FINGERPRINT/); assert.match(why, /remote\.address/); assert.match(why, /ffmpeg/);
     Object.assign(process.env, { UNIFI_PROTECT_URL: 'https://console.example', UNIFI_PROTECT_USERNAME: 'u', UNIFI_PROTECT_PASSWORD: 'p', UNIFI_PROTECT_FINGERPRINT: FP });

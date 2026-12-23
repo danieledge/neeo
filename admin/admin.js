@@ -517,7 +517,7 @@ async function viewHome(main) {
   const roomSel = h('select', { id: 'proom', 'aria-label': 'Room shown', onchange: (ev) => { S.room = Number(ev.target.value); previewSoon(); } });
   const look = S.cfg.look;
   const jump = h('button', { class: 'ab phone-only', onclick: () => document.getElementById('pvbox')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, ico('eye', 18), 'Preview');
-  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is drawn by the simulator from the unsaved config; nothing reaches the remote until you save and the server restarts.', jump),
+  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is this server\'s own drawing of the unsaved config; nothing reaches the remote until you save and the server restarts. The Designer edits the same rows (and scenes, keys and more).', h('span', {}, h('a', { class: 'ab', href: '#designer' }, ico('layout-grid', 18), 'Open the Designer'), jump)),
     h('div', { class: 'problems', id: 'problems', hidden: true }),
     h('div', { class: 'homeed' }, ed,
       h('aside', { class: 'preview', id: 'pvbox', 'aria-label': 'Preview' }, h('div', { class: 'pvctl' }, seg, roomSel),

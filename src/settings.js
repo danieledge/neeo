@@ -420,9 +420,9 @@ export const SCHEMA = obj('the config', {
     modes: optional(list('the modes OK steps through, of those an entity supports (default heat, auto, off)', oneOf('a mode', CLIMATE_MODES)), null)
   }), null),
   // 23 Dec: the remote as a device in Home Assistant (src/hasensors.js): MQTT discovery on the broker of MQTT_HOST /
-  // MQTT_PORT with the login Z2M_USERNAME / Z2M_PASSWORD from the environment; without that login it stays off
-  ha_sensors: optional(obj('the remote as a device in Home Assistant, over MQTT (broker MQTT_HOST, login Z2M_USERNAME / Z2M_PASSWORD from the environment)', {
-    enabled: optional(bool('publish the remote\'s sensors (only when the broker login is in the environment)'), true),
+  // MQTT_PORT; MQTT_HOST is required (no default), the login is MQTT_USERNAME / MQTT_PASSWORD (or Z2M_*), an anonymous broker is allowed
+  ha_sensors: optional(obj('the remote as a device in Home Assistant, over MQTT (needs MQTT_HOST in the environment; the login is MQTT_USERNAME / MQTT_PASSWORD, or Z2M_*, and an anonymous broker is allowed)', {
+    enabled: optional(bool('publish the remote\'s sensors (only when MQTT_HOST is set in the environment; false turns it off)'), true),
     prefix: optional(str('the topic prefix of its state topics', { pattern: /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, hint: 'letters, digits, _ and -, parts split by /' }), 'neeo'),
     discovery_prefix: optional(str('Home Assistant\'s discovery prefix', { pattern: /^[A-Za-z0-9_-]+$/, hint: 'letters, digits, _ and -' }), 'homeassistant')
   }), {}),

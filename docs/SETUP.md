@@ -3,12 +3,15 @@
 [KNOWLEDGE.md](KNOWLEDGE.md) is the author's log: it names his addresses, Wi-Fi networks and files, and is the record of
 how everything was found out. Read this page first; use KNOWLEDGE for the why.
 
-1. **Install and start.** Node 22+, `npm install`, copy `config.example.yaml` to `data/config.yaml` and set at least
-   `room.name` and your Home Assistant entities. Put the credentials in the environment (README, "Run"; with Docker:
+1. **Install and start.** Node 22+, `npm install`, start `data/config.yaml` with just
+   `room: { name: Lounge }` (a config of that one line is valid; `config.example.yaml` is the author's house, with his
+   brain, bridge, cameras, doorbell and players in it: read it, do not copy it whole). Then add your Home Assistant
+   entities on the setup page (Config or the Designer). Put the credentials in the environment (README, "Run"; with Docker:
    `deploy/neeo.env.example`). Set `NEEO_ADMIN_TOKEN` (16+ characters) so the setup page is on. `npm start`, then open
    `http://<server>:3210/admin/`.
 2. **Tell the server where the brain is.** Config `brain.ip` = the hardware brain's address (not this server's). Without it
-   (and not standalone) the server answers 503 and says so on Status and in the log. Check the Status page: "Hardware brain".
+   (and not standalone) the server answers 503 and says so on Status and in the log. Check the Status page: "Hardware brain". The server reads `brain.ip` at start: after changing it
+   (by hand, in Config, or with "Save as brain.ip" on the Pair page) restart the server.
 3. **Pair.** Setup page > Pair a remote: send the brain this server's address, make the remote pair again (stop other
    servers or unplug the brain; CHANGE BRAIN; press the brain's top button about a second; PAIR; send the address again
    after every brain restart). Wait for "Remote seen".
