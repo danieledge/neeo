@@ -11,9 +11,10 @@ const REMOTE = '192.0.2.31', NEW = '198.51.100.31', OTHER = '192.0.2.77';
 const ENV_PW = 'made-up-iot-pass-42', TYPED = 'typed-made-up-pw-7';
 const NETS = [
   { name: 'IoT', ssid: null, ssid_env: 'WIFI_TEST_SSID', password_env: 'WIFI_TEST_PASSWORD', open: false, address: NEW },
-  { name: 'Guest', ssid: 'Made-Up-Guest', ssid_env: null, password_env: null, open: false, address: null },
-  { name: 'Open', ssid: 'Made-Up-Open', ssid_env: null, password_env: null, open: true, address: null },
-  { name: 'Unset', ssid: 'Made-Up-X', ssid_env: null, password_env: 'WIFI_NOT_SET_PASSWORD', open: false, address: null }
+  { name: 'Guest', ssid: 'Made-Up-Guest', ssid_env: null, password_env: null, open: false, address: NEW },
+  { name: 'Open', ssid: 'Made-Up-Open', ssid_env: null, password_env: null, open: true, address: NEW },
+  { name: 'Unset', ssid: 'Made-Up-X', ssid_env: null, password_env: 'WIFI_NOT_SET_PASSWORD', open: false, address: NEW },
+  { name: 'NoAddr', ssid: 'Made-Up-Y', ssid_env: null, password_env: null, open: true, address: null }
 ];
 function make(over = {}) {
   const t = { now: 1_000_000 }, logs = [], reloads = [];
@@ -23,6 +24,8 @@ function make(over = {}) {
   });
   return { w, t, logs, reloads };
 }
+/** The gui_xml to the remote, then its fetch with the token it carried. */
+const fetchAs = (w, ip = REMOTE) => w.take(ip, /wifiMove="([0-9a-f]+)"/.exec(w.guiXml(GUI, ip))?.[1]);
 const GUI = '<doc><header x="1"/><appConfig cp6Ipv4="192.0.2.10" powerSaveTimeout="60"/><screen id="0"/></doc>';
 
 test('wifi body: magic, name and password each ended by a 0 byte, as MOVE reads it', () => {
@@ -43,7 +46,7 @@ test('wifi: nothing before v17, without remote.address, or while the server does
     const { w, reloads } = make(over);
     assert.match(w.arm({ name: 'IoT', confirm: true }).error, re);
     assert.equal(w.guiXml(GUI, REMOTE), GUI);
-    assert.equal(w.take(REMOTE), null);
+    assert.equal(w.take(REMOTE, ''), null);
     assert.equal(reloads.length, 0);
     assert.equal(w.status().available, (over.fw ?? 17) >= 17);
   }
@@ -72,13 +75,16 @@ test('wifi: a move that works: the mark only to the remote, the network once, th
   assert.ok(tok, x);
   assert.ok(!x.includes('Made-Up-IoT') && !x.includes(ENV_PW) && !/wifiSsid|wifiPass/.test(x));
   assert.equal(w.guiXml(GUI, OTHER), GUI, 'another address: no mark');
-  // the network: refused to another address, once to the remote
-  assert.equal(w.take(OTHER), null);
-  const b = w.take(`::ffff:${REMOTE}`);
+  // the network: refused to another address, a wrong token or none; once to the remote with its token
+  assert.equal(w.take(OTHER, tok), null);
+  assert.equal(w.take(REMOTE, ''), null);
+  assert.equal(w.take(REMOTE, tok.replace(/.$/, (c) => (c === '0' ? '1' : '0'))), null);
+  assert.equal(w.take(REMOTE, `${tok}0`), null);
+  const b = w.take(`::ffff:${REMOTE}`, tok);
   assert.equal(b.toString('latin1'), `NEEOWIFI\0Made-Up-IoT\0${ENV_PW}\0`);
-  assert.equal(w.take(REMOTE), null, 'once');
+  assert.equal(w.take(REMOTE, tok), null, 'once');
   assert.equal(w.guiXml(GUI, REMOTE), GUI, 'no mark once fetched');
-  assert.equal(w.secrets().length, 0);
+  assert.deepEqual(w.secrets(), [ENV_PW], 'the configured password stays redacted');
   // the remote comes back from its new address: moved
   t.now += 5000; w.seen(REMOTE);                 // a poll in flight from the old address right after: not the end
   assert.ok(w.status().offer.served);
@@ -94,7 +100,7 @@ test('wifi: a move that works: the mark only to the remote, the network once, th
 test('wifi: the move fails on the remote: the old address after the fetch means it went back', () => {
   const { w, t } = make();
   w.arm({ name: 'Open', confirm: true });
-  assert.equal(w.take(REMOTE).toString('latin1'), 'NEEOWIFI\0Made-Up-Open\0\0');
+  assert.equal(fetchAs(w).toString('latin1'), 'NEEOWIFI\0Made-Up-Open\0\0');
   t.now += BACK_MS - 1; w.seen(REMOTE); assert.ok(w.status().offer);
   t.now += 2; w.seen(REMOTE);
   assert.match(w.status().last.result, /^back on the old network/);
@@ -104,10 +110,10 @@ test('wifi: a typed password: kept in memory only until sent (and in secrets() m
   const { w, logs } = make();
   assert.match(w.arm({ name: 'Guest', confirm: true, password: 'short' }).error, /8 to 63/);
   assert.equal(w.arm({ name: 'Guest', confirm: true, password: TYPED }).ok, true);
-  assert.deepEqual(w.secrets(), [TYPED]);
+  assert.deepEqual(w.secrets(), [ENV_PW, TYPED]);
   assert.ok(!JSON.stringify(w.status()).includes(TYPED));
-  assert.equal(w.take(REMOTE).toString('latin1'), `NEEOWIFI\0Made-Up-Guest\0${TYPED}\0`);
-  assert.deepEqual(w.secrets(), []);
+  assert.equal(fetchAs(w).toString('latin1'), `NEEOWIFI\0Made-Up-Guest\0${TYPED}\0`);
+  assert.deepEqual(w.secrets(), [ENV_PW]);
   assert.ok(logs.every((l) => !l.includes(TYPED)));
   assert.ok(logs.some((l) => /typed on the setup page/.test(l)));
 });
@@ -116,12 +122,12 @@ test('wifi: an offer ends unfetched after 10 minutes, a fetched one without word
   const { w, t } = make();
   w.arm({ name: 'IoT', confirm: true });
   t.now += OFFER_MS + 1;
-  assert.equal(w.take(REMOTE), null);
+  assert.equal(fetchAs(w), null);
   assert.match(w.status().last.result, /not fetched/);
   w.arm({ name: 'IoT', confirm: true });
   assert.equal(w.cancel().ok, true); assert.match(w.status().last.result, /cancelled/);
   assert.equal(w.guiXml(GUI, REMOTE), GUI);
-  w.arm({ name: 'IoT', confirm: true }); w.take(REMOTE);
+  w.arm({ name: 'IoT', confirm: true }); assert.ok(fetchAs(w));
   assert.equal(w.cancel().ok, false);
   t.now += RESULT_MS + 1; w.tick();
   assert.match(w.status().last.result, /no word/);
@@ -133,5 +139,29 @@ test('wifi: remote.address changed while armed: neither the mark nor the network
   w.arm({ name: 'IoT', confirm: true });
   addr = OTHER;
   assert.equal(w.guiXml(GUI, REMOTE), GUI); assert.equal(w.guiXml(GUI, OTHER), GUI);
-  assert.equal(w.take(REMOTE), null); assert.equal(w.take(OTHER), null);
+  assert.equal(w.take(REMOTE, 'x'), null); assert.equal(w.take(OTHER, 'x'), null);
+});
+
+test('wifi: the network is refused before the mark has gone out in a gui_xml, even with the right token', () => {
+  const { w, logs } = make();
+  w.arm({ name: 'Open', confirm: true });
+  const x = w.guiXml(GUI, OTHER);
+  assert.equal(x, GUI);
+  // the token is not known outside, but even a correct guess before the mark went out is refused
+  const tok = /"([0-9a-f]{16})"/.exec(JSON.stringify(w)) ?? null;
+  assert.equal(tok, null, 'the token is not exposed');
+  assert.ok(w.status().offer && !w.status().offer.served);
+  assert.equal(w.take(REMOTE, '0'.repeat(16)), null);
+  assert.ok(logs.some((l) => /mark has not been sent yet/.test(l)));
+  assert.ok(fetchAs(w), 'after the gui_xml it goes');
+});
+
+test('wifi: every network needs its address, and only that address means moved; otherwise no word', () => {
+  const { w, t } = make();
+  assert.match(w.preview('NoAddr').error, /no address/);
+  w.arm({ name: 'Open', confirm: true }); fetchAs(w);
+  t.now += 60_000; w.seen('198.51.100.99'); w.seen(OTHER);
+  assert.ok(w.status().offer, 'another device is not the remote');
+  t.now += RESULT_MS; w.tick();
+  assert.match(w.status().last.result, /no word/);
 });

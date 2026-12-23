@@ -332,7 +332,7 @@ test('admin: "I\'ve installed it" records the downloaded firmware as running; no
 test('admin: Remote Wi-Fi (firmware v17): preview, then a confirmed move; the password never in an answer; login and Origin', async () => {
   const { createWifiMove } = await import('../src/wifimove.js');
   const TYPED = 'typed-made-up-pw-7';
-  const wifi = createWifiMove({ networks: () => [{ name: 'Guest', ssid: 'Made-Up-Guest', open: false }], remote: () => '192.0.2.31', fw: () => 17, env: {} });
+  const wifi = createWifiMove({ networks: () => [{ name: 'Guest', ssid: 'Made-Up-Guest', open: false, address: '192.0.2.32' }], remote: () => '192.0.2.31', fw: () => 17, env: {} });
   const a = await start({ wifi, secrets: () => [HA_TOKEN, TOKEN, ...wifi.secrets()] });
   try {
     assert.equal((await a.req('/admin/api/wifi-preview', { body: { name: 'Guest' } })).status, 401);

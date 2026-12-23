@@ -1,13 +1,13 @@
 // Firmware v17's Wi-Fi move (docs/FIRMWARE-V17.md): the setup page moves the remote to another Wi-Fi network, without
 // the brain. The setup page arms a one-time offer; the next gui_xml to the remote's verified address carries
-// appConfig wifiMove="<token>" (a mark, never a name or password); the remote then asks GET /neeo/wifimove of the
-// server it is set to (config key 7) and gets "NEEOWIFI\0<ssid>\0<password>\0". It tries that network and keeps it only
+// appConfig wifiMove="<token>" (a mark, never a name or password); the remote then asks GET /neeo/wifimove?<token> of
+// the server it is set to (config key 7) and gets "NEEOWIFI\0<ssid>\0<password>\0". It tries that network and keeps it only
 // if it reaches this server there; otherwise it goes back to the old one, by itself (the firmware's MOVE).
 //
 // The password: from the environment (a WIFI_... variable the config names, read when the offer is armed) or typed
 // once on the setup page. It is kept in memory only while the offer is armed, sent once, to the verified address only,
 // and dropped as soon as it has gone (or the offer ends). It is never logged, never in an answer to the setup page.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const WIFI_MAGIC = 'NEEOWIFI';
 export const WIFI_PATH = '/neeo/wifimove';
@@ -17,6 +17,11 @@ export const BACK_MS = 30_000;            // the old address seen this long afte
 export const WIFI_FW = 17;
 const norm = (ip) => String(ip ?? '').replace(/^::ffff:/, '');
 const bytes = (s) => Buffer.byteLength(s, 'utf8');
+/** The token the remote sent against ours, in constant time (both 16 hex digits when right). */
+function sameToken(got, want) {
+  const a = Buffer.from(String(got ?? ''), 'utf8'), b = Buffer.from(want, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** The answer body the firmware reads (build_v17.py MOVE): magic, name, password, each ended by a 0 byte. */
 export function wifiBody(ssid, password) {
@@ -37,7 +42,7 @@ export function wifiProblem(ssid, password, open) {
  * an upstream). env: the environment. reload(): ask the remote to fetch gui_xml again. log(line).
  */
 export function createWifiMove({ networks = () => [], remote = () => '', fw = () => 0, ready = () => null, env = process.env, reload = () => {}, log = () => {}, now = () => Date.now() } = {}) {
-  let offer = null;   // { token, name, ssid, password, from, to, at, served, servedAt }
+  let offer = null;   // { token, name, ssid, password, from, to, at, marked, served, servedAt }
   let last = null;    // { name, ssid, from, result, at, newIp }
 
   const list = () => (networks() ?? []).map((n) => {
@@ -72,13 +77,14 @@ export function createWifiMove({ networks = () => [], remote = () => '', fw = ()
     tick();
     const n = find(name);
     if (!n) return { ok: false, error: `no network called ${JSON.stringify(String(name)).slice(0, 50)} in remote.wifi` };
-    const why = blocked() ?? (n.ssid ? null : `${n.ssidFrom} is not set`) ?? (n.password === 'env' && !n.envSet ? `${n.passwordEnv} is not set in the server's environment` : null);
+    const why = blocked() ?? (n.ssid ? null : `${n.ssidFrom} is not set`) ?? (n.password === 'env' && !n.envSet ? `${n.passwordEnv} is not set in the server's environment` : null)
+      ?? (n.address ? null : 'the network has no address (the remote\'s reservation there) in remote.wifi');
     return { ok: !why, error: why ?? undefined, network: n, from: norm(remote()), to: n.address, busy: !!offer,
       steps: [
         `The remote's next gui_xml (from ${norm(remote())}) marks the move; the remote then fetches the network from this server, once.`,
         `It joins "${n.ssid}" and checks that it reaches this server there (up to about 2 minutes).`,
         'If it does, it keeps the new network (written to its own settings). If not, it goes back to the old one by itself.',
-        n.address ? `On the new network it should come from ${n.address}: set remote.address to it so the live picture keeps working.` : 'Afterwards, set remote.address to its address on the new network, or the live picture stays off.'
+        `On the new network it should come from ${n.address}: set remote.address to it so the live picture keeps working.`
       ] };
   }
   /** Arm a move: { name, password? (only for a network whose password the setup page asks for), confirm: true }. */
@@ -92,7 +98,7 @@ export function createWifiMove({ networks = () => [], remote = () => '', fw = ()
     const pw = n.password === 'open' ? '' : n.password === 'env' ? env[n.passwordEnv] ?? '' : typeof password === 'string' ? password : '';
     const bad = wifiProblem(n.ssid, pw, n.password === 'open');
     if (bad) return { ok: false, error: bad };
-    offer = { token: randomBytes(8).toString('hex'), name: n.name, ssid: n.ssid, password: pw, from: norm(remote()), to: n.address, at: now(), served: false, servedAt: 0 };
+    offer = { token: randomBytes(8).toString('hex'), name: n.name, ssid: n.ssid, password: pw, from: norm(remote()), to: n.address, at: now(), marked: false, served: false, servedAt: 0 };
     log(`wifi: a move to ${n.ssid} armed for ${offer.from} (password ${n.password === 'env' ? `from ${n.passwordEnv}` : n.password === 'open' ? 'none, open' : 'typed on the setup page'})`);
     reload();
     return { ok: true, ssid: n.ssid, until: offer.at + OFFER_MS };
@@ -107,13 +113,18 @@ export function createWifiMove({ networks = () => [], remote = () => '', fw = ()
   function guiXml(xml, ip) {
     tick();
     if (!offer || offer.served || norm(ip) !== offer.from || norm(remote()) !== offer.from) return xml;
-    return xml.replace(/<appConfig\b/, `<appConfig wifiMove="${offer.token}"`);
+    const x = xml.replace(/<appConfig\b/, `<appConfig wifiMove="${offer.token}"`);
+    if (x !== xml) offer.marked = true;
+    return x;
   }
-  /** The answer to GET /neeo/wifimove from `ip`: the body once, to the armed remote's address; else null (404). */
-  function take(ip) {
+  /** The answer to GET /neeo/wifimove?<token> from `ip`: the body once, to the armed remote's address, with the token
+   *  its gui_xml carried (compared in constant time), after that gui_xml went out; else null (404). */
+  function take(ip, token) {
     tick();
-    if (!offer || offer.served || norm(ip) !== offer.from || norm(remote()) !== offer.from) {
-      log(`wifi: ${WIFI_PATH} from ${norm(ip)} refused (${!offer ? 'no move armed' : offer.served ? 'already fetched' : 'not the remote\'s address'})`);
+    const why = !offer ? 'no move armed' : offer.served ? 'already fetched' : norm(ip) !== offer.from || norm(remote()) !== offer.from ? 'not the remote\'s address'
+      : !offer.marked ? 'the mark has not been sent yet' : !sameToken(token, offer.token) ? 'wrong token' : null;
+    if (why) {
+      log(`wifi: ${WIFI_PATH} from ${norm(ip)} refused (${why})`);
       return null;
     }
     const body = wifiBody(offer.ssid, offer.password);
@@ -126,8 +137,8 @@ export function createWifiMove({ networks = () => [], remote = () => '', fw = ()
   function seen(ip) {
     if (!offer?.served) return;
     const who = norm(ip), t = now();
-    // with the network's reservation known, only that address counts (another device on port 3000 is not the remote)
-    if (who && who !== offer.from && (!offer.to || who === offer.to)) end('moved: the remote reached this server from the new network', { newIp: who });
+    // only the network's reservation counts (any other device on port 3000 is not the remote): else, in time, no word
+    if (who === offer.to && who !== offer.from) end('moved: the remote reached this server from the new network', { newIp: who });
     else if (who === offer.from && t - offer.servedAt > BACK_MS) end('back on the old network: the new one did not join or did not reach this server');
   }
   function status() {
@@ -136,7 +147,8 @@ export function createWifiMove({ networks = () => [], remote = () => '', fw = ()
       offer: offer && { name: offer.name, ssid: offer.ssid, from: offer.from, to: offer.to, at: offer.at, served: offer.served, servedAt: offer.servedAt || null },
       last };
   }
-  /** Values the setup page's answers must never hold: a typed password while it is in memory. */
-  const secrets = () => (offer?.password ? [offer.password] : []);
+  /** Values the setup page's answers and the log view must never hold: every configured network's password (from its
+   *  password_env) and an armed one, whatever the variables are called. */
+  const secrets = () => [...(networks() ?? []).map((n) => (n.password_env ? env[n.password_env] : null)), offer?.password].filter((v) => typeof v === 'string' && v);
   return { preview, arm, cancel, guiXml, take, seen, status, secrets, tick };
 }

@@ -157,7 +157,7 @@ const ROOM = obj('a room', {
   all_off: optional(ALL_OFF, null), home_scene_row: optional(HOME_SCENE_ROW, null)
 });
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
-const WIFI_ENV = /^WIFI_[A-Z0-9_]{1,40}$/;
+const WIFI_SSID_ENV = /^WIFI_([A-Z0-9_]{0,40}_)?SSID$/, WIFI_PASS_ENV = /^WIFI_([A-Z0-9_]{0,40}_)?PASSWORD$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SCHEMA = obj('the config', {
   server: optional(obj('this server', {
@@ -177,10 +177,10 @@ export const SCHEMA = obj('the config', {
     wifi: optional(list('Wi-Fi networks the setup page may move the remote to (firmware v17)', obj('a network', {
       name: str('its name on the setup page', { pattern: /^[\w .()-]{1,40}$/, hint: 'up to 40 letters, digits, spaces and . ( ) - _' }),
       ssid: optional(str('the network name (SSID), 1 to 32 bytes; or ssid_env', { pattern: /^[^\0]{1,32}$/, hint: 'a network name of 1 to 32 characters' }), null),
-      ssid_env: optional(str('the environment variable that holds the network name (e.g. WIFI_IOT_SSID)', { pattern: WIFI_ENV, hint: 'an environment variable name starting WIFI_' }), null),
-      password_env: optional(str('the environment variable that holds its password (e.g. WIFI_IOT_PASSWORD); left out: the setup page asks for it once and keeps it in memory only', { pattern: WIFI_ENV, hint: 'an environment variable name starting WIFI_' }), null),
+      ssid_env: optional(str('the environment variable that holds the network name (e.g. WIFI_IOT_SSID)', { pattern: WIFI_SSID_ENV, hint: 'an environment variable name WIFI_..._SSID' }), null),
+      password_env: optional(str('the environment variable that holds its password (e.g. WIFI_IOT_PASSWORD); left out: the setup page asks for it once and keeps it in memory only', { pattern: WIFI_PASS_ENV, hint: 'an environment variable name WIFI_..._PASSWORD' }), null),
       open: optional(bool('an open network (no password)'), false),
-      address: optional(str('the remote\'s fixed address on that network (its DHCP reservation there): after the move, remote.address must name it', { pattern: IPV4_RE, hint: 'an IPv4 address' }), null)
+      address: str('the remote\'s fixed address on that network (its DHCP reservation there): the move counts as done only when the remote comes from it; afterwards remote.address must name it', { pattern: IPV4_RE, hint: 'an IPv4 address' })
     }, { check: (v, p, e) => {
       if (!v.ssid === !v.ssid_env) e.push(`${p}: give ssid or ssid_env (one of them)`);
       if (v.open && v.password_env) e.push(`${p}: an open network has no password_env`);

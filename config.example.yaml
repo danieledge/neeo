@@ -31,7 +31,8 @@ remote:
   #     ssid_env: WIFI_IOT_SSID          # or ssid: My-IoT (the network name; not a secret)
   #     password_env: WIFI_IOT_PASSWORD  # the password stays in the environment, never in this file. Left out: the
   #                                      #   setup page asks for it once and keeps it in memory only. open: true = none
-  #     address: 192.168.20.31           # (optional) the remote's DHCP reservation there: set remote.address to it after
+  #     address: 192.168.20.31           # the remote's DHCP reservation there (required): the move counts only when the
+  #                                      #   remote comes from it; set remote.address to it afterwards
   # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
   #   enabled: true
   #   brightness: follow_room  # follow_room (the remote's light sensors, between min and max) or fixed (level)

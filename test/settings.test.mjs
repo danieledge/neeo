@@ -173,15 +173,19 @@ test('Phase 3: bad rooms, rows and music are named by their path', () => {
 
 test('remote.wifi (firmware v17): a name and ssid or ssid_env; passwords only by a WIFI_ variable, never a value', () => {
   const ok = example();
-  ok.remote.wifi = [{ name: 'IoT', ssid_env: 'WIFI_TEST_SSID', password_env: 'WIFI_TEST_PASSWORD', address: '192.0.2.31' }, { name: 'Open', ssid: 'Made-Up-Open', open: true }];
+  ok.remote.wifi = [{ name: 'IoT', ssid_env: 'WIFI_TEST_SSID', password_env: 'WIFI_TEST_PASSWORD', address: '192.0.2.31' }, { name: 'Open', ssid: 'Made-Up-Open', open: true, address: '192.0.2.32' }];
   const s = validate(ok);
   assert.equal(s.remote.wifi[0].ssid, null); assert.equal(s.remote.wifi[1].open, true); assert.equal(s.remote.wifi[1].password_env, null);
   assert.equal(validate(example()).remote.wifi, null);
   const bad = (w) => { const r = example(); r.remote.wifi = [w]; return problems(r).join('\n'); };
-  assert.match(bad({ name: 'X' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', address: '192.0.2.31' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', ssid: 'a' }), /remote.wifi\[0\].address: missing/);
+  assert.match(bad({ name: 'X', ssid_env: 'WIFI_IOT', address: '192.0.2.31' }), /WIFI_\.\.\._SSID/);
+  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'WIFI_IOT_PASS', address: '192.0.2.31' }), /WIFI_\.\.\._PASSWORD/);
+  assert.equal(problems((() => { const r = example(); r.remote.wifi = [{ name: 'X', ssid_env: 'WIFI_SSID', password_env: 'WIFI_PASSWORD', address: '192.0.2.31' }]; return r; })()).length, 0);
   assert.match(bad({ name: 'X', ssid: 'a', ssid_env: 'WIFI_A' }), /give ssid or ssid_env/);
   assert.match(bad({ name: 'X', ssid: 'a', password: 'made-up-pw-123' }), /password: unknown key/);
-  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'HA_TOKEN' }), /starting WIFI_/);
+  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'HA_TOKEN' }), /WIFI_\.\.\._PASSWORD/);
   assert.match(bad({ name: 'X', ssid: 'a', open: true, password_env: 'WIFI_A' }), /open network has no password_env/);
   assert.match(bad({ name: 'X', ssid: 'S'.repeat(33) }), /1 to 32/);
   assert.match(bad({ name: 'X', ssid: 'a', address: '300.1.1.1' }), /IPv4/);

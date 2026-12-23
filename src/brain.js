@@ -982,7 +982,7 @@ export async function handle(req, res, noUpstream = false) {
   if (!local(req)) { noteSeen(req.socket.remoteAddress, url.pathname); wifi.seen(req.socket.remoteAddress); }
   // firmware v17: the Wi-Fi move's network, once, to the remote's fixed address while a move is armed (never logged)
   if (req.method === 'GET' && url.pathname === WIFI_PATH) {
-    const b = wifi.take(req.socket.remoteAddress);
+    const b = wifi.take(req.socket.remoteAddress, url.search.slice(1)); // v17 sends the mark's token as the query
     if (b) sendRemote(res, 'application/octet-stream', b); else notFound(res);
     return;
   }
