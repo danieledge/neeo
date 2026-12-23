@@ -1,0 +1,23 @@
+# Setting this up (for a new house)
+
+[KNOWLEDGE.md](KNOWLEDGE.md) is the author's log: it names his addresses, Wi-Fi networks and files, and is the record of
+how everything was found out. Read this page first; use KNOWLEDGE for the why.
+
+1. **Install and start.** Node 22+, `npm install`, copy `config.example.yaml` to `data/config.yaml` and set at least
+   `room.name` and your Home Assistant entities. Put the credentials in the environment (README, "Run"; with Docker:
+   `deploy/neeo.env.example`). Set `NEEO_ADMIN_TOKEN` (16+ characters) so the setup page is on. `npm start`, then open
+   `http://<server>:3210/admin/`.
+2. **Tell the server where the brain is.** Config `brain.ip` = the hardware brain's address (not this server's). Without it
+   (and not standalone) the server answers 503 and says so on Status and in the log. Check the Status page: "Hardware brain".
+3. **Pair.** Setup page > Pair a remote: send the brain this server's address, make the remote pair again (stop other
+   servers or unplug the brain; CHANGE BRAIN; press the brain's top button about a second; PAIR; send the address again
+   after every brain restart). Wait for "Remote seen".
+4. **Show our screens.** Status > Mode > "Our screens". The server keeps the brain's interface in `data/brain/last-brain-*.xml`
+   the first time it runs this way.
+5. **Standalone (optional).** Only after step 4: Status > Mode > Standalone. The server then needs no brain; pair again needs it.
+6. **Firmware (optional).** README, "Firmware patches", and `tools/fw/README.md`. Without it the remote works, with the stock
+   fonts and without the options that need firmware.
+7. **Option words.** The newer screens (scene row, Night on POWER, doorbell replies, ...) are switched on by words in
+   `data/brain/ui-options`. README, "Option words".
+8. **Wi-Fi move, live camera, Home Assistant device:** each is off until its settings are there; Status lists what is off and why.
+9. **Design it.** Setup page > Designer.

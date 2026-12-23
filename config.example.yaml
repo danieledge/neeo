@@ -10,7 +10,7 @@
 server:
   public_host: 192.168.1.20   # (optional) the address the remote uses to reach this server, for picture URLs.
                               #   Env NEEO_PUBLIC_HOST wins. Default: this machine's first LAN IPv4 address.
-  port: 3210                  # (optional, 3210) the HTTP port for the simulator and pictures. Env NEEO_PORT wins.
+  port: 3210                  # (optional, 3210) the HTTP port for the setup page, the viewer and pictures. Env NEEO_PORT wins.
   timezone: Europe/Dublin     # (optional, the system's) IANA time zone for the clock, "today" and "yesterday".
 
 # ── the NEEO brain and the remote ───────────────────────────────────────────────────────────────────────────────────
@@ -19,8 +19,9 @@ brain:
                               #   Env NEEO_BRAIN_IP wins. Not needed in standalone mode.
   # home_screen: '1234567890'  # (optional) test mode only: the id of the brain's room screen that HOME and BACK go to.
 remote:
-  ip: 192.168.1.31            # (optional) the remote's address, for the Firmware screen's Wi-Fi ping. Once the remote
-                              #   has fetched firmware from us, the address it came from is used instead.
+  ip: 192.168.1.31            # (optional) the remote's address, for the Firmware screen's Wi-Fi ping only. Once the remote
+                              #   has fetched firmware from us, the address it came from is used instead. If you set
+                              #   `address` below, you can leave `ip` out: set `address` first.
   # address: 192.168.1.31     # (optional) the remote's FIXED address (give it a DHCP reservation): the only address the
                               #   live camera picture (firmware v15) is served to. Left out: no live picture, stills.
                               #   Env NEEO_REMOTE_IP wins.
@@ -48,7 +49,7 @@ remote:
   #   weather: weather.home    # (optional, the first weather.* entity)
   #   clock: 24h               # (optional, 24h) or 12h
   #   date: long               # (optional, long: Tuesday 23 December) short (Tue 23 Dec) or none
-  #   camera: camera.drive     # (optional) a camera still: the part camera, or camera_as: background
+  #   camera: camera.drive     # (optional, but REQUIRED when parts names `camera` or camera_as is set) a camera still: the part camera, or camera_as: background
   #   camera_as: part          # (optional, part) or background (behind the others)
   #   camera_refresh_s: 120    # (optional, 120) a new still this often, taken at a dock poll (30 to 3600)
 
@@ -157,11 +158,11 @@ tv:
   # entity: media_player.lounge_tv            # (optional) the TV's own entity (media_player / remote / switch), for
                                               #   on / off when there is no power sensor
   on_watts: 90                # (optional, 95) at or above: the TV is on
-  art_watts: 20               # (optional, 25) at or above, and below on_watts: art mode (a Samsung Frame)
+  art_watts: 20               # (optional, 25; the author's Samsung Frame extra: leave out) at or above, and below on_watts: art mode (a Samsung Frame)
   dip_floor: 55               # (optional, 60) while on, a dip that stays at or above this is a dark scene, not art...
   dip_hold_ms: 60000          # (optional, 60000) ...for at most this long
-  frame_screen: input_select.frame_mode   # (optional) a Frame's Auto / On / Off select: dashboard or artwork
-  ha_dash_url: http://192.168.1.20:5179   # (optional) ha-dash, for the painting's name and Netflix's real title.
+  frame_screen: input_select.frame_mode   # (optional; the author's Samsung Frame extra: leave out) a Frame's Auto / On / Off select: dashboard or artwork
+  ha_dash_url: http://192.168.1.20:5179   # (optional; the author's own dashboard "ha-dash": leave out) ha-dash, for the painting's name and Netflix's real title.
                                           #   Env HA_DASH_URL wins.
   # The TV's own remote in Home Assistant (optional). style names the remote's keys as that integration's commands:
   #   appletv    up, select, menu, home, play_pause, skip_forward ... (HA apple_tv)
@@ -254,15 +255,18 @@ heating:
 # ── the remote in Home Assistant (MQTT discovery) ───────────────────────────────────────────────────────────────────
 # The remote as a device in Home Assistant: awake, last seen, last key, last action, screen, picked up, docked, firmware
 # and the backlight it last reported, and the config's events (scene steps / house scenes / tv.keys.map) as device
-# triggers of that device ("NEEO Remote <name> pressed" in HA's automation editor). Needs the broker's login in the environment (MQTT_HOST, default 172.24.20.228;
-# MQTT_PORT, default 1883; Z2M_USERNAME / Z2M_PASSWORD): without it, nothing is published.
+# triggers of that device ("NEEO Remote <name> pressed" in HA's automation editor). Needs the broker in the environment: MQTT_HOST (required, no default), MQTT_PORT (1883),
+# MQTT_USERNAME / MQTT_PASSWORD (Z2M_USERNAME / Z2M_PASSWORD also read; none = an anonymous broker). Without MQTT_HOST
+# nothing is published, and the setup page's Status says so.
 # ha_sensors:
 #   enabled: true             # (optional, true) off: nothing is published even with the login there
 #   prefix: neeo              # (optional, neeo) its state topics: neeo/remote/...
 #   discovery_prefix: homeassistant   # (optional, homeassistant) Home Assistant's discovery prefix
 
 # ── house scenes: one press, several things ─────────────────────────────────────────────────────────────────────────
-# Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Steps run in order:
+# Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Option words live in the file
+# data/brain/ui-options (space separated, e.g. `native scenes smartkeys doorbell`); `native` needs patched firmware v2 or
+# later, and each word needs `native`. See the README, "Option words". The setup page warns when a scene is saved without them. Steps run in order:
 #   { do: lights, set: { light.x: 30, light.y: 0 } }      a level per light (0 = off)
 #   { do: lights.off, ids: downstairs }                   off, only those that are on (downstairs = all_off, or a list)
 #   { do: ha, service: scene.turn_on, entity: scene.x }   one Home Assistant action, only of these: scene.turn_on,
