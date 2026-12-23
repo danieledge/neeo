@@ -9,11 +9,25 @@
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?logo=buymeacoffee&logoColor=000)](https://buymeacoffee.com/danedge)
 
-Turns the end-of-life NEEO remote (TR2) into a fast, good-looking living room controller for Home Assistant, Music Assistant and an Apple TV: something like a Spotify Car Thing on a stick. No NEEO cloud, no NEEO app, no IR.
+## What is NEEO Reborn?
 
-This repo is the server that replaces the NEEO brain's software, plus everything learnt on the way about the remote, its protocol and its firmware.
+**The history.** NEEO was a Swiss start-up from Bern that made the NEEO remote and brain, a premium universal remote system. In February 2019 Control4 acquired NEEO (reported at $11 million cash plus about $4.6 million of assumed debt). NEEO's direct-to-consumer sales stopped, the NEEO team moved to work on Control4's own remotes, touch panels and keypads, and existing owners were promised support and an upgrade path to Control4. For owners the hardware became end-of-life: no new features, and an uncertain future for the app and cloud.
 
-> **Status:** in daily use in the author's house. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating) and, optionally, a patched firmware (v1 to v18: icons, fonts, speed, a live camera picture, a docked screen). A designer on the setup page edits Home, scenes, keys and more without touching YAML. New here? Start with [docs/SETUP.md](docs/SETUP.md).
+**What this project does.** It brings the TR2 remote back as a fast, good-looking living-room controller for Home Assistant, Music Assistant and an Apple TV, with no NEEO cloud, no NEEO app and no IR. This repo is the server that replaces the NEEO brain's software, plus everything learnt on the way about the remote, its protocol and its firmware.
+
+> **Status:** in daily use in the author's house. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating, and Settings with the dock modes Screen, Awake and Sleep) and, optionally, a patched firmware (v1 to v19: icons, fonts, speed, a live camera picture, a docked screen). The live camera picture's steady size is 288 × 216. The menu that holding POWER opens is configurable. A designer on the setup page edits Home, scenes, keys, the POWER-hold menu and more without touching YAML. New here? Start with [docs/SETUP.md](docs/SETUP.md).
+
+Sources: [CE Pro](https://www.cepro.com/news/control4_acquires_neeo_remote_control/), [Home Theater Review](https://hometheaterreview.com/control4-acquires-remote-maker-neeo), [Startupticker.ch](https://www.startupticker.ch/en/news/february-2019/control4-acquires-neeo).
+
+## The screens
+
+Drawn by the setup page's viewer from the example config (`config.example.yaml`) with made-up music, rooms and cameras, offline, on firmware v19; the camera pictures are placeholders. The night theme unless marked.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/home-night.png" alt="Home" width="180"><br><sub>Home</sub></td><td align="center"><img src="assets/screens/now-playing-night.png" alt="Now playing" width="180"><br><sub>Now playing</sub></td><td align="center"><img src="assets/screens/library-night.png" alt="Library" width="180"><br><sub>Library</sub></td><td align="center"><img src="assets/screens/lights-night.png" alt="Lights" width="180"><br><sub>Lights</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/heating-night.png" alt="Heating" width="180"><br><sub>Heating</sub></td><td align="center"><img src="assets/screens/cameras-night.png" alt="Cameras" width="180"><br><sub>Cameras</sub></td><td align="center"><img src="assets/screens/apple-tv-night.png" alt="Apple TV" width="180"><br><sub>Apple TV</sub></td><td align="center"><img src="assets/screens/settings-night.png" alt="Settings" width="180"><br><sub>Settings</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/power-menu-night.png" alt="POWER held, with the example power_menu" width="180"><br><sub>POWER held (example <code>power_menu</code>)</sub></td><td align="center"><img src="assets/screens/home-day.png" alt="Home, day theme" width="180"><br><sub>Home, day theme</sub></td><td align="center"><img src="assets/screens/now-playing-day.png" alt="Now playing, day" width="180"><br><sub>Now playing, day</sub></td><td align="center"><img src="assets/screens/lights-day.png" alt="Lights, day" width="180"><br><sub>Lights, day</sub></td></tr>
+</table>
 
 ## How it works
 
@@ -65,7 +79,7 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v15, v16 | The **live camera picture** (needs `UNIFI_PROTECT_*`, `remote.address`, ffmpeg) and its redraw alone |
 | v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
 | v18 | The **docked screen** (`remote.dock_screen`, the dock mode **Screen**): the LCD stays on, brightness follows the room |
-| v19 | The screen **jolt** made visible (each LTDC underrun uploaded) and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`) so the panel's scan-out is not starved. Built, not yet installed |
+| v19 | The screen **jolt** made visible (each LTDC underrun uploaded) and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`) so the panel's scan-out is not starved. Tested on the remote: the gap did not stop the live picture's wobble, a smaller picture did (see the changelog, 23 Dec) |
 
 **Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
@@ -109,7 +123,7 @@ Needs **Node 22 or later** (the built-in WebSocket). Credentials come from the e
 
 | Variable | For |
 |---|---|
-| `HA_URL`, `HA_TOKEN` | Home Assistant: its address (`http://192.168.1.10:8123`: an IP, because Alpine and Docker cannot always resolve `.local`) and a long-lived access token (your HA profile > Security) |
+| `HA_URL`, `HA_TOKEN` | Home Assistant: its address (`http://192.0.2.10:8123`: an IP, because Alpine and Docker cannot always resolve `.local`) and a long-lived access token (your HA profile > Security) |
 | `MA_URL`, `MA_TOKEN` | optional, Music Assistant: the server (`http://host:8095`) and a token (Music Assistant settings > your user) |
 | `ATV_BRIDGE_URL` | optional, the author's pyatv bridge for the Apple TV (`ha-dash/tools/appletv/atv_bridge.py`, not in this repo: without it the Apple TV goes through Home Assistant) |
 | `NEEO_BRAIN_IP` | the hardware brain's address (or `brain.ip` in the config). Required unless standalone: it must not be this server's own address |
@@ -167,7 +181,7 @@ The newer screens are switched on by words in `data/brain/ui-options` (space or 
 
 ### Security, backups, updating
 
-- The setup page is plain HTTP on 0.0.0.0:3210: the admin token and session cookie cross the LAN in the clear. Put a TLS reverse proxy in front and set `NEEO_ADMIN_ORIGIN`. The remote's own port :3000 (`/shorturl`) and UDP 3201 accept house actions from any host on the LAN without a login (the remote cannot send one): keep this server off untrusted networks.
+- The setup page is plain HTTP on port 3210 on every interface: the admin token and session cookie cross the LAN in the clear. Put a TLS reverse proxy in front and set `NEEO_ADMIN_ORIGIN`. The remote's own port :3000 (`/shorturl`) and UDP 3201 accept house actions from any host on the LAN without a login (the remote cannot send one): keep this server off untrusted networks.
 - `data/` holds the brain's captured files, which contain your Wi-Fi password: back it up privately. To keep across an upgrade: `config.yaml`, `brain/` (`last-brain-*.xml`, `ui-options`, `mode`, `standalone`, `fw-*`), `firmware/`, `img-key`, `atv-*.json`. The setup page keeps the last ten config backups.
 - Updating: `git pull`, `npm install`, restart (Docker: `docker compose -f deploy/compose.yml up -d --build`). Snapshot tests (`SNAP_UPDATE=1`) may need re-recording if the layout changed.
 
@@ -218,6 +232,87 @@ key (a built-in, a screen, a house scene, a Home Assistant event or a Home Assis
 music pickers are filled from Home Assistant and Music Assistant (read only). The preview is the remote's own drawing
 of the unsaved config (a dry run: a press says what it would do). Problems show at their field; a save checks that
 the file was not changed elsewhere, keeps a backup, and can be undone. See `docs/DESIGNER.md`.
+
+## Changelog
+
+All dates are 2026. Newest first; each date groups that day's commits by area.
+
+### 23 December
+
+- **Screens:** Settings is redesigned in our own style (one list of eight rows: Reload, Dock, Brain radio, Camera picture, Theme, Firmware, Problems, About), and the dock switch becomes three modes: Screen (the docked screen, v18), Awake (dark but reachable, v8) and Sleep (as stock).
+- **Screens:** Settings no longer has the stock UPGRADE button (our builds install over the dock), About sits beside Reload, and Firmware on the remote only shows the state, because the remote's presses arrive over UDP, which anyone on the LAN can forge; installing is confirmed on the setup page.
+- **Screens:** the menu that holding POWER opens is configurable (`power_menu`): one to three buttons of your own above Turn off and Cancel, each running a house scene or its own steps; without it you get Night as before.
+- **Screens:** scene steps can now set an option on a Home Assistant select (`select_option`), and the steps after it wait for it; a new `frame.update` step refreshes an external picture-frame service and never stops the scene if it fails.
+- **Screens:** Heating shows one large card a room for one to three zones, with a dial picture of the room and target temperatures and - / + step buttons; more zones keep a list. The step buttons now take the card's colour, and a step redraws only a small number picture, so the dial no longer flickers.
+- **Screens:** the Home banner no longer has a round play / pause button: a touch opens the TV or Now playing, and the greeting's sun or moon shows there.
+- **Screens:** BACK and MENU on Home stay on the remote and never reach the Apple TV; MENU on Home opens the Apple TV screen, and on the Apple TV screen with the TV off BACK leaves the screen instead of waking the Apple TV.
+- **Screens:** the docked screen is a bare bedside clock (a large time, the date, the weather, the music or camera), with the next minute's picture sent ahead so the minute flips without a download.
+- **Screens:** the Apple TV screen loses its header power icon (the big button stays), and Home's rows no longer flash when pressed.
+- **Performance:** the live camera picture gets presets (Tiny, Smooth, Balanced, Sharp; `remote.live`, Settings > Camera picture, or option words). Device tests found that the whole-screen wobble follows the frame's area, not its rate: 288 × 216 and smaller are steady, 320 × 240 and larger wobble, so Smooth, the default, is now 288 × 216 at full detail and at most 3 frames a second, and Tiny is 224 × 168.
+- **Firmware:** v19 uploads each LTDC FIFO underrun (the panel's scan-out running short) to the server's log, and adds a DMA2D gap (`remote.live.dma2d_gap`, option word `dmagap=`) to give the scan-out its share of memory. On the remote, gaps of 8 and 64 did not stop the wobble, nor did the trial option word `live0`; the smaller picture above did.
+- **Firmware:** v17 lets the setup page move the remote to another Wi-Fi network without the brain (rebuilt so the move carries a one-time token), and v18 keeps the screen on while docked, its brightness following the room light within limits you set.
+- **Reliability:** remote problems become alerts: a poll stall (keys arrive but the remote no longer polls) or the remote's own crash report shows on Status, in the viewer, on the remote's Settings > Problems and as a Home Assistant sensor, with an optional Pushover notice. A freeze after waking from the docked screen holds the dock mode at Awake until you clear it.
+- **Reliability:** one rule for every screen stops the OK release that follows opening it from being run as a press, and the brain relay refuses to loop back to itself.
+- **Setup page and designer:** a setup guide walks a new install through ten steps (connections, room, brain and pairing, our screens, firmware, Wi-Fi, a starter Home, the docked screen, a summary), each with a live check and a confirm before anything is written.
+- **Setup page and designer:** the designer edits Home's rows, the scene row, house scenes, Home's keys, the POWER-hold menu, the docked screen, cameras and the doorbell, speakers, the Library and Now playing, with a live preview drawn as the remote draws it.
+- **Setup page and designer:** the viewer (behind the setup page's login) replaces the old simulator: it draws what the remote is sent, and its actions are a dry run unless you switch Live on.
+- **Setup page and designer:** Status says what is off and why (Home Assistant, Music Assistant, the Apple TV bridge, MQTT, the live camera, option words, the docked screen, firmware), greys switches your firmware lacks, and has the remote's settings (dock mode, camera picture, theme); the setup page has a mode control.
+- **Setup page and designer:** flows are Home Assistant's: a scene step may also run an automation or press a button, and an event shows up in Home Assistant as a device trigger (over MQTT).
+- **Setup page and designer:** new installs get sensible defaults: with no option-word file and firmware v2 or later, the newer layout's words; the brain radio on unless standalone; and on a fresh data folder each new firmware build waits for **Install vN** on Status before it installs itself. Existing installs keep what they had.
+- **Security:** the live picture and the Wi-Fi move are served only to the remote's configured address and need tokens checked in constant time; Status shows the MQTT broker's real state.
+- **Docs:** three review rounds rewrote the docs for a newcomer (docs/SETUP.md, the README's modes, Docker, option words, environment), Docker and the deploy script got neutral defaults, and the house's own details left the public docs and code.
+
+### 22 December
+
+- **Firmware:** v14 downloads the app image into one large slot, so later builds install by the normal dock route.
+- **Firmware:** v15 adds the live camera picture (a picture address that keeps fetching new frames), and v16 repaints only the live picture on each frame instead of the whole screen.
+- **Screens:** the Camera and Doorbell screens show a live picture on v15 or later (frozen after 2 minutes without a key, stills on older firmware), and the option word `nolive` turns it off without a restart.
+- **Security:** the live picture fails closed: it is served only to the remote's fixed address, and the camera stream is read only from a console whose certificate is pinned.
+- **Reliability:** the recovery-mode install offers the chosen build in every manifest, and About reports the firmware the remote is actually running.
+- **Screens:** the Apple TV no longer gets a stray OK when its screen is opened from Home, and a speaker that Music Assistant re-creates under a new id is followed (`music.sonos_ids`).
+- **Docs:** the v13 field result (a recovery install factory-resets the remote, which must pair again) and the Wi-Fi move design.
+
+### 21 December
+
+- **Firmware:** v9 shows the NEEO Reborn logo at start-up; v10 gives each build its own version string, so a build installs itself while the remote sleeps on its dock; v11 (a 200 ms tick, the first poll after a key at once), v12 (shorter picture and slide pauses, no Wi-Fi signal redraws) and v13 (a smaller start-up logo) make it quicker.
+- **Firmware:** self-install fails closed (explicit offers only, files checked first, the remote pinned by its address and serial), installs at a genuine boot, and stops at the first memory failure; an install mode and a recovery offer cover the by-hand routes.
+- **Performance:** pictures move off the event loop and are sent by priority, up to three at a time; screens and pictures are warmed ahead; opaque cards go at 2 or 3 bytes a pixel; slides between screens take 150 ms; live values are sent only when they change, and large answers are gzipped.
+- **Performance:** every action keeps the remote polling fast while it runs; search no longer rebuilds the screen on each letter; play / pause no longer rebuilds its area.
+- **Reliability:** a failed or slow action says so on the remote; Home Assistant and Music Assistant time-outs and reconnects are tuned; caches are bounded; state files are written whole; a clean stop, `/healthz` and a Docker health check; logs rotate by size; bad requests and failed sends no longer crash the server.
+- **Screens:** About loses the Regulatory and Wi-Fi signal rows and labels the radio chip's version clearly; scenes run independent steps side by side and turn lights off in one call; the Home greeting's sun or moon follows the clock; wide TV stills sit on a plain dark frame.
+- **Docs:** the NEEO Reborn logo in the README, and the MIT license.
+
+### 20 December
+
+- **Setup page and designer:** the house moves into `data/config.yaml` (checked against a schema at start), with an example config, snapshot tests and two made-up houses; screens a house lacks are not built.
+- **Setup page and designer:** the setup page at `/admin/` (status, config forms, a Home editor, pairing, the log) behind `NEEO_ADMIN_TOKEN`, made for phones too.
+- **Screens:** music search on the remote: a letter keypad with multi-tap, suggested words, recent picks, and Music Assistant's search after every letter.
+- **Screens:** Settings gains Brain radio and Dock awake switches; About shows the NEEO Reborn logo; the Apple TV screen shows an opened app at once.
+- **Firmware:** v8 keeps the remote reachable on its dock (about one poll a second), the dock mode Awake.
+- **Security:** speaker actions accept only known speakers, and the simulator refuses requests from another origin.
+
+### 19 December
+
+- **Firmware:** v7 makes the brain radio switchable, so the remote can run without the hardware brain.
+- **Reliability:** standalone mode (no hardware brain at all), a Docker container, a Home Assistant watchdog, a remote reload trigger, and the theme kept across restarts.
+- **Screens:** the Home banner shows the greeting when idle and opens the TV or Now playing; MENU on Home opens the Apple TV screen.
+- **Docs:** the plan for a generic release that works in other houses.
+
+### 18 December
+
+- **Screens:** a greeting banner on Home (good morning, afternoon or evening) with day and night skies, a redesigned volume card and track screen, and colour fixes for the remote's 16-bit screen.
+
+### 17 December
+
+- **Firmware:** v4 (see-through native widgets), v5 (a low-latency Wi-Fi power policy) and v6 (three more icons).
+- **Screens:** adaptive Home, pick-up, doorbell quick replies, house scenes and smart keys; instant feedback, the volume card, Up next, preloading, and a Lights row with Bright, Relax and a pause for automations.
+- **Reliability:** a crash guard that reloads a remote that has gone quiet, a few times an hour at most.
+
+### 16 December
+
+- **First release:** our own server replaces the NEEO brain's software, with native screens for music, the Apple TV, lights, cameras and the doorbell, live values, cover-art and camera pictures, and a browser simulator.
+- **Firmware:** v1 (redrawn icons and new fonts), v2 (app logos and button discs as glyphs) and v3 (five small code changes for speed), with a gate that keeps the recovery and bootloader images byte for byte stock.
+- **Docs:** the protocol, the remote's assets and the firmware findings.
 
 ## Credits
 
