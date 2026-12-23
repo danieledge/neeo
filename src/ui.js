@@ -2344,7 +2344,9 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         for (const e of twins) for (const f of ['p', 'r']) for (const m of (keys[e.key]?.[f] ?? '').matchAll(/TriggerAction\('([^']+)'\)/g)) INSTANT_ACTS.set(m[1], { name, k, tag: e.tag, toggle: !!e.toggle });
         // the live area(s): the real ones in the first variant, Clones of them in the others. A long screen is split in
         // two areas (def.split), so a change in one half only resends that half.
-        const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.bare ? [['', 0, H + HD_H]] : d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
+        // 23 Dec trial (option word `live0`, docs/FIRMWARE-V19.md section 6): the camera screens' live areas on layer 0, drawn
+        // only when they change (the top layer is cleared and redrawn every frame), against the whole-screen wobble
+        const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.bare ? [['', 0, H + HD_H]] : d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="${uiOptions().has('live0') && LIVE_SCREENS.has(name) ? 0 : 1}"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
         // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched).
         // Item 4 (21 Dec): progressBarColor only. The draw (0x0812886C) fills the box in backgroundColor, outlines it in
         // frameColor (inside the box, 0x08120C36), then fills value% of the width in progressBarColor; every fill is a
