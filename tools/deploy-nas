@@ -16,7 +16,7 @@
 set -euo pipefail
 FIRST=0 FORCE_CONFIG=0
 for a in "$@"; do case "$a" in --first) FIRST=1 ;; --force-config) FORCE_CONFIG=1 ;; *) echo "unknown option $a"; exit 2 ;; esac; done
-CONFIG_SKIPPED=0
+CONFIG_SKIPPED=0 CONFIG_COPIED=0
 NAS=${NEEO_PROD_SSH:-synology-nas}
 ROOT=${NEEO_PROD_ROOT:-/volume1/docker/neeo}
 DOCKER=${NEEO_PROD_DOCKER:-sudo -n /usr/local/bin/docker}
@@ -95,7 +95,11 @@ ssh "$NAS" "mv '$ROOT/neeo.env.new' '$ROOT/neeo.env' && rm -rf '$ROOT/app' && mv
 prod_info=$(ssh "$NAS" "f='$ROOT/data/config.yaml'; [ -f \"\$f\" ] && echo \"\$(sha256sum \"\$f\" | cut -d' ' -f1) \$(stat -c %Y \"\$f\")\"; true")
 deployed_sha=$(ssh "$NAS" "cat '$ROOT/data/config.yaml.deployed-sha256' 2>/dev/null; true" | tr -d ' \n')
 set -- $prod_info
-if [ "$FORCE_CONFIG" != 1 ] && ! "$HERE/tools/deploy-nas-guard" data/config.yaml "${1:-}" "$deployed_sha" "${2:-0}"; then
+guard=0
+[ "$FORCE_CONFIG" = 1 ] || "$HERE/tools/deploy-nas-guard" data/config.yaml "${1:-}" "$deployed_sha" "${2:-0}" || guard=$?
+if [ "$guard" = 5 ]; then
+  echo "Prod's data/config.yaml was saved on its setup page, and your local one has not changed since the last deploy: prod's is kept as it is (nothing to copy, nothing lost)."
+elif [ "$guard" != 0 ]; then
   echo "Prod's data/config.yaml changed since the last deploy (a save on its setup page?). Not copied: the code is deployed, the config is not."
   echo "  keep prod's:  ssh $NAS \"cat '$ROOT/data/config.yaml'\" > data/config.yaml      (then deploy again)"
   echo "  or overwrite: tools/deploy-nas --force-config"
@@ -103,6 +107,7 @@ if [ "$FORCE_CONFIG" != 1 ] && ! "$HERE/tools/deploy-nas-guard" data/config.yaml
 else
   ssh "$NAS" "umask 077; cat > '$ROOT/data/config.yaml.new' && mv '$ROOT/data/config.yaml.new' '$ROOT/data/config.yaml'" < data/config.yaml
   sha256sum data/config.yaml | cut -d' ' -f1 | ssh "$NAS" "umask 077; cat > '$ROOT/data/config.yaml.deployed-sha256'"
+  CONFIG_COPIED=1
 fi
 
 if [ "$FIRST" = 1 ]; then
@@ -113,5 +118,9 @@ if [ "$FIRST" = 1 ]; then
     | ssh "$NAS" "umask 077; tar -x -C '$ROOT/data'"
 fi
 # the image is built and the container replaced; a failed build leaves the running one alone
-ssh "$NAS" "cd '$ROOT/app/deploy' && $DOCKER compose build && $DOCKER compose up -d && sleep 5 && $DOCKER logs --tail 5 neeo-brain"
+if ! ssh "$NAS" "cd '$ROOT/app/deploy' && $DOCKER compose build"; then
+  echo "docker compose build failed on the NAS. Already copied: the new code (app/), neeo.env and deploy/.env$([ "$CONFIG_COPIED" = 1 ] && echo ", data/config.yaml and its recorded hash" || echo " (config.yaml: not changed)"). The old image and container are still running; fix the build and deploy again."
+  exit 1
+fi
+ssh "$NAS" "cd '$ROOT/app/deploy' && $DOCKER compose up -d && sleep 5 && $DOCKER logs --tail 5 neeo-brain"
 [ "$CONFIG_SKIPPED" = 0 ] || { echo "Deployed, but prod kept its own config.yaml (see above)."; exit 4; }
