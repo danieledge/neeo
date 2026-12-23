@@ -48,7 +48,13 @@ export const MUSIC = {
   roomsFromMa: S.providers.music === 'music_assistant' && (S.music?.rooms_from_ma ?? false), // also list every other available MA speaker after these
   downstairs: S.music?.downstairs ?? [], // the Speakers screen and "pause everything", the room's own first
   haEntity: S.music?.ha_entity ?? null, // the same speaker in HA (AirPlay with the TV on = TV sound), or null
-  sonosIds: S.providers.music === 'music_assistant' && (S.music?.sonos_ids ?? false) // src/ma.js "Sonos ids"
+  sonosIds: S.providers.music === 'music_assistant' && (S.music?.sonos_ids ?? false), // src/ma.js "Sonos ids"
+  // 23 Dec (the designer): the Library's tiles, the search's All filter, speaker groups, the Now playing screen
+  library: S.music?.library ?? ['recent', 'favourites', 'playlists', 'albums', 'artists', 'radios'],
+  search: S.music?.search ?? ['artist', 'album', 'track'],
+  groups: S.music?.groups ?? [],
+  npButtons: S.music?.now_playing?.buttons ?? ['queue', 'library', 'speakers'],
+  npFoot: S.music?.now_playing?.foot ?? 'next'
 };
 
 const A = S.apple_tv;
@@ -133,6 +139,7 @@ export const DOORBELL = {
   ring: D?.ring ?? null, // state = ISO time of the last ring
   person: D?.person ?? undefined,
   camera: D?.camera ?? null,
+  popup: D?.popup ?? true, // false: a ring is noted (Home's row, the event), no doorbell screen
   popupSeconds: D?.popup_seconds ?? 60, // how long the ring popup stays up
   freshMs: D?.fresh_ms ?? 30_000, // a ring older than this when we hear about it is ignored
   // Quick replies on the doorbell's own LCD: `text` is the custom-message entity (text.set_value, at most 30
@@ -149,6 +156,9 @@ export const DOORBELL = {
 export const HOUSE_SCENES = S.house_scenes.map(compact);
 // Home's scene row with `scenes`: house scenes by key, or a lighting scene of SCENES by its id.
 export const HOME_SCENE_ROW = [...SR[0].home_scene_row];
+// 23 Dec (the designer, docs/DESIGNER.md): Home's own hardware keys, { <key>: { short, long } }, each one press action
+// ({ builtin } / { screen } / { scene } / { event } / { action, entity, data }); keys left out keep the usual behaviour.
+export const KEYS = { home: Object.fromEntries(Object.entries(S.keys?.home ?? {}).map(([k, v]) => [k, { short: v.short ? compact(v.short) : null, long: v.long ? compact(v.long) : null }])) };
 
 /** The TV's name on the remote: the Apple TV's ("Apple TV"), or without one the TV's ("TV"). */
 export const TV_NAME = HAS.appleTv ? APPLE_TV.name : TV.name;
@@ -190,6 +200,7 @@ export function eventNames(cfg = S) {
     for (const st of sc.steps ?? []) if (st.do === 'event' && st.name) out.add(st.name);
   }
   for (const v of Object.values(cfg.tv?.keys?.map ?? {})) if (v && typeof v === 'object' && v.event) out.add(v.event);
+  for (const k of Object.values(cfg.keys?.home ?? {})) for (const a of [k?.short, k?.long]) if (a?.event) out.add(a.event);
   return [...out];
 }
 export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.prefix, discoveryPrefix: S.ha_sensors.discovery_prefix, events: eventNames() };

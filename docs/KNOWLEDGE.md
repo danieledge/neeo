@@ -2004,3 +2004,19 @@ see-through element redraws the whole screen, so see-through is kept to text tha
     `setEvents()` does it live. A new device id moves them. With MQTT off (no login, not in the container,
     `ha_sensors.enabled: false`) the first press logs "event X went nowhere" once; with the broker away each press is
     logged as not sent (QoS 0, nothing queued: a press later would surprise).
+
+### 2026-12-23: the designer (phase 1)
+
+- `docs/DESIGNER.md` has the model and the decisions. In short: everything stays in the config; new fields are all
+  optional with today's behaviour as the default (`keys.home`, scene `delay` / `builtin` / `music.play` /
+  `music.group` steps and `on_error`, `remote.dock_screen` parts / weather / clock / date / camera, `cameras[]` home /
+  live / refresh_s, `doorbell.popup`, `music.groups` / `library` / `search` / `now_playing`).
+- Home's keys: `src/ui/keymap.js` rewrites Home's key bindings only; the Apple TV screen keeps its own. Arrows and OK
+  long press only; a long press moves the short one to release.
+- `runPlan` splits a plan at its delay steps; chains still run side by side inside a phase; `on_error: stop` breaks
+  after a phase with a failure.
+- The preview runs `src/admin/designer-child.mjs` in a scratch copy of `src/` (clean env, network and processes
+  stubbed, dry hook), and the page draws it with the viewer's renderer.
+- `mergeYaml` now returns the old text when nothing changed (the yaml writer moved the comment columns).
+- The snapshots under `test/snapshots-*` were recorded again for 5000934 (Home rows without a pressed colour).
+

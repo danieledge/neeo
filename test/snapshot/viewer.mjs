@@ -112,7 +112,9 @@ if (CASE === 'dry') {
   v.poll();
   const realAfter = { cur: ui.uiCurrent(), stack: ui.uiStack().join('>'), door: ctl.door.popupUntil, room: cfg.ROOM_INDEX };
   const filesAfter = files();
-  const changed = Object.keys({ ...filesBefore, ...filesAfter }).filter((f) => filesBefore[f] !== filesAfter[f]);
+  // (card-specs.json is cards.js's cache of how to draw a picture, saved 3 s after a new one: under load the run is
+  // longer than that; it is not the remote's state)
+  const changed = Object.keys({ ...filesBefore, ...filesAfter }).filter((f) => filesBefore[f] !== filesAfter[f] && f !== 'card-specs.json');
   out({
     ok: true, tried: ids.size, described: results.reduce((n, r) => n + r.sent.length, 0), refused: results.filter((r) => r.refused).map((r) => r.id),
     errors: results.filter((r) => r.error).map((r) => `${r.id}: ${r.error}`), liveFlags: results.filter((r) => r.live).length,

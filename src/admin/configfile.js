@@ -66,6 +66,8 @@ export function parseText(text) {
 export function mergeYaml(oldText, next) {
   const doc = parseDocument(oldText);
   if (doc.errors.length || !isMap(doc.toJS())) return null;
+  // 23 Dec (the designer): nothing changed, nothing rewritten (the yaml writer would move the comments' columns)
+  if (isDeepStrictEqual(doc.toJS(), next)) return oldText;
   const sync = (path, a, b) => {
     if (isMap(a) && isMap(b)) {
       for (const k of Object.keys(a)) if (!(k in b)) doc.deleteIn([...path, k]);

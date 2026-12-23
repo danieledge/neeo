@@ -8,9 +8,9 @@ import * as atvb from './atv.js';
 import { isNight } from './theme.js';
 import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
-import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, KEYS, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
-import { HA_STEP_SERVICES as STEP_SERVICES } from './settings.js';
+import { HA_STEP_SERVICES as STEP_SERVICES, BUILTINS } from './settings.js';
 import { haEvents } from './hasensors.js';
 import { savedRoom, saveRoom } from './roommem.js';
 
@@ -299,7 +299,7 @@ function onRing(iso) {
   if (!isFinite(t)) return;
   door.ringAt = t;
   changed('door', 'home');
-  if (Date.now() - t > DOORBELL.freshMs) return;
+  if (Date.now() - t > DOORBELL.freshMs || !DOORBELL.popup) return;
   door.popupUntil = Date.now() + DOORBELL.popupSeconds * 1000;
   bus.emit('popup', { id: 'doorbell', until: door.popupUntil });
 }
@@ -465,6 +465,8 @@ export async function run(a) {
 
     // round 16 (option words `scenes`, `smartkeys`, `doorbell`): see housePlan, pausePlan, doorReplyPlan below
     case 'hscene': return runPlan(`scene ${arg}`, housePlan(arg));
+    // 23 Dec (the designer): kact:<screen>.<key>.<short|long>  a screen's own key (config keys), one press action
+    case 'kact': { const [scr, key, press] = arg.split('.'); return runPlan(`key ${arg}`, actionPlan(KEYS[scr]?.[key]?.[press], `key ${arg}`)); }
     case 'all.pause': return runPlan('pause everything', pausePlan());
     case 'door.say': return runPlan('doorbell reply', doorReplyPlan(Number(arg)));
 
@@ -517,12 +519,35 @@ export function pausePlan() {
 export function housePlan(key) {
   const sc = HOUSE_SCENES.find((s) => s.key === key);
   if (!sc) throw new Error(`unknown house scene ${key}`);
-  const out = [];
   // 23 Dec: a scene's own event (a Home Assistant device trigger of the remote), first: HA's flow starts at once
+  const out = stepsPlan([...(sc.event ? [{ do: 'event', name: sc.event }] : []), ...(sc.steps ?? [])]);
+  if (sc.on_error === 'stop') out.stop = true;
+  return out;
+}
+/** 23 Dec (the designer): one press action of the config (keys: { builtin } / { screen } / { scene } / { event } /
+ *  { action, entity, data }) as a plan. A screen is the remote's own (ui.js opens it): no call here. */
+export function actionPlan(a, name = 'press') {
+  if (!a) throw new Error(`${name}: nothing mapped`);
+  if (a.scene) return housePlan(a.scene);
+  if (a.event) return stepsPlan([{ do: 'event', name: a.event }]);
+  if (a.action) return stepsPlan([{ do: 'ha', service: a.action, entity: a.entity, data: a.data }]);
+  if (a.builtin) {
+    const b = BUILTINS[a.builtin];
+    if (!b) throw new Error(`unknown built-in ${a.builtin}`);
+    return b[1] === 'noop' ? [] : [{ what: b[0], call: () => run(b[1]) }];
+  }
+  if (a.screen) return [];
+  throw new Error(`${name}: not an action`);
+}
+/** Scene steps (config house_scenes[].steps) as calls; { do: delay, ms } becomes a pause between what comes before
+ *  and after it (runPlan). */
+function stepsPlan(steps) {
+  const out = [];
   const evStep = (name) => ({ what: `event ${name} (Home Assistant device trigger)`, call: async () => { haEvents.fire(name); } });
-  if (sc.event) out.push(evStep(sc.event));
-  for (const st of sc.steps ?? []) {
+  for (const st of steps) {
     switch (st.do) {
+      case 'builtin': { const b = BUILTINS[st.name]; if (!b) throw new Error(`unknown built-in ${st.name}`); if (b[1] !== 'noop') out.push({ what: b[0], chain: `builtin:${st.name}`, call: () => run(b[1]) }); break; }
+      case 'delay': out.push({ what: `wait ${st.ms / 1000} s`, delay: Math.max(0, Math.min(60_000, Number(st.ms) || 0)) }); break;
       case 'event': out.push(evStep(st.name)); break;
       case 'lights': {
         // 21 Dec: the lights set to 0 % go out in one light.turn_off; each light is its own chain (see runPlan)
@@ -560,6 +585,20 @@ export function housePlan(key) {
         break;
       }
       case 'music.pause.all': out.push(...pausePlan()); break;
+      // 23 Dec (the designer): play one item (a radio, a playlist, a favourite) on a speaker; group a preset of speakers
+      case 'music.play': {
+        const pl = st.player ?? MUSIC.player;
+        if (st.shuffle) out.push({ what: `shuffle on ${pl}`, chain: `music:${pl}`, call: () => mp.setShuffle(pl, true) });
+        out.push({ what: `play ${st.name ?? st.uri} on ${music.players.get(pl)?.display_name ?? pl}`, chain: `music:${pl}`, call: () => playWithRecovery(() => mp.playMedia(pl, st.uri, 'replace')) });
+        break;
+      }
+      case 'music.group': {
+        const g = MUSIC.groups.find((x) => x.name === st.name);
+        if (!g) throw new Error(`no speaker group ${st.name}`);
+        const [lead, ...rest] = g.players, p = music.players.get(lead), add = rest.filter((id) => !(p?.group_members ?? []).includes(id));
+        if (add.length) out.push({ what: `group ${g.name}: ${add.join(', ')} with ${lead}`, chain: `music:${lead}`, call: () => mp.join(lead, add) });
+        break;
+      }
       // an IR command (ir.devices): { do: ir, device: amp, command: power_on }
       case 'ir': {
         const a = roles.ir.resolve(st.device, st.command); // throws on an unknown device or command
@@ -569,7 +608,7 @@ export function housePlan(key) {
       default: throw new Error(`unknown scene step ${st.do}`);
     }
   }
-  if (out.some((s) => /light/.test(s.what))) lastStep.clear();
+  if (out.some((s) => /light/.test(s.what ?? ''))) lastStep.clear();
   // a scene's own HA services (a scene, a script, a light) may touch the same lights: then all of them stay in order
   if (out.some((x) => x.chain === 'ha')) for (const x of out) if (x.chain?.startsWith('light:')) x.chain = 'ha';
   return out;
@@ -593,12 +632,22 @@ export function doorReplyPlan(i) {
 // 21 Dec: steps of different chains run side by side; the steps of one chain in order (the TV on before the app opens
 // on it; speakers grouped before the play; IR commands all in order, one chain, as one blaster sends them). A step
 // without a chain is its own. Was: every step after the one before (a scene waited for each light in turn).
+// 23 Dec (the designer): a delay step splits the plan in phases, run one after the other with the pause between;
+// plan.stop (a scene's on_error: stop): a phase with a failure ends the scene there.
 export async function runPlan(name, plan) {
   let failed = 0;
-  const chains = new Map();
-  plan.forEach((s, i) => { const k = s.chain ?? (/^IR /.test(s.what) ? 'ir' : `#${i}`); if (!chains.has(k)) chains.set(k, []); chains.get(k).push(s); });
-  await Promise.all([...chains.values()].map(async (steps) => {
-    for (const s of steps) { try { await s.call(); } catch (e) { failed++; console.warn(`[${name}] ${s.what}: ${e.message}`); } }
-  }));
-  if (failed) throw new Error(`${failed} of ${plan.length} steps failed`);
+  const phases = [[]];
+  for (const s of plan) { if (s.delay != null) phases.push(s, []); else phases.at(-1).push(s); }
+  const steps = plan.filter((s) => s.delay == null).length;
+  for (const ph of phases) {
+    if (!Array.isArray(ph)) { await wait(ph.delay); continue; }
+    const before = failed;
+    const chains = new Map();
+    ph.forEach((s, i) => { const k = s.chain ?? (/^IR /.test(s.what) ? 'ir' : `#${i}`); if (!chains.has(k)) chains.set(k, []); chains.get(k).push(s); });
+    await Promise.all([...chains.values()].map(async (list) => {
+      for (const s of list) { try { await s.call(); } catch (e) { failed++; console.warn(`[${name}] ${s.what}: ${e.message}`); } }
+    }));
+    if (plan.stop && failed > before) { console.warn(`[${name}] stopped after a failed step (on_error: stop)`); break; }
+  }
+  if (failed) throw new Error(`${failed} of ${steps} steps failed`);
 }

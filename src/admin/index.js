@@ -10,7 +10,14 @@
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
 //   POST /admin/api/check        { config | text } -> problems by path
 //   POST /admin/api/preview      { config, theme, room } -> Home's plan (src/ui/homeplan.js) for the simulator to draw
-//   POST /admin/api/config       { config | text } -> checked, backed up, written (mode 600)
+//   POST /admin/api/config       { config | text, base? } -> checked, backed up, written (mode 600); base = the hash the
+//                                page loaded: another change since (the file's hash differs) is a 409, nothing written
+//   POST /admin/api/config/undo  { base } -> the save before put back (the newest backup; the file now kept as one too)
+//   GET  /admin/api/music/items?kind=radios  Music Assistant's radios / playlists / favourites / albums / artists (read only)
+//   GET  /admin/api/designer     the designer (docs/DESIGNER.md): the config, its hash, the built-ins, screens, keys,
+//                                HA actions, glyphs and step kinds it offers
+//   POST /admin/api/designer/preview  { config, theme } -> our gui_xml and Home's content from that config, its pictures
+//                                and what each press would do (src/admin/designer-preview.js: a scratch tree, dry run)
 //   POST /admin/api/restart      applies a saved config (only when a supervisor restarts the server)
 //   GET  /admin/api/entities?domain=light    entity ids and names from Home Assistant (read only)
 //   GET  /admin/api/players      Music Assistant players (ids and names)
@@ -33,7 +40,12 @@ import { checkConfig, compactConfig, effectiveOf, parseText, readConfig, writeCo
 import { runPreview } from './preview.js';
 import { sendOverride, IPV4 } from './pair.js';
 import { tailLog } from './logs.js';
-import { describeSchema } from '../settings.js';
+import { describeSchema, BUILTINS, GO_SCREENS, HW_KEYS, HA_STEP_SERVICES, LIB_KINDS, NP_BUTTONS, DOCK_PARTS, SEARCH_TYPES } from '../settings.js';
+import { runDesignerPreview } from './designer-preview.js';
+import { GLYPHS, ICO_BASE } from '../../tools/fw/glyphs.mjs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync as readSync } from 'node:fs';
+import { dirname, basename } from 'node:path';
 import { lucideSet, ICONS } from '../icons.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
@@ -45,6 +57,7 @@ const FILES = {
   '/admin/viewer/': ['viewer/index.html', HTML], '/admin/viewer/viewer.css': ['viewer/viewer.css', CSS], '/admin/viewer/viewer.js': ['viewer/viewer.js', JS],
   '/admin/viewer/model.js': ['viewer/model.js', JS], '/admin/viewer/paint.js': ['viewer/paint.js', JS],
   // the Home preview's renderer (the old simulator's, which is gone) and its fonts
+  '/admin/designer/designer.js': ['designer/designer.js', JS], '/admin/designer/map.js': ['designer/map.js', JS],
   '/admin/sim/draw.js': [`${SIM}draw.js`, JS], '/admin/sim/screen.css': [`${SIM}screen.css`, CSS],
   ...Object.fromEntries(['bricolage-grotesque-latin-opsz-wght', 'geist-latin-wght-normal', 'geist-mono-latin-wght-normal'].map((f) => [`/admin/sim/fonts/${f}.woff2`, [`${SIM}fonts/${f}.woff2`, WOFF]]))
 };
@@ -106,7 +119,7 @@ export function createAdmin(deps) {
     const words = new Set(String(deps.uiOptions?.() ?? '').split(/\s+/));
     return {
       file: c.file, format: c.format, text: c.text, config: c.raw, parseError: c.parseError, problems: c.raw ? checkConfig(c.raw) : [],
-      effective: c.raw ? effectiveOf(compactConfig(c.raw)) : null, schema, pendingApply, supervised: !!deps.supervised,
+      effective: c.raw ? effectiveOf(compactConfig(c.raw)) : null, schema, pendingApply, hash: hashOf(c.text), supervised: !!deps.supervised,
       look: { native: words.has('native'), scenes: words.has('native') && words.has('scenes') }
     };
   }
@@ -142,6 +155,20 @@ export function createAdmin(deps) {
     return { source, entities: list };
   }
 
+  /** The config file's hash: the page sends back the one it loaded, so a change made elsewhere is not overwritten. */
+  const hashOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+  const fileHash = () => hashOf(readConfig(deps.configFile).text);
+  function baseOk(b) {
+    if (b.base == null) return;
+    if (typeof b.base !== 'string' || b.base !== fileHash()) throw new HttpError(409, 'the config was changed elsewhere since this page loaded it: reload, then make the change again', { changed: true });
+  }
+  const DESIGNER = {
+    builtins: Object.fromEntries(Object.entries(BUILTINS).map(([k, [words]]) => [k, words])), screens: GO_SCREENS, hwKeys: HW_KEYS,
+    haActions: HA_STEP_SERVICES, glyphs: GLYPHS.map(([n], i) => ({ name: n, cp: ICO_BASE + i })),
+    steps: ['lights', 'lights.off', 'ha', 'event', 'builtin', 'tv', 'atv.app', 'music.resume', 'music.play', 'music.group', 'music.pause.all', 'ir', 'delay'],
+    libKinds: LIB_KINDS, npButtons: NP_BUTTONS, dockParts: DOCK_PARTS, searchTypes: SEARCH_TYPES,
+    rows: ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating']
+  };
   const routes = {
     'GET /admin/api/status': () => ({ ...deps.status(), pendingApply, supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
     'POST /admin/api/switch': (b) => {
@@ -172,7 +199,30 @@ export function createAdmin(deps) {
       delete r.model.bgImg;
       return { ok: true, model: r.model };
     },
+    'GET /admin/api/designer': () => { const c = configNow(); return { file: c.file, format: c.format, config: c.config, parseError: c.parseError, problems: c.problems, effective: c.effective, hash: c.hash, schema, look: c.look, pendingApply, supervised: !!deps.supervised, designer: DESIGNER }; },
+    'POST /admin/api/designer/preview': async (b) => {
+      const { raw } = configFrom(b);
+      const problems = checkConfig(raw);
+      if (problems.length) return { ok: false, problems };
+      const r = await runDesignerPreview(raw, { states: deps.haStates?.() ?? [], theme: b.theme === 'day' ? 'day' : 'night', screen: typeof b.screen === 'string' ? b.screen : 'home', dataDir: deps.brainDir ? dirname(deps.brainDir) : undefined });
+      if (!r.ok) return { ok: false, problems: (r.errors ?? []).map((m) => ({ path: '', message: String(m) })) };
+      return { ok: true, gui: r.gui, content: r.content, els: r.els, pics: r.pics, acts: r.acts, theme: r.theme, screen: r.screen, screens: r.screens };
+    },
+    'POST /admin/api/config/undo': (b) => {
+      baseOk(b);
+      const dir = dirname(deps.configFile), name = basename(deps.configFile);
+      const baks = readdirSync(dir).filter((f) => f.startsWith(`${name}.bak-`)).sort();
+      if (!baks.length) throw new HttpError(409, 'no earlier config kept: nothing to undo');
+      const prev = readSync(`${dir}/${baks.at(-1)}`, 'utf8');
+      const problems = checkConfig(parseText(prev).raw ?? null);
+      if (problems.length) throw new HttpError(409, 'the config before does not pass the checks of this server: open it in the Config page\'s raw tab', { problems });
+      const w = writeConfig(deps.configFile, { raw: parseText(prev).raw, text: prev });
+      pendingApply = true;
+      deps.log?.(`admin: config put back to ${baks.at(-1)} (the one replaced kept as ${w.backup})`);
+      return { ok: true, restored: baks.at(-1), backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+    },
     'POST /admin/api/config': async (b) => {
+      baseOk(b);
       const next = configFrom(b);
       const problems = checkConfig(next.raw);
       if (problems.length) throw new HttpError(400, `${problems.length} problem${problems.length > 1 ? 's' : ''} in the config: nothing was saved`, { problems });
@@ -182,7 +232,7 @@ export function createAdmin(deps) {
       const w = writeConfig(deps.configFile, next);
       pendingApply = true;
       deps.log?.(`admin: config saved (${w.bytes} B), the old one kept as ${w.backup}`);
-      return { ok: true, backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+      return { ok: true, backup: w.backup, hash: fileHash(), supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
     },
     'POST /admin/api/restart': () => {
       if (!deps.supervised) throw new HttpError(409, 'this server is not run by a supervisor that would start it again (NEEO_SUPERVISED is not 1): restart it by hand');
@@ -191,6 +241,16 @@ export function createAdmin(deps) {
       return { ok: true };
     },
     'GET /admin/api/entities': (b, url) => entities(url.searchParams.get('domain')),
+    'GET /admin/api/music/items': async (b, url) => {
+      const kind = url.searchParams.get('kind');
+      if (!['radios', 'playlists', 'favourites', 'albums', 'artists'].includes(kind)) throw new HttpError(400, 'kind: radios, playlists, favourites, albums or artists');
+      if (!deps.maItems) return { source: 'none', items: [] };
+      try {
+        const list = await deps.maItems(kind);
+        // uri, name, type and the line under it only (no picture addresses)
+        return { source: 'ma', items: (list ?? []).slice(0, 500).map((i) => ({ uri: String(i.uri ?? ''), name: String(i.name ?? '').slice(0, 80), type: i.type ?? null, sub: i.sub ? String(i.sub).slice(0, 80) : null })).filter((i) => i.uri) };
+      } catch (e) { return { source: 'none', items: [], error: `Music Assistant: ${String(e.message).slice(0, 120)}` }; }
+    },
     'GET /admin/api/players': () => ({ players: (deps.maPlayers?.() ?? []).slice(0, 200) }),
     'POST /admin/api/pair': async (b) => {
       const serverIp = b.serverIp ?? deps.publicHost;
@@ -261,7 +321,7 @@ export function createAdmin(deps) {
       }
       const fn = routes[`${req.method} ${p}`];
       if (!fn) return send(res, req.method === 'GET' || req.method === 'POST' ? 404 : 405, { error: 'not found' });
-      const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' ? 256 * 1024 : 8 * 1024) : {};
+      const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' || p === '/admin/api/designer/preview' ? 256 * 1024 : 8 * 1024) : {};
       return send(res, 200, await fn(b, url));
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...(e.extra ?? {}) });

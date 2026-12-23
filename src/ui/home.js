@@ -13,6 +13,13 @@ import { fwDisc, fwDiscFont, fwTextWidth, fwWrap } from '../fwfont.js';
 import { ICONS } from '../icons.js';
 import { ROW_KINDS } from './layout.js';
 import { createClimate } from '../climate.js';
+// 23 Dec (the designer): Home's Cameras row names the cameras marked home (cameras[].home) when some are not: two
+// by name, more as a count
+// (all of them, the default: the count, as before)
+const camsLine = () => {
+  const on = CAMERAS.filter((x) => x.home !== false), n = on.length === CAMERAS.length || !on.length ? CAMERAS.length : on.length;
+  return on.length < CAMERAS.length && on.length && on.length <= 2 ? on.map((x) => x.name).join(' · ') : `${n} camera${n === 1 ? '' : 's'}`;
+};
 
 // 23 Dec: the Heating row's line (read only; the Heating screen keeps its own state, src/ui/heating.js)
 const HEAT = createClimate({ cfg: HEATING, states: { get: (id) => ha.states.get(id), [Symbol.iterator]: () => ha.states[Symbol.iterator]() } });
@@ -222,7 +229,7 @@ export function homeScreen(k) {
     const t = r.kind === 'music' ? musicTile(np, upNextNow(), c)
       : r.kind === 'library' ? ['library', 'Library', 'Playlists, albums', c.ink1, 'zlib', c.surface]
       : r.kind === 'lights' ? ['light', 'Lights', !ha.connected ? cap(ROOM.nameLower) : lightsOn ? `${lightsOn} on` : 'All off', lightsOn ? c.amber : c.ink1, 'zlights', lightsOn ? c.lit : c.surface]
-      : r.kind === 'cameras' ? ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : `${CAMERAS.length} camera${CAMERAS.length === 1 ? '' : 's'}`), c.ink1, 'zcams', c.surface]
+      : r.kind === 'cameras' ? ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : camsLine()), c.ink1, 'zcams', c.surface]
       : r.kind === 'heating' ? heatTile(c, to)
       : ['home', 'Rooms', ROOM.name, c.ink1, to, c.surface];
     // the row's own glyph and name from the config (home.rows: label, icon); Music keeps its own line ("3 up next")

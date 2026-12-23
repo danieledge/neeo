@@ -28,7 +28,8 @@ import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDro
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
 import { liveUrl, liveKeep, fwRunning } from './live.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
+import { applyKeyMap } from './ui/keymap.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
@@ -235,7 +236,9 @@ function libCovers(items) {
   for (const it of items ?? []) if (it.image) n.set(it.image, (n.get(it.image) ?? 0) + 1);
   return [...n].filter(([, k]) => k < 3).map(([u]) => u.replace(/([?&]size=)\d+/, (m, a) => a + '256')).slice(0, 4);
 }
-const KINDS = [['recent', 'Recently played'], ['favourites', 'Favourites'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['radios', 'Radio']];
+const ALL_KINDS = [['recent', 'Recently played'], ['favourites', 'Favourites'], ['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['radios', 'Radio']];
+// 23 Dec (the designer): the Library's tiles and their order (music.library; default all six, as before)
+const KINDS = MUSIC.library.map((k) => ALL_KINDS.find(([x]) => x === k)).filter(Boolean);
 const listItems = (kind) => { ensure('lib|' + kind, () => libList(kind), (items) => lib.set(kind, items)); return lib.get(kind); };
 /** A single track or station (not a list of tracks): the item screen shows it with its facts and, in the rows, its
  *  album's tracks, the artist's top tracks or the other stations. */
@@ -297,7 +300,7 @@ const searchReady = () => SEARCH_LISTS.every((k) => lib.has(k));
 // per query for ten minutes, so DELETE and typing the same again are instant
 const SEARCH_CACHE = new Map();
 function searchRemote(q) {
-  const types = SR.filterName() === 'Playlists' ? ['playlist'] : ['artist', 'album', 'track'], key = `${types}|${q.toLowerCase()}`;
+  const types = SR.filterName() === 'Playlists' ? ['playlist'] : MUSIC.search, key = `${types}|${q.toLowerCase()}`;
   const hit = SEARCH_CACHE.get(key);
   if (hit && Date.now() - hit.at < 600_000) return hit.p;
   // 21 Dec (Daniel): All no longer asks for playlists too. Music Assistant sends a playlist search through its shared
@@ -724,8 +727,19 @@ const STILL = {
   view: { every: 5000, quiet: 3000, reuse: 5000, autoSc: 2 }, // Camera, Doorbell alert (448 x 336: ~65 kB half, ~130 kB full)
   grid0: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 2 }, // the Cameras grid's large picture (448 x 252)
   grid: { every: 30_000, quiet: 5000, reuse: 30_000, autoSc: 1 }, // its thumbnails (141 x 104, 12–30 kB)
-  hero: { every: 15_000, quiet: 5000, reuse: 15_000, autoSc: 2 } // Home's doorbell hero for a minute after a ring
+  hero: { every: 15_000, quiet: 5000, reuse: 15_000, autoSc: 2 }, // Home's doorbell hero for a minute after a ring
+  dock: { every: 120_000, quiet: 3000, reuse: 120_000, autoSc: 1 } // the docked screen's camera (remote.dock_screen.camera_refresh_s)
 };
+// 23 Dec (the designer): a camera's own refresh (cameras[].refresh_s) and the docked screen's; its live picture allowed
+const DOCK_CFG = REMOTE.dockScreen;
+const DOCK_CAM = DOCK_CFG?.enabled && (DOCK_CFG.parts?.includes('camera') || DOCK_CFG.camera_as === 'background') ? DOCK_CFG.camera : null;
+const camCfg = (ent) => CAMERAS.find((x) => x.id === ent);
+const stillK = (kind, ent) => {
+  if (kind === 'dock') { const ms = (DOCK_CFG?.camera_refresh_s ?? 120) * 1000; return { ...STILL.dock, every: ms, reuse: ms }; }
+  const own = camCfg(ent)?.refresh_s;
+  return own ? { ...STILL[kind], every: own * 1000, reuse: own * 1000 } : STILL[kind];
+};
+const camLive = (ent) => camCfg(ent)?.live !== false;
 const KEY_QUIET = 5000, STILL_AWAKE = 90_000, SHARP_AFTER_KEY = 1500, STILL_STALE = 180_000;
 // Round 12, `jpeg`: a camera picture is a JPEG of 15 to 35 kB at full detail, less than the half-detail 4ZL (50 to
 // 65 kB), so there is no half-detail step: every still is sent sharp, once.
@@ -766,6 +780,7 @@ function stillSlots() {
   if (S.cur === 'cam') return [['cam', CAMERAS[S.cam].id, 'view']];
   if (S.cur === 'door') return [['door', DOORBELL.camera, 'view']];
   if (S.cur === 'home' && doorActive()) return [['home.door', DOORBELL.camera, 'hero']];
+  if (S.cur === 'dock' && DOCK_CAM) return [['dock', DOCK_CAM, 'dock']];
   return [];
 }
 /** A picture is on its way to the remote (preloaded, not yet fetched): the radio is busy, nothing else is queued. */
@@ -781,7 +796,7 @@ function planStills(t) {
   const keyQuiet = t - S.lastUser >= KEY_QUIET && !jump, awake = t - S.lastUser < STILL_AWAKE;
   let due = null, near = null;
   for (const [slot, ent, kind] of slots) {
-    const K = STILL[kind], s = shots.get(ent);
+    const K = stillK(kind, ent), s = shots.get(ent);
     let p = S.pics.get(slot);
     // a new visit starts afresh unless its picture is recent (back from a camera to the grid: the grid as it was)
     if (!p || p.ent !== ent || (p.visit !== S.visitAt && (!p.key || t - shotAt(p.key) > K.reuse))) S.pics.set(slot, (p = { ent, visit: S.visitAt, since: t, key: null, sc: 1, sharp: false, url: null }));
@@ -819,7 +834,8 @@ function planStills(t) {
       continue;
     }
     // auto refresh: the oldest picture first, one a poll
-    if (!awake || !keyQuiet || busy || !delivered(p)) continue;
+    // (the docked screen: nobody touches it, and the dock polls are slow: its camera refreshes all the same)
+    if ((kind !== 'dock' && (!awake || !keyQuiet)) || busy || !delivered(p)) continue;
     // the radio must have been quiet for K.quiet, and on a slow link for three times as long as the last camera picture
     // took, so it stays idle about three quarters of the time whatever the Wi-Fi does
     const age = t - shotAt(p.key), quiet = t - S.lastGot, need = Math.max(K.quiet, 3 * (S.stillMs ?? 0));
@@ -956,7 +972,11 @@ const grid = (n, cols, x0, y0, w, h, gx = G, gy = G) => Array.from({ length: n }
 // Apps: eight a page, 2 x 4 (round 6: one picture an app, so a page is 8 pictures)
 const APPS_PER = 8;
 const APP_CELLS = grid(APPS_PER, 2, P, 8, 218, 148);
-const LIB_CELLS = grid(6, 2, P, 8, 218, 150);
+const LIB_CELLS = grid(KINDS.length, 2, P, 8, 218, 150);
+// the Now playing buttons (music.now_playing.buttons): [what, glyph, label, screen]; their stops follow prev / play / next
+const NP_BTN = { queue: ['queue', 'Queue', 'zqueue'], library: ['library', 'Library', 'zlib'], speakers: ['rooms', 'Speakers', 'zrooms'] };
+const NP_BUTTONS = MUSIC.npButtons.filter((b) => NP_BTN[b]);
+const npStop = (b, or = 1) => (NP_BUTTONS.includes(b) ? 3 + NP_BUTTONS.indexOf(b) : or);
 // List: seven rows a page, each one picture (cover 56 + title + second line); round 6, was nine covers 3 x 3
 const LIST_PER = 7;
 const LIST_CELLS = grid(LIST_PER, 1, P, 8, 448, 80, 0, 8);
@@ -974,6 +994,8 @@ const keyAct = (a) => TA(/^\d$/.test(a) ? `zzs.k.${a}` : `zzs.${a}`);
 const ITEM_PER = 5;
 const ITEM_ROWS = grid(ITEM_PER, 1, P, 236, 448, TOUCH, 0, 8);
 const QUEUE_PILLS = grid(3, 3, P, 8, 141, TOUCH, 12.5);
+// Now playing's buttons: three as the Queue's pills; one or two share the width the same way
+const npPills = () => (NP_BUTTONS.length === 3 ? QUEUE_PILLS.map(round) : grid(NP_BUTTONS.length, NP_BUTTONS.length, P, 8, NP_BUTTONS.length === 2 ? 218 : 448, TOUCH, 12).map(round));
 const QUEUE_ROWS = grid(7, 1, P, 92, 448, TOUCH, 0, 8);
 const ROOM_ROWS = grid(Math.max(1, Math.min(4, MUSIC.downstairs.length)), 1, P, 8, 448, MUSIC.downstairs.length <= 2 ? 148 : 104, 0, 16);
 // (Phase 3: sized by the room with the most, so moving between rooms never changes the layout)
@@ -1154,7 +1176,7 @@ const SCREENS = {
     stops: [
       { x: 84, y: 460, w: 80, h: 80, ok: TA('zzprev') }, { x: 188, y: 448, w: 104, h: 104, ok: TA('zzplay') }, { x: 316, y: 460, w: 80, h: 80, ok: TA('zznext') },
       // Queue / Library / Speakers are Music Assistant's (Phase 3: providers.music ha has none of them)
-      ...(HAS.ma ? QUEUE_PILLS.map(round).map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(['zqueue', 'zlib', 'zrooms'][i]) })) : [])
+      ...(HAS.ma ? npPills().map((r, i) => ({ x: r.x, y: 572, w: r.w, h: TOUCH, ok: GO(NP_BTN[NP_BUTTONS[i]][2]) })) : [])
     ],
     // BACK key: the Apple TV's back while this shows the TV, else back a screen (zzbk.np); the header arrow always leaves
     // 16 Dec, `native` (Daniel, option A): the BACK key is always screen back here, on the remote itself (localBack);
@@ -1196,15 +1218,16 @@ const SCREENS = {
       els.push(bar(40, 406, 400, 4, has ? (s.elapsed / s.duration) * 100 : 0, c));
       els.push(tx(40, 416, 150, 24, has ? fmtTime(s.elapsed) : s.title && s.playing && !s.tv && !st ? 'LIVE' : '', hf('small'), c.ink2, 'Left'), tx(290, 416, 150, 24, has ? fmtTime(s.duration) : '', hf('small'), c.ink2, 'Right'));
       els.push(roundBtn(84, 460, 80, 'prev', TA('zzprev')), roundBtn(188, 448, 104, s.playing ? 'pause' : 'play', TA('zzplay'), true, s.ok !== false), roundBtn(316, 460, 80, 'next', TA('zznext')));
-      if (HAS.ma) QUEUE_PILLS.map(round).forEach((r, i) => els.push(pill(r.x, 572, r.w, TOUCH, ['queue', 'library', 'rooms'][i], ['Queue', 'Library', 'Speakers'][i], GO(['zqueue', 'zlib', 'zrooms'][i]))));
+      if (HAS.ma) npPills().forEach((r, i) => { const [g, label, to] = NP_BTN[NP_BUTTONS[i]]; els.push(pill(r.x, 572, r.w, TOUCH, g, label, GO(to))); });
       const nx = (music.queueItems ?? [])[(music.queue?.current_index ?? 0) + 1 - (music.queueStart ?? 0)];
       // round 17, `upnext`: the line at the foot names the next track and its artist (npNext: after a waiting skip, the
       // one after that), native text set in place. The bar and times above already move with every answer (npState
       // counts the elapsed time on from Music Assistant's last report), so they advance with each poll while the
       // remote is in use (the poke, every 2 s for 90 s after a key); no poll is added.
-      const un = UPNEXT() && !s.tv ? npNext() : null;
-      if (un) els.push(foot(`Up next: ${clean([un.title, un.artist].filter(Boolean).join(' - '), 60)}`));
-      else els.push(foot(s.tv ? (withNative() ? `Menu: ${TV_NAME} home` : `Back = ${TV_NAME} back`) : nx?.name || nx?.title ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? (HAS.ma ? 'CH: next track - Menu: queue' : 'CH: next track') : ''));
+      const un = UPNEXT() && !s.tv && MUSIC.npFoot === 'next' ? npNext() : null;
+      if (MUSIC.npFoot === 'none') els.push(foot(''));
+      else if (un) els.push(foot(`Up next: ${clean([un.title, un.artist].filter(Boolean).join(' - '), 60)}`));
+      else els.push(foot(s.tv ? (withNative() ? `Menu: ${TV_NAME} home` : `Back = ${TV_NAME} back`) : MUSIC.npFoot === 'next' && (nx?.name || nx?.title) ? `Next: ${clean(nx.title ?? nx.name, 40)}` : withNative() && s.title ? (HAS.ma ? 'CH: next track - Menu: queue' : 'CH: next track') : ''));
       return els;
     }
   },
@@ -1452,7 +1475,7 @@ const SCREENS = {
   // four rows are a cover picture and two texts each (an empty place: a see-through picture and empty texts), the
   // keypad is native buttons. A key changes variables only.
   search: {
-    titleVar: 'ksq', parent: ['lib', 8], start: SEARCH_ROWS.length + SEARCH_WORDS.length + 4, poke: true,
+    titleVar: 'ksq', parent: ['lib', KINDS.length + 2], start: SEARCH_ROWS.length + SEARCH_WORDS.length + 4, poke: true,
     stops: [...SEARCH_ROWS.map((r, i) => ({ ...r, ok: TA(`zzs.ok.${i}`), long: TA(`zzs.add.${i}`) })),
       ...SEARCH_WORDS.map((r, i) => ({ ...r, ok: TA(`zzs.w.${i}`) })),
       ...SEARCH_KEYS.map((r, i) => ({ ...r, ok: keyAct(KEYPAD[i][0]), ...(KEYPAD[i][0] === 'del' ? { long: TA('zzs.clr') } : {}) }))],
@@ -1508,7 +1531,7 @@ const SCREENS = {
   },
 
   queue: {
-    title: 'Queue', parent: ['np', 3], backVia: 'server', start: 3, poke: true,
+    title: 'Queue', parent: ['np', npStop('queue')], backVia: 'server', start: 3, poke: true,
     stops: [...QUEUE_PILLS.map((r, i) => ({ ...round(r), ok: TA(`zzq.${['shuffle', 'repeat', 'clear'][i]}`) })), ...QUEUE_ROWS.map((r, i) => ({ ...r, ok: TA(`zzq.ok.${i}`) }))],
     keys: { ...VOLKEYS, ...pageKeys('q') }, edges: { down: TA('zzq.pgn'), up: null },
     live() {
@@ -1554,7 +1577,7 @@ const SCREENS = {
   rooms: {
     // One big row a speaker, one focus stop a row: OK joins or leaves the room's group (play/pause on the
     // living room itself), LEFT/RIGHT is that speaker's volume, holding OK moves the music there (or brings it here).
-    title: 'Speakers', parent: ['np', 5], backVia: 'server', start: 0, poke: true,
+    title: 'Speakers', parent: ['np', npStop('speakers')], backVia: 'server', start: 0, poke: true,
     stops: ROOM_ROWS.map((r, i) => ({ ...r, ok: TA(`zzr.ok.${i}`), long: TA(`zzr.move.${i}`), left: TA(`zzr.vd.${i}`), right: TA(`zzr.vu.${i}`), repeat: true })),
     keys: { ...VOLKEYS },
     live() {
@@ -1770,7 +1793,10 @@ Object.setPrototypeOf(SCREENS, null);
 const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);
 if (HAS.heating) SCREENS.heat = HEAT.screen;
 // 23 Dec, firmware v18 (config remote.dock_screen): the docked screen (src/ui/docked.js, dockCheck below)
-if (REMOTE.dockScreen?.enabled) SCREENS.dock = dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, foot, withNative, npState, tvNow, VOLKEYS }).screen;
+// the docked screen's camera: a still (planStills refreshes it at the dock polls), drawn as the camera screens draw theirs
+const dockStill = (x, y, w, h, click) => stillPic('dock', DOCK_CAM, (src) => (src ? ib(x, y, w, h, [{ o: 'r', x: 0, y: 0, w, h, r: 18, c: T().surface }, { o: 'im', ...src.op, x: 0, y: 0, w, h, r: 18, cr: CAM_CROP }], click, { bg: T().surface, r: 18, p: true })
+  : block(x, y, w, h, 'camera', ha.connected ? 'Getting a picture' : 'Home Assistant is offline', '', click, { r: 18 })));
+if (REMOTE.dockScreen?.enabled) SCREENS.dock = dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, foot, withNative, npState, tvNow, VOLKEYS, ntSee, still: DOCK_CAM ? dockStill : null }).screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
   stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
@@ -1794,7 +1820,7 @@ function viewer(slot, ent, name, y, click) {
   const c = T();
   // v15 (src/live.js): the live picture, one address for the visit that the remote keeps fetching; else the stills
   // `nolive` in ui-options (read when used, no restart): stills, and a running live session ends (liveKeep below)
-  const lv = !liveOn() && !uiOptions().has('nolive') && liveView(ent, name, y, click, c);
+  const lv = !liveOn() && !uiOptions().has('nolive') && camLive(ent) && liveView(ent, name, y, click, c);
   S.liveCam = lv ? S.cur : null;
   if (lv) return lv;
   if (liveOn()) {
@@ -2245,6 +2271,8 @@ export function uiGuiXml({ keepTheme = false } = {}) {
           }
           keys.OK = s.long ? { r: s.ok, lp: s.long } : { p: s.ok };
         }
+        // 23 Dec (the designer): the config's own keys of this screen (src/ui/keymap.js; Home only for now)
+        if (KEYS[name]) applyKeyMap(name, KEYS[name], keys, { TA, GO });
         if (INSTANT) for (const [i, kk] of Object.entries(keys)) keys[i] = Object.fromEntries(Object.entries(kk).map(([f, v]) => [f, viaRw(name, v)]));
         const first = !via && (k == null || k === (d.start ?? 0));
         const id = vidV(name, k ?? 0, via?.via);
@@ -2826,7 +2854,7 @@ const PF = { name: null, k: null, at: 0, curs: [], tried: new Set(), offers: 0, 
 // (Phase 3: Home's stops from its layout; a screen the house does not have is left out)
 const PREDICT_TO = Object.fromEntries(Object.entries({
   home: Object.fromEntries([['tv', 'atv'], ['music', 'np'], ['library', 'lib'], ['lights', 'lights']].filter(([kind]) => HL.row(kind)).map(([kind, to]) => [HL.stopOf(kind), to])),
-  np: { 3: 'queue', 4: 'lib', 5: 'rooms' }, lib: { 6: 'queue', 7: 'rooms' }, atv: {}, queue: {}
+  np: Object.fromEntries(NP_BUTTONS.map((b, i) => [3 + i, { queue: 'queue', library: 'lib', speakers: 'rooms' }[b]])), lib: { [KINDS.length]: 'queue', [KINDS.length + 1]: 'rooms' }, atv: {}, queue: {}
 }).map(([n, m]) => [n, Object.fromEntries(Object.entries(m).filter(([, to]) => SCREENS[to]))]));
 function predictFocus(name, k) { if (PF.name !== name || PF.k !== k) { PF.name = name; PF.k = k; PF.at = Date.now(); PF.tried.clear(); } }
 /** The pictures the screen behind a stop will show. Library tiles and list rows set what the next screen shows only
@@ -3357,7 +3385,8 @@ export function uiAction(id) {
         S.scene = { id: sc.key, name: sc.name, until: Date.now() + 6000 };
         if (sc.light) { exec(`scene:${sc.light.id}`); say(`${sc.name} scene on`); return true; }
         exec(`hscene:${sc.key}`); say(`${sc.name} scene on`);
-        const to = { atv: 'zatv', np: 'znp' }[sc.house.screen];
+        // 23 Dec (the designer): any screen of the house (settings.js GO_SCREENS), not only the Apple TV and Now playing
+        const to = sc.house.screen && sc.house.screen !== 'home' ? `z${sc.house.screen}` : null;
         if (to && SCREENS[to.slice(1)]) S.backPush = { id: to, at: Date.now(), fwd: true, from: S.cur };
       }
       else if (verb === 'sc') {
@@ -3366,6 +3395,14 @@ export function uiAction(id) {
         else if (SCENES[n]) { S.scene = { id: SCENES[n].id, until: Date.now() + 6000 }; exec(`scene:${SCENES[n].id}`); say(`${SCENES[n].name} scene on`); }
       }
       return true;
+    case 'zzk': {
+      // 23 Dec (the designer): a key of the config's own (keys.<screen>.<key>.<short|long>); a screen it opens has
+      // opened on the remote already, the rest goes to the house as kact (controller.js actionPlan)
+      const a = KEYS[verb]?.[a1]?.[a2];
+      if (!a || !['short', 'long'].includes(a2)) return true;
+      if (!a.screen && throttle(`k.${verb}.${a1}.${a2}`, 400)) exec(`kact:${verb}.${a1}.${a2}`);
+      return true;
+    }
     case 'zzrm':
       // the Rooms screen (Phase 3): OK makes that room the remote's; the screen's button then goes back to Home
       here('house');
