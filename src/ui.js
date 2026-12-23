@@ -36,7 +36,7 @@ import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
 import { dockedScreen, dockDue, WOKE_GAP, q565 } from './ui/docked.js';
-import { inNight } from './dock.js';
+import { inNight, dockHeld } from './dock.js';
 
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
@@ -2428,7 +2428,7 @@ function onCards(xml) {
 // 21 Dec: what the remote holds (S.has, S.warm) is kept over a gui_xml fetch: the remote keeps its pictures then (a
 // third review found 69 % of the warm-up's offers and 45 % of predict's never fetched, as the remote had them). The
 // sleep check's test picture checks it (S.wake below) instead of taking the remote to be empty.
-export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); }
+export function uiReset(why = 'reload') { S.flying.clear(); S.wu = null; S.wuWhy = why; S.wake = S.has.size ? { at: Date.now(), gap: 0, re: 0, held: S.has.size, said: false, probeAt: 0, why } : null; S.off = []; S.stack = [{ name: 'home', k: 0 }]; S.backPush = null; S.back = null; S.backFix = null; S.pics.clear(); S.manual = null; S.sent.clear(); S.vars.clear(); S.offered.clear(); S.nearAt.clear(); S.nearPend = false; S.entering = false; S.cur = 'home'; S.lastUser = Date.now(); S.dockPushes = 0; }
 
 // ── in-place updates ──────────────────────────────────────────────────
 // A <screenContent> empties its screen and builds it again, which shows as a blank flash, and every picture loads
@@ -2525,6 +2525,8 @@ const camFrame = (entity) => (liveOn() ? { u: `cam:${entity}|f${S.live.seq}`, ..
 const camTime = () => (liveOn() ? clock(S.live.at || camBucket(3000) * 3000, true) : clock(camBucket(3000) * 3000, true));
 const fps = () => { const f = S.live.flips; return f.length > 1 && Date.now() - f[f.length - 1] < 4000 ? (f.length - 1) * 1000 / (f[f.length - 1] - f[0]) : 0; };
 export const uiCurrent = () => S.cur;
+/** When the remote was last woken from the docked screen (ms), or 0. */
+export const uiDockWokeAt = () => S.dockWokeAt ?? 0;
 
 /** One area's variables against what the remote has: the <element>s to send, and whether a picture is on its way.
  *   - fresh: the layout goes out in this answer, so everything is set at once.
@@ -2794,22 +2796,34 @@ function sleepCheck(t) {
 /** 23 Dec, firmware v18: on the dock with the screen kept on (remote.dock_screen), two dock polls (~31 s apart) with
  *  nobody touching it move it to the docked screen; a quicker poll there (a key or a lift wakes it: it polls at once)
  *  moves it back, to what matters now (as a pick-up). The jump goes as the pick-up's does (S.backPush). */
+// 23 Dec (11:02 to 19:46, 475 pushes every 30 s, none answered): after a server restart the remote sat on the docked
+// screen while the server thought Home, and a ChangeScreen to the screen it already shows brings no onLoad. A push to
+// the docked screen now goes only while the remote has the current layout (S.stale: an older one may have no `dock`),
+// and after DOCK_PUSH_MAX pushes without its onLoad no more go until it reports the docked screen, is used again or
+// fetches gui_xml.
+export const DOCK_PUSH_MAX = 2;
 function dockCheck(t, gap) {
-  if (!SCREENS.dock || fwRunning() < 18) return;
+  // (held off after a poll stall that followed a wake from it: src/dock.js dockHeld; a remote already there is still
+  // let back on its next quick poll)
+  if (!SCREENS.dock || fwRunning() < 18 || (dockHeld() && S.cur !== 'dock')) return;
   S.dockGaps = [...(S.dockGaps ?? []), gap].slice(-2);
+  if (S.cur === 'dock' || (S.lastUser ?? 0) > (S.dockPushAt ?? 0)) S.dockPushes = 0; // there, or used since the last push
   if (S.cur === 'dock') {
     // (the jump's own onLoad makes the remote poll a few times in the first seconds: not a wake)
     if (gap > 0 && gap < WOKE_GAP && t - (S.dockAt ?? 0) > 20_000 && !S.backPush) {
       const to = pickupTarget();
       S.stack = [{ name: 'home', k: 0 }];
       S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: -1, from: 'dock', pickup: to };
-      S.dockGaps = [];
+      S.dockGaps = []; S.dockWokeAt = t;
       logger(`dock screen: a poll ${Math.round(gap / 1000)} s after the last (woken): back to ${to}`);
     }
     return;
   }
   const ds = REMOTE.dockScreen, night = ds.night_off && inNight(new Date(t), ds.night_start, ds.night_end, TIMEZONE);
   if (dockDue({ on: !night, cur: S.cur, idle: S.lastUser ? t - S.lastUser : 0, gaps: S.dockGaps, door: doorActive(), busy: !!S.backPush || !SCREENS[S.cur] })) {
+    if (S.stale) { if (!S.dockSaidStale) { S.dockSaidStale = true; logger('dock screen: not sent: the remote has an older layout (Reload it)'); } return; }
+    if ((S.dockPushes ?? 0) >= DOCK_PUSH_MAX) { if (S.dockPushes === DOCK_PUSH_MAX) { S.dockPushes++; logger(`dock screen: ${DOCK_PUSH_MAX} pushes and no onLoad from it: no more until the remote reports it or reloads`); } return; }
+    S.dockSaidStale = false; S.dockPushes = (S.dockPushes ?? 0) + 1; S.dockPushAt = t;
     S.backPush = { id: vid('dock', 0), at: t, dir: 1, from: S.cur, pickup: 'dock' };
     S.dockAt = t;
     logger(`dock screen: on the dock and untouched for ${Math.round((t - S.lastUser) / 1000)} s: to the docked screen`);
@@ -3244,9 +3258,32 @@ function goRoom(i) {
   say(ROOM.name, 1500);
 }
 /** A TriggerAction id from the remote (UDP :3201 or /shorturl). True when it is one of ours. */
-export function uiAction(id) {
+// 23 Dec (20:11:15 zza.ok 2 ms BEFORE zzon.atv.0; 20:11:38 zzon.rooms.0 and zzr.ok.0 1 ms apart, which ran room.toggle:
+// play_pause on the TV-audio Sonos, so Now playing said Paused): OK on a place that opens a screen natively reaches
+// that screen's own OK in the same press, on either side of its onLoad report. One rule for every screen whose OK acts:
+// an OK for screen X within OPEN_PRESS_MS of zzon.X opening it is the opening press and is not run. An OK for a screen
+// the remote has not reported yet waits OPEN_HOLD_MS for that report first. (Was: zza.ok after zzon.atv only, 22 Dec.)
+export const OPEN_PRESS_MS = 150, OPEN_HOLD_MS = 40;
+const OK_SCREEN = { zza: 'atv', zzapps: 'apps', zzcams: 'cams', zzht: 'heat', zzi: 'item', zzlib: 'lib', zzl: 'list', zzlt: 'lights', zzq: 'queue', zzrm: 'house', zzr: 'rooms', zzs: 'search' };
+/** The screen whose OK this action is, or null. */
+export const okScreen = (id) => { const [h, v] = String(id).split('.'); return v === 'ok' ? OK_SCREEN[h] ?? null : null; };
+export function uiAction(id, { held = false } = {}) {
   if (!/^zz[a-z0-9.]*$/i.test(id)) return false;
   if (id === 'zzpoke') return true; // only there to make the remote poll again
+  const okOf = held ? null : okScreen(id);
+  if (okOf && SCREENS[okOf]) {
+    const o = S.openedAt, t0 = Date.now();
+    if (o?.name === okOf && t0 - o.at < OPEN_PRESS_MS) { logger(`${id} ${t0 - o.at} ms after opening ${okOf}: the opening press, not run`); return true; }
+    if (S.cur !== okOf) {
+      const tm = setTimeout(() => {
+        const o2 = S.openedAt;
+        if (o2?.name === okOf && Math.abs(o2.at - t0) < OPEN_PRESS_MS) { logger(`${id} ${o2.at - t0} ms before opening ${okOf}: the opening press, not run`); return; }
+        try { uiAction(id, { held: true }); } catch (e) { logger(`${id} failed: ${e.message}`); }
+      }, OPEN_HOLD_MS);
+      tm.unref?.();
+      return true;
+    }
+  }
   const [head, verb, a1, a2] = id.split('.');
   const n = Number(a1);
   S.lastUser = Date.now();
@@ -3294,10 +3331,8 @@ export function uiAction(id) {
     }
     return true;
   }
-  // 22 Dec (the owner: "on Home ... it was controlling the Apple TV"): OK on Home's Apple TV place opens the Apple TV screen
-  // natively, and the same press then reaches that screen's OK key (zza.ok 2-9 ms after zzon.atv, seen 19-22 Dec), which
-  // pressed select on the Apple TV. An Apple TV OK within 150 ms of opening its screen is that press: dropped.
-  if (id === 'zza.ok' && S.openedAt?.name === 'atv' && Date.now() - S.openedAt.at < 150) { logger('zza.ok right after opening the Apple TV screen: the opening press, not sent'); return true; }
+  // (22 Dec, the owner: "on Home ... it was controlling the Apple TV": the opening press now has one rule for every
+  // screen, OPEN_PRESS_MS at the top of uiAction)
   if (id === 'zzpwlong') { lastAt.set('pwlong', Date.now()); globalThis.__neeoPwLong = Date.now(); return true; } // POWER held: the remote's own power-off question
   if (head === 'zzmn') {
     // MENU: the Apple TV's Home button in the same TV contexts as BACK; nothing anywhere else
@@ -3349,6 +3384,14 @@ export function uiAction(id) {
   }
   // the search screen's BACK: one key off the line, and once it is empty, back as on any other screen
   if (head === 'zzs' && verb === 'back') { here('search'); if (SR.del()) return true; id = 'zzback'; }
+  // 23 Dec (20:10:25-37, the owner pressed BACK 13 times on "Turn on the TV"): BACK on the Apple TV screen is the
+  // Apple TV's Menu only while the TV is on. Off, there is nothing to go back in, and each Menu woke the Apple TV while
+  // the remote stayed put: BACK leaves the screen instead, as on any other screen. (Whether the Apple TV is already at
+  // its own home screen is not known here: the bridge reports the app in front, not tvOS's home screen.) While a power
+  // press is under way ("Turning on…") BACK is the Apple TV's again. The arrows do nothing there with the TV off.
+  const tvOff = head === 'zza' && (() => { const tv = tvNow(); return !tv.on && !tv.pending; })();
+  if (tvOff && verb === 'back') { here('atv'); id = 'zzback'; }
+  if (tvOff && ['up', 'down', 'left', 'right'].includes(verb)) { here('atv'); return true; }
   if (id === 'zzback') {
     // BACK on a screen that can be reached from several places: jump to the one below it on the stack
     const st = S.stack, to = st.length >= 2 ? st[st.length - 2] : { name: 'home', k: 0 };

@@ -19,7 +19,7 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs } from './live.js';
-import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -28,7 +28,9 @@ import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFi
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
-import { dockAttrs, withDockAttrs, dockScreenOn, watchDock } from './dock.js';
+import { dockAttrs, withDockAttrs, dockScreenOn, watchDock, dockHeld, dockHold, dockCfgNow } from './dock.js';
+import { createPollStall } from './pollstall.js';
+import { createAlerts, remoteFatal } from './alerts.js';
 import { fwRunning } from './live.js';
 import { brainProblem, BRAIN_FIX, HOP_HEADER, warnOncePerMinute } from './brainguard.js';
 import { setSinkLog } from './providers/sink.js';
@@ -98,6 +100,13 @@ function keepGuilog(req) {
     try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${text}\n`, 5 * 1024 * 1024); } catch {}
     try { fwAuto.remoteLog(text, req.socket.remoteAddress); } catch { /* only a check */ } // 21 Dec: a failed download ends the install window
     remoteFeed.brightness(lastBrightness(text)); // 23 Dec: the backlight it set last, for Home Assistant (src/hasensors.js)
+    // 23 Dec (20:18:21, "FATAL ERROR: SuspendThreads 548 ... [STATEMANAGER] not sleeping"): a crash the remote reports
+    // Only from the configured remote (a spoofed upload must not raise a notification), and only a short, plain detail
+    const fromRemote = !!REMOTE.address && req.socket.remoteAddress?.replace(/^::ffff:/, '') === REMOTE.address;
+    if (fromRemote && /^\/guilogger\/[^/]+\/exception/.test(req.url)) try {
+      const f = remoteFatal(text);
+      if (f) alerts.raise('fatal', 'crashed', `it reported "FATAL ERROR: ${f.fatal}"${f.stuck.length ? ` (${f.stuck.join(', ')} not sleeping)` : ''} and restarted. Its upload is in data/brain/guilogger.log.`, { forMs: 6 * 3600_000 });
+    } catch { /* only an alert */ }
   });
 }
 
@@ -318,7 +327,7 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
     // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
     if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
@@ -372,7 +381,7 @@ export function buildInstallGui(brainXml) {
     // the same radio and dock settings as our interface (buildOursGui), so the install changes neither
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     return x;
   });
   const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
@@ -452,9 +461,27 @@ export const wifi = createWifiMove({
 });
 // firmware v18's docked screen (src/dock.js): v8's dock wake stays off while the screen is kept lit on the dock, and
 // the night starting or ending reloads the remote (appConfig is read only with a gui_xml)
-const dockWake = () => dockAwake() && !dockScreenOn(REMOTE.dockScreen, fwRunning());
+const dockWake = () => dockAwake() && !dockScreenOn(dockCfgNow(REMOTE.dockScreen), fwRunning());
 watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
+// 23 Dec: keys without polls = the remote's poll loop has stopped (src/pollstall.js). After a wake from the docked
+// screen (within 10 minutes) that holds the docked screen off (src/dock.js dockHold) until someone deletes the hold.
+export const DOCK_STALL_WINDOW_MS = 10 * 60_000;
+// src/alerts.js: the stall and the remote's own crash reports go to the log, Pushover, the Status page and HA
+export const alerts = createAlerts({ log: (l) => log(l), onChange: (list) => remoteFeed.problems(list) });
+const pollStall = createPollStall({
+  log: (l) => { log(l); if (!/^POLL STALL|^poll stall/.test(l)) return; console.warn('[brain]', l); },
+  onBack: () => alerts.clear('stall', 'the remote polls again'),
+  onStall: (s) => {
+    alerts.raise('stall', 'stopped polling', `${s.keys} keys in ${Math.round((s.at - s.first) / 1000)} s but no poll since ${new Date(s.lastPoll).toLocaleTimeString('en-GB', { timeZone: TIMEZONE })}: its screens cannot change. On the remote: Settings > Reload, or hold POWER to restart it.`);
+    const woke = uiDockWokeAt();
+    if (!woke || s.lastPoll < woke || s.lastPoll - woke > DOCK_STALL_WINDOW_MS || !dockScreenOn(REMOTE.dockScreen, fwRunning()) || dockHeld()) return;
+    try { dockHold(`poll stall ${Math.round((s.lastPoll - woke) / 1000)} s after a wake from the docked screen (firmware ${fwRunning()})`); } catch (e) { log(`dock screen: hold not written (${e.message})`); return; }
+    log('dock screen: HELD OFF after that stall: the next gui_xml (Reload) carries the stock dark dock and the remote is no longer sent to the docked screen. To have it back: delete data/brain/dock-screen-hold and Reload');
+    console.warn('[brain] dock screen held off (data/brain/dock-screen-hold) after a poll stall that followed a wake from it');
+  }
+});
+export const pollStallState = () => pollStall.state();
 setSinkLog((l) => log(l));
 export const fwAutoOn = () => fwAutoMode() !== 'off';
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
@@ -553,6 +580,13 @@ function crashGuard(req, url) {
 // file, so a server restart does not leave a remote that is on our screens without content.
 const LOADED = new URL('../data/brain/ours-loaded', import.meta.url);
 const RELOAD_NOW = new URL('../data/brain/reload-now', import.meta.url);
+// 23 Dec: the good-build proof needs the current layout loaded by a start or a Reload (gui_xml?serial=...) since this
+// process started, not only a query-less reconnect (after our own restart), which keeps whatever layout the remote had
+let loadedByStart = false;
+/** Has this build run on the remote long enough to keep its source as good (data/brain/good-src)? */
+export function goodBuildProven({ mode, oursLoaded, stale, loadedByStart: byStart, loadedAt, lastPoll, now = Date.now() }) {
+  return mode === 'ours' && !!oursLoaded && !stale && !!byStart && now - loadedAt >= 180_000 && now - lastPoll <= 30_000;
+}
 let oursLoaded = existsSync(LOADED), lastPoll = 0, loadedAt = 0, lastPollIp = null, remoteStart = 0, lastStartIp = null;
 // 20 Dec (the owner: the setup page said "not seen" and the wrong firmware): the last poll and the last boot are kept in
 // data/brain/remote-seen.json, so a restart of this server does not forget them (the remote may be asleep)
@@ -598,6 +632,7 @@ function setLoaded(v, why) {
 }
 const TEST_IDS = /^zz(npon|npoff|play|prev|next|volup|voldn|mute|press|ok|menu|img)$/; // ids the test screens also send
 function oursAction(id) {
+  pollStall.action(id);
   fwAuto.action(); // a key, a touch or the awake poke (~2 s): the remote is in use, not asleep on its dock
   if (!TEST_IDS.test(id)) setLoaded(true, `action ${id}`);
   return uiAction(id);
@@ -748,7 +783,7 @@ async function serveOurs(req, res, url) {
     let xml = liveAs(req.socket.remoteAddress, () => buildGuiOrLast(brainXml, { keepTheme: reconnect })), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
-    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
+    if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) loadedByStart = true; if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
     // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
     // 21 Dec 21:15: INSTALL MODE: every gui_xml, with a query or not, after a POWER hold or not
     const instMode = !local(req) && !!fwAuto.install();
@@ -765,7 +800,7 @@ async function serveOurs(req, res, url) {
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
     // with Content-Length, as the brain does (gzipped when big, below); ours goes after its screenContent id="active"
-    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(req.socket.remoteAddress); }
+    if (!local(req)) { pollStall.poll(); lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(req.socket.remoteAddress); }
     // 21 Dec: tr2version = the version the remote runs, or once, when an install is due on the dock, the offered one
     let brain = dropStalePush(await brainGuidata(url.pathname));
     if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want, req.socket.remoteAddress)); }
@@ -1204,7 +1239,7 @@ export function startBrain() {
   // crash guard), keep a copy of the source that produced it in data/brain/good-src/. To go back to it:
   //   cp data/brain/good-src/*.js src/   and restart.
   const snap = setInterval(() => {
-    if (mode() !== 'ours' || !oursLoaded || uiStaleNow() || Date.now() - loadedAt < 180_000 || Date.now() - lastPoll > 30_000) return;
+    if (!goodBuildProven({ mode: mode(), oursLoaded, stale: uiStaleNow(), loadedByStart, loadedAt, lastPoll })) return;
     try {
       const dir = new URL('../data/brain/good-src/', import.meta.url); mkdirSync(dir, { recursive: true });
       for (const f of readdirSync(new URL('.', import.meta.url))) if (f.endsWith('.js')) copyFileSync(new URL(f, import.meta.url), new URL(f, dir));

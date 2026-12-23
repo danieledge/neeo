@@ -19,7 +19,7 @@ import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE,
 import { liveMissing, fwRunning } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
-import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, viewerGui, wifi, log as brainLog } from './brain.js';
+import { alerts, startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiLoaded, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
@@ -65,6 +65,7 @@ const admin = createAdmin({
     const served = readJson(join(BRAIN_DIR, 'fw-served.json'));
     return {
       brain: brainStatus(),
+      alerts: alerts.list(), // 23 Dec: the remote stopped polling, or reported a crash (src/alerts.js)
       firmware: fwStatus(served),
       ha: { connected: ha.connected }, ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
       switches: { radio: radioOn(), dock: dockAwake(), fwauto: fwAutoOn() },

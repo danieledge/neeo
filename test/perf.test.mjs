@@ -3,7 +3,8 @@
 // test/snapshot/perf.mjs; the pure ones (LZ4, settings cache) are here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { at, scratch } from './snapshot/scratch.mjs';
@@ -12,8 +13,8 @@ import { lz4Block, from4zl } from '../src/fourzl.js';
 const NATIVE = 'warmup icons shapes jpeg rgb3 native overtext applogos overdisc fwv2 fwinfo adaptive pickup doorbell scenes smartkeys heroart neutral dither volbar upnext predict';
 
 /** Run checks in one child process; options = the ui-options words, scenario as fake-house.mjs knows them. */
-function perf(checks, { options = NATIVE, scenario = 'music', config = at('config.example.yaml'), env = {} } = {}) {
-  const root = scratch({ config: { 'config.yaml': config }, options, fw: 'v6' });
+function perf(checks, { options = NATIVE, scenario = 'music', config = at('config.example.yaml'), env = {}, fw = 'v6' } = {}) {
+  const root = scratch({ config: { 'config.yaml': config }, options, fw });
   try {
     const out = execFileSync(process.execPath, [at('test', 'snapshot', 'perf.mjs')], {
       env: { PATH: process.env.PATH, HOME: root, TZ: 'Europe/London', LANG: 'C.UTF-8', NEEO_DRYRUN: '1', NEEO_THEME: 'night',
@@ -326,4 +327,28 @@ test('23 Dec: Heating: a step shows at once, a held arrow is one call when the a
   assert.deepEqual(heat.runs, ['climate.temp:climate.lounge:21.5', 'climate.mode:climate.lounge:off']);
   assert.equal(heat.cur, 'heat');
   assert.equal(heat.pagedHasLounge, true, 'three zones are one page: CH+ stays on it');
+});
+
+test('23 Dec: BACK on the Apple TV screen with the TV off leaves the screen, no Menu, and the arrows do nothing; with the TV on they are the Apple TV\'s', () => {
+  assert.deepEqual(perf(['atvback'], { scenario: 'music' }).results.atvback, { menu: false, jump: true, arrows: 0 });
+  assert.deepEqual(perf(['atvback'], { scenario: 'tv' }).results.atvback, { menu: true, jump: false, arrows: 2 });
+});
+
+test('23 Dec: the opening press is not run on either side of the onLoad (Apple TV OK 2 ms before, Speakers OK 1 ms after); a later OK is', () => {
+  const r = perf(['openpress'], { scenario: 'tv' }).results.openpress;
+  assert.deepEqual(r.okBefore, [], 'zza.ok 2 ms before zzon.atv ran');
+  assert.deepEqual(r.okLater, ['atv:ok']);
+  assert.deepEqual(r.roomsAfter, [], 'zzr.ok 1 ms after zzon.rooms ran');
+  assert.ok(r.roomsLater >= 1, 'a Speakers OK a second later did not run');
+  assert.deepEqual(r.okNoOpen, ['atv:ok']);
+});
+
+test('23 Dec: the docked screen is pushed at most twice without its onLoad, again once it was seen, never to an older layout', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-dock-'));
+  try {
+    const cfg = path.join(dir, 'config.yaml');
+    writeFileSync(cfg, readFileSync(at('config.example.yaml'), 'utf8').replace(/^remote:\n/m, 'remote:\n  dock_screen: { enabled: true }\n'));
+    const r = perf(['dockpush'], { config: cfg, fw: 'v18' }).results.dockpush;
+    assert.deepEqual(r, { unanswered: 2, again: 2, stale: 0 });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

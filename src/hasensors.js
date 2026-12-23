@@ -50,6 +50,9 @@ export const ENTITIES = {
   picked_up: { c: 'binary_sensor', name: 'Picked up', icon: 'mdi:hand-back-left', fmt: onOff, event: true, extra: { off_delay: 30 } },
   docked: { c: 'binary_sensor', name: 'Docked', dc: 'plug', icon: 'mdi:dock-bottom', fmt: onOff },
   firmware: { c: 'sensor', name: 'Firmware', icon: 'mdi:chip', cat: 'diagnostic', fmt: (v) => v ?? 'None' },
+  // 23 Dec (src/alerts.js): the remote's poll loop stopped, or it reported a crash
+  problem: { c: 'binary_sensor', name: 'Problem', dc: 'problem', fmt: onOff },
+  problem_detail: { c: 'sensor', name: 'Problem detail', icon: 'mdi:alert-circle-outline', cat: 'diagnostic', fmt: (v) => (v ? String(v).slice(0, 250) : 'None') },
   backlight: { c: 'sensor', name: 'Backlight', icon: 'mdi:brightness-6', unit: '%', sc: 'measurement', cat: 'diagnostic', fmt: num, later: true },
   // firmware v18's poll fields
   battery: { c: 'sensor', name: 'Battery', dc: 'battery', unit: '%', sc: 'measurement', fmt: num, later: true },
@@ -206,7 +209,7 @@ export function createRemoteSensors({ connect, events = [], prefix = 'neeo', dis
  * state(): { screen, dockAwake, firmware } from ui.js and data/brain (read lazily, so tests need neither).
  */
 export function createRemoteFeed({ now = () => Date.now(), state = () => ({}) } = {}) {
-  let sink = null, lastPoll = 0, lastGap = 0, lastKey = 0, idSink = null, stateFn = state, exactDock = null;
+  let sink = null, lastPoll = 0, lastGap = 0, lastKey = 0, idSink = null, stateFn = state, exactDock = null, probs = { problem: false, problem_detail: null };
   const safe = (f) => (...a) => { try { f(...a); } catch { /* the remote's request goes on */ } };
   const feed = (v) => sink?.feed(v);
   const tick = safe(() => {
@@ -216,7 +219,7 @@ export function createRemoteFeed({ now = () => Date.now(), state = () => ({}) } 
     // docked: awake, and polling with short gaps although nobody touched it for 2 minutes (or fwauto saw it docked);
     // asleep it is not on a dock that keeps it awake, and with dock-awake off nobody knows
     const docked = awake && exactDock != null ? exactDock : awake ? (t - lastKey >= DOCK_IDLE_MS && lastGap > 0 && lastGap < DOCK_GAP_MS) || !!s.fwDocked : s.dockAwake === false ? null : false;
-    feed({ awake, last_seen: lp || null, docked, ...(s.screen !== undefined ? { screen: SCREEN_LABEL[s.screen] ?? s.screen } : {}), ...(s.firmware !== undefined ? { firmware: s.firmware } : {}) });
+    feed({ ...probs, awake, last_seen: lp || null, docked, ...(s.screen !== undefined ? { screen: SCREEN_LABEL[s.screen] ?? s.screen } : {}), ...(s.firmware !== undefined ? { firmware: s.firmware } : {}) });
   });
   return {
     /** A guidata poll from the remote. */
@@ -238,6 +241,8 @@ export function createRemoteFeed({ now = () => Date.now(), state = () => ({}) } 
     boot: safe((serial) => { if (serial && idSink) idSink(serialId(serial)); }),
     /** "Setting Brightness from X to Y" in a log upload: the backlight it set last (%). */
     brightness: safe((pct) => { if (Number.isFinite(pct)) feed({ backlight: pct }); }),
+    /** The problems src/alerts.js holds now ([{ title, text }]): Problem on while there is one, and what they are. */
+    problems: safe((list) => { const l = list ?? []; probs = { problem: l.length > 0, problem_detail: l.length ? l.map((p) => `${p.title}: ${p.text}`).join(' | ') : null }; feed(probs); }),
     /** Firmware v18 and later: values from the poll's own fields (battery, charging, light_1, light_2, rssi, docked). */
     values: safe((v) => { if (typeof v?.docked === 'boolean') exactDock = v.docked; feed(v); }),
     tick,

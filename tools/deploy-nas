@@ -65,6 +65,8 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
     [ -n "${MQTT_PORT:-}" ] && printf 'MQTT_PORT=%s\n' "$MQTT_PORT"
     [ -n "$mq_user" ] && [ -n "$mq_pass" ] && printf 'MQTT_USERNAME=%s\nMQTT_PASSWORD=%s\n' "$mq_user" "$mq_pass"
   fi
+  # 23 Dec: the remote's problems (src/alerts.js: it stopped polling, or reported a crash) as a Pushover message
+  [ -n "${PUSHOVER_APP_TOKEN:-}" ] && [ -n "${PUSHOVER_USER_KEY:-}" ] && printf 'PUSHOVER_APP_TOKEN=%s\nPUSHOVER_USER_KEY=%s\n' "$PUSHOVER_APP_TOKEN" "$PUSHOVER_USER_KEY"
   # firmware v17's Wi-Fi move (src/wifimove.js): every WIFI_* name the config references (remote.wifi: ssid_env /
   # password_env), plus NEEO_WIFI_ENV_EXTRA's (tools/house.local)
   wifi_names=$( { grep -o 'WIFI_[A-Z0-9_]*' data/config.yaml 2>/dev/null || true; for n in ${NEEO_WIFI_ENV_EXTRA:-}; do echo "$n"; done; } | { grep '^WIFI_[A-Z0-9_]*$' || true; } | sort -u)
