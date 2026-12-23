@@ -48,7 +48,7 @@ function phase1Config(file, dir) {
   delete c.providers; delete c.ir;
   delete c.heating; delete c.ha_sensors; // 23 Dec: newer than Phase 1 (the Heating screen; the remote's MQTT sensors)
   if (c.music) delete c.music.sonos_ids; // 22 Dec: newer than Phase 1, and MA-side only (no HA calls)
-  if (c.remote) delete c.remote.address; // 22 Dec: the live camera's address, newer than Phase 1
+  if (c.remote) { delete c.remote.address; delete c.remote.wifi; delete c.remote.dock_screen; } // newer than Phase 1: the live camera's address (22 Dec), the Wi-Fi move and the docked screen (23 Dec)
   if (c.tv) { delete c.tv.keys; delete c.tv.routes; delete c.tv.entity; }
   for (const s of c.house_scenes ?? []) s.steps = s.steps.filter((x) => x.do !== 'ir');
   const out = path.join(dir, 'config.yaml');
