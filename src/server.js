@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS } from './config.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
-import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
+import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
@@ -65,7 +65,7 @@ const admin = createAdmin({
       config: basename(configPath())
     };
   },
-  setRadio: radioSet, setDock: dockSet, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
+  setRadio: radioSet, setDock: dockSet, setMode, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();

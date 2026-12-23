@@ -34,6 +34,18 @@ if (CASE === 'bad-url') {
   await wait(100);
   out({ ok: true, answers });
 }
+if (CASE === 'no-brain-loop') {
+  // round 1, item 1: no usable brain address (empty, loopback) or a request this server sent itself is never relayed
+  const brain = await mod('brain.js');
+  const srv = http.createServer(brain.handle);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  const get = (extra = '') => raw(port, `GET /projects/home/tr2/gui_xml HTTP/1.1\r\nHost: a\r\n${extra}\r\n`);
+  const first = await get();
+  const second = await get();
+  const hop = await get('x-neeo-brain-hop: 1\r\n');
+  out({ ok: true, unusable: brain.brainUnusable(), first, second, hop });
+}
 if (CASE === 'udp-send-error') {
   // prod passing the remote on to a host whose name does not resolve: the send fails asynchronously
   writeFileSync(brainFile('upstream'), 'no-such-host.invalid\n');

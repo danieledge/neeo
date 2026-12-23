@@ -377,3 +377,22 @@ test('admin: the viewer is behind the same login: its API needs the cookie, a PO
   const none = await start();
   try { await none.login(); assert.equal((await none.req('/admin/api/viewer/gui')).status, 404, 'no viewer in this server'); } finally { none.close(); }
 });
+
+test('brainguard: empty, loopback and own-interface addresses are no brain (round 1, item 1)', async () => {
+  const { brainProblem } = await import('../src/brainguard.js');
+  const ifaces = { eth0: [{ address: '192.0.2.20', family: 'IPv4', internal: false }] };
+  for (const bad of ['', null, undefined, '127.0.0.1', '0.0.0.0', 'localhost', '192.0.2.20', '::ffff:192.0.2.20']) assert.ok(brainProblem(bad, ifaces), `${bad} refused`);
+  assert.equal(brainProblem('192.0.2.30', ifaces), null);
+});
+
+test('admin: the mode control goes through the switch route; a refusal is a 409 with its reason', async () => {
+  const modes = [];
+  const a = await start({ setMode: (m) => { if (m === 'standalone') throw new Error('not captured yet'); modes.push(m); } });
+  try {
+    await a.login();
+    assert.equal((await a.req('/admin/api/switch', { body: { mode: 'ours' } })).status, 200);
+    const bad = await a.req('/admin/api/switch', { body: { mode: 'standalone' } });
+    assert.equal(bad.status, 409); assert.match(bad.json.error, /not captured/);
+    assert.deepEqual(modes, ['ours']);
+  } finally { a.close(); }
+});

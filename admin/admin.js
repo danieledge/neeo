@@ -152,8 +152,15 @@ async function viewStatus(main) {
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Brain'), h('p', { class: 'big' }, mode),
         h('dl', { class: 'kv' },
           h('dt', {}, 'Hardware brain'), h('dd', {}, b.standalone ? 'not used (no brain needed after pairing)' : b.brainIp || 'not set (brain.ip)'),
+          b.brainProblem ? [h('dt', {}, 'Problem'), h('dd', { style: 'color:#ff6b6b;font-weight:600' }, `Hardware brain: ${b.brainProblem}: the remote cannot be served. Set brain.ip (Config) to the hardware brain, not this server, or switch to Standalone below.`)] : null,
+          b.standaloneProblem ? [h('dt', {}, 'Problem'), h('dd', { style: 'color:#ff6b6b;font-weight:600' }, `Standalone is on but ${b.standaloneProblem}.`)] : null,
           b.upstream ? [h('dt', {}, 'Passing on to'), h('dd', {}, b.upstream)] : null,
           h('dt', {}, 'Config file'), h('dd', { class: 'mono' }, s.config ?? ''))),
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Mode'),
+        h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px' }, 'Relay: the brain\'s own screens. Our screens: ours, still through the brain. Standalone: ours, no brain at all (needs the brain\'s interface captured first: pair, run once in "our screens", then standalone).'),
+        h('div', { class: 'row wrap' }, ...[['relay', 'Relay'], ['ours', 'Our screens'], ['standalone', 'Standalone']].map(([m, label]) =>
+          h('button', { class: (b.standalone ? 'standalone' : b.mode === 'ours' ? 'ours' : b.mode) === m ? 'ab primary' : 'ab', disabled: (b.standalone ? 'standalone' : b.mode) === m,
+            onclick: async () => { const r = await api('/admin/api/switch', { mode: m }); toast(r.ok ? `Mode: ${label}. The remote reloads at its next poll.` : r.error, !r.ok); draw(); } }, label)))),
       h('section', { class: pollFresh ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote'),
         h('p', { class: pollFresh ? 'big amber' : 'big' }, b.lastPoll ? `Polled ${ago(b.lastPoll)}` : 'Not seen yet'),
         h('dl', { class: 'kv' },
@@ -607,8 +614,8 @@ function drawPreview(scr, m) {
 // ── Pairing ──────────────────────────────────────────────────────────
 async function viewPair(main) {
   const st = await api('/admin/api/status');
-  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
-  const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp ?? '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
   const result = h('p', { class: 'result', role: 'status' });
   const send = h('button', { class: 'ab primary', onclick: async () => {
     send.disabled = true; result.className = 'result'; result.textContent = 'Asking the brain…';
@@ -632,20 +639,21 @@ async function viewPair(main) {
         result,
         h('p', { class: 'muted', style: 'font-size:13px' }, 'It sends overrideBrainHost to the brain; the brain answers WITH_GREAT_POWER_COMES_GREAT_RESPONSIBILITY. To undo it later, send the brain its own address.')),
       step('Make the remote pair again', h('ol', {},
-        h('li', {}, 'Unplug the brain. Press keys on the remote until it says it is reconnecting. (If the remote already talks to a server like this one, stop that server too, or it keeps answering over Wi-Fi.)'),
+        h('li', {}, 'Stop any other server that answers this remote, or unplug the brain, and press keys on the remote until it says it is reconnecting.'),
         h('li', {}, 'Plug the brain back in and wait about a minute, until it answers again.'),
-        h('li', {}, 'Send the address again with the button above: the brain forgets it when it restarts.'),
-        h('li', {}, 'On the remote, open the "can\'t communicate with brain" screen (tap a tile on the cached home screen), choose Change brain, then Pair, holding the remote next to the brain.'))),
+        h('li', {}, 'Send the address again with the button above: the brain forgets it when it restarts (and after every brain restart).'),
+        h('li', {}, 'On the remote, open the "can\'t communicate with brain" screen (tap a tile on the cached home screen) and choose CHANGE BRAIN.'),
+        h('li', {}, 'Press the brain\'s top button for about a second, then choose PAIR on the remote, holding it next to the brain.'))),
       step('Watch for the remote', h('p', { class: 'muted' }, 'Requests from anything but this machine, newest first. The remote is pointed here once it asks for gui_xml.'), seen),
       step('After pairing', h('ul', {},
         h('li', {}, 'On its first start against the brain this server keeps the brain\'s interface files; after that the brain is only needed to pair again.'),
-        h('li', {}, `Now: ${st.brain?.standalone ? 'standalone (no brain needed)' : 'relaying through the brain'}. Standalone is data/brain/standalone = on (see the README).`)))));
+        h('li', {}, `Now: ${st.brain?.standalone ? 'standalone (no brain needed)' : 'relaying through the brain'}. To show our screens or go standalone, use the Mode card on Status.`)))));
   const draw = async () => {
     const s = await api('/admin/api/status');
     const list = s.brain?.seen ?? [];
     const hit = list.find((x) => x.what === 'gui_xml' || x.what === 'guidata');
     seen.replaceChildren(
-      hit ? h('p', { class: 'okline' }, ico('circle-check', 18), `Remote seen at ${clock(hit.at)} from ${hit.ip}`) : h('p', { class: 'muted' }, 'Nothing has asked for this server\'s screens yet.'),
+      hit ? h('p', { class: 'okline' }, ico('circle-check', 18), `Remote seen at ${clock(hit.at)} from ${hit.ip}. Next: choose "Our screens" on the Status page's Mode card.`) : h('p', { class: 'muted' }, 'Nothing has asked for this server\'s screens yet.'),
       ...list.slice(0, 8).map((x) => h('div', { class: 'line' }, h('span', { class: 'num muted' }, clock(x.at)), h('span', { class: 'num' }, x.ip), h('span', {}, `${x.what}${x.n > 1 ? ` ×${x.n}` : ''}`))));
   };
   await draw();

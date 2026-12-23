@@ -30,6 +30,23 @@ test('a request target new URL() cannot read is answered 400, and the server liv
   assert.match(health, /^HTTP\/1\.1 200/, 'the health check answers on :3000');
 });
 
+test('no usable brain address: gui_xml is answered 503 at once, never relayed to itself (round 1, item 1)', () => {
+  for (const ip of ['', '127.0.0.1']) {
+    const r = relCase('no-brain-loop', { extra: { NEEO_BRAIN_IP: ip } });
+    assert.equal(r.crashed, undefined, r.crashed);
+    assert.ok(r.unusable, `brain.ip "${ip}" is refused`);
+    assert.match(r.first, /^HTTP\/1\.1 503/);
+    assert.match(r.second, /^HTTP\/1\.1 503/);
+  }
+});
+
+test('a request that carries the brain-hop header is refused, not relayed again', () => {
+  const r = relCase('no-brain-loop', { extra: { NEEO_BRAIN_IP: '192.0.2.77' } });
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.equal(r.unusable, null);
+  assert.match(r.hop, /^HTTP\/1\.1 503/);
+});
+
 test('UDP: a send that fails (upstream name does not resolve) is logged, not a crash', () => {
   const r = relCase('udp-send-error');
   assert.equal(r.crashed, undefined, r.crashed);

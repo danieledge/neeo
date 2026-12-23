@@ -5,7 +5,7 @@
 //   POST /admin/api/logout
 //   ... everything below needs the session cookie, and every POST the page's own Origin and a JSON body:
 //   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
-//   POST /admin/api/switch       { radio | dock | fwauto: true / false }   POST /admin/api/reload   (the remote reloads)
+//   POST /admin/api/switch       { radio | dock | fwauto: true / false } or { mode: relay | ours | standalone }   POST /admin/api/reload   (the remote reloads)
 //   POST /admin/api/firmware-installed   the downloaded firmware was installed (bootloader menu OK): it now runs
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
 //   POST /admin/api/check        { config | text } -> problems by path
@@ -175,7 +175,11 @@ export function createAdmin(deps) {
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
       else if (typeof b.fwauto === 'boolean' && deps.setFwAuto) deps.setFwAuto(b.fwauto);
-      else throw new HttpError(400, 'give radio, dock or fwauto: true / false');
+      else if (typeof b.mode === 'string' && deps.setMode) {
+        try { deps.setMode(b.mode); } catch (e) { throw new HttpError(409, e.message); }
+        return { ok: true };
+      }
+      else throw new HttpError(400, 'give radio, dock or fwauto: true / false, or mode: relay, ours or standalone');
       deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : 'dock' in b ? `dock awake ${b.dock ? 'on' : 'off'}` : `firmware installs by itself ${b.fwauto ? 'on' : 'off'}`}`);
       return { ok: true };
     },
@@ -254,7 +258,7 @@ export function createAdmin(deps) {
     'GET /admin/api/players': () => ({ players: (deps.maPlayers?.() ?? []).slice(0, 200) }),
     'POST /admin/api/pair': async (b) => {
       const serverIp = b.serverIp ?? deps.publicHost;
-      if (!IPV4.test(String(b.brainIp ?? ''))) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.20');
+      if (!IPV4.test(String(b.brainIp ?? ''))) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.30');
       if (!IPV4.test(String(serverIp ?? ''))) throw new HttpError(400, 'this server\'s address must be an IPv4 address');
       if (Date.now() - lastPair < 3000) throw new HttpError(429, 'one at a time: wait a few seconds');
       lastPair = Date.now();
