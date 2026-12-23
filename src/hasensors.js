@@ -287,7 +287,11 @@ export function firmwareText(build, version) {
 /** Start publishing, when the config and the environment say so. Returns the publisher, or null (off). */
 let sensorsState = { on: false, why: 'not started' };
 /** What the setup page shows (round 1, item 7): is the MQTT publisher running, and if not, why. */
-export const haSensorsStatus = () => ({ ...sensorsState });
+let sensorsPub = null, sensorsErr = null;
+// round 2, item 6: on = the publisher runs; connected = the broker took it (its login and address are right); error = what it said last
+export const haSensorsStatus = () => ({ ...sensorsState, connected: sensorsState.on ? !!sensorsPub?.connected : false, error: sensorsState.on && !sensorsPub?.connected ? sensorsErr : null });
+/** start threw (a missing module, say): the setup page says so instead of "not started" for good. */
+export const haSensorsFailed = (why) => { sensorsState = { on: false, why: `did not start: ${why}` }; };
 export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed, state, log = (l) => console.log(`[ha-sensors] ${l}`), idFile = null, mqttConnect = null, eventSink = haEvents }) {
   const off = (why) => { sensorsState = { on: false, why }; log(`off: ${why}`); return null; };
   const host = env.MQTT_HOST || '';
@@ -303,10 +307,13 @@ export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed
   let id = FIXED_ID;
   if (idFile) try { id = JSON.parse(readFileSync(idFile, 'utf8')).id || FIXED_ID; } catch { /* none yet */ }
   const connect = mqttConnect ?? (await import('mqtt')).default.connect;
+  sensorsErr = null;
   const pub = createRemoteSensors({
-    events: cfg.events ?? [], prefix: cfg.prefix, discoveryPrefix: cfg.discoveryPrefix, id, log,
+    events: cfg.events ?? [], prefix: cfg.prefix, discoveryPrefix: cfg.discoveryPrefix, id,
+    log: (l) => { if (/^broker: /.test(l)) sensorsErr = l.slice(8); else if (l === 'connected') sensorsErr = null; log(l); },
     connect: (opts) => connect(`mqtt://${host}:${port}`, { ...opts, ...(user ? { username: user, password: pass } : {}), clientId: `neeo-brain-${id}-${Math.floor(Date.now() / 1000)}`, connectTimeout: 10_000 })
   }).start();
+  sensorsPub = pub;
   eventSink.attach(pub);
   feed.attach(pub, (next) => { if (pub.setId(next) && idFile) try { writeAtomic(idFile, JSON.stringify({ id: next })); } catch { /* read-only */ } }, state);
   setInterval(feed.tick, 5000).unref();

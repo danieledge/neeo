@@ -186,7 +186,7 @@ async function viewStatus(main) {
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
         h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used')),
         s.live?.missing ? h('div', { class: 'row wrap' }, h('span', {}, 'Live camera'), h('span', { class: 'pill plain' }, `Off: ${s.live.missing}`)) : null,
-        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill ${s.mqtt.on ? 'good' : 'plain'}`, title: s.mqtt.why }, s.mqtt.on ? 'Publishing' : `Off: ${s.mqtt.why}`)) : null),
+        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill ${s.mqtt.on && s.mqtt.connected ? 'good' : 'plain'}`, title: s.mqtt.why }, !s.mqtt.on ? `Off: ${s.mqtt.why}` : s.mqtt.connected ? 'Publishing' : `Not connected to the broker${s.mqtt.error ? `: ${s.mqtt.error}` : ' (yet)'}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7). Leave it on while the hardware brain is still in use.', 'radio', s.switches.radio, 7),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),

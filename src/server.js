@@ -26,7 +26,7 @@ import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 import { library as maLibrary, favourites as maFavourites } from './ma.js';
-import { startHaSensors, haSensorsStatus, firmwareText } from './hasensors.js';
+import { startHaSensors, haSensorsStatus, haSensorsFailed, firmwareText } from './hasensors.js';
 import { createViewerSession } from './viewer/session.js';
 import { createViewerApi } from './viewer/api.js';
 
@@ -125,6 +125,6 @@ startBrain();
 startHaSensors({
   cfg: HA_SENSORS, idFile: join(BRAIN_DIR, 'ha-sensors.json'),
   state: () => { const f = fwAuto.state(); return { screen: uiCurrent(), dockAwake: dockAwake(), fwDocked: f.docked, firmware: firmwareText(readText(join(BRAIN_DIR, 'fw-running')), f.running), lastPoll: brainStatus().lastPoll }; }
-}).catch((e) => console.warn('[ha-sensors] not started:', e.message));
+}).catch((e) => { haSensorsFailed(e.message); console.warn('[ha-sensors] not started:', e.message); });
 startMusic().catch((e) => console.warn('[ma] start', e.message));
 server.listen(PORT, '0.0.0.0', () => console.log(`[neeo] listening on :${PORT}  setup: http://localhost:${PORT}/admin/  viewer: http://localhost:${PORT}/admin/viewer/${admin.auth.enabled ? '' : ' (both disabled: NEEO_ADMIN_TOKEN not set)'}`));
