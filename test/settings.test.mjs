@@ -1,6 +1,6 @@
 // npm test     The remote's Settings screen (src/ui/settings.js) and the choices behind it (src/remoteprefs.js): the dock
 // mode's three modes, its default and the migration from the old dock-awake switch, firmware below v18, the stall hold,
-// appConfig per mode (src/dock.js dockAppConfig), the camera picture and theme choices, the Firmware and Problems
+// appConfig per mode (src/dock.js dockAppConfig), the camera picture and theme choices, the Firmware (status only) and Problems
 // rows, the setup page's routes and Home Assistant's Dock mode sensor, and the Settings screen in our gui_xml.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createDockMode, dockModeDefault, dockModesFor, nextDockMode, dockModeText, nextLive, nextTheme, livePresetChosen, livePresetSet, themeChoice, themeChoiceSet } from '../src/remoteprefs.js';
 import { dockAppConfig, dockHeld, dockHold, dockRelease } from '../src/dock.js';
 import { livePrefs } from '../src/live.js';
-import { settingsScreen, settingsState, setSettingsDeps, SETTINGS_ROWS, SETTINGS_START, FW_CONFIRM_MS } from '../src/ui/settings.js';
+import { settingsScreen, settingsState, setSettingsDeps, SETTINGS_ROWS, SETTINGS_START } from '../src/ui/settings.js';
 import { ENTITIES } from '../src/hasensors.js';
 import { whatsOff } from '../src/statusoff.js';
 import { execFileSync } from 'node:child_process';
@@ -174,36 +174,29 @@ test('theme: Auto -> Day -> Night, stored; a bad file is Auto', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Settings: the Firmware row needs two OKs within 10 s; Problems shows the last alert and OK clears it', () => {
-  const confirmed = [], cleared = [], lines = [];
+test('Settings: the Firmware row is status only (no action of the remote confirms an install); Problems shows the last alert and OK clears it', () => {
+  const cleared = [], lines = [];
   let alerts = [{ key: 'fatal', title: 'crashed', text: 'x', since: Date.parse('2026-12-23T18:00:00Z') }, { key: 'stall', title: 'stopped polling', text: 'y', since: Date.parse('2026-12-23T20:07:00Z') }];
   let fw = { running: 'v18', ready: 'v19', coming: null };
-  setSettingsDeps({ fw: () => fw, fwConfirm: () => { confirmed.push(fw.ready); const w = fw.ready; fw = { running: 'v18', ready: null, coming: w }; return w; },
-    alerts: () => alerts, clearAlert: (k) => { cleared.push(k); alerts = alerts.filter((a) => a.key !== k); } });
+  // a confirm given here anyway (an old brain.js) must never be called
+  let confirms = 0;
+  setSettingsDeps({ fw: () => fw, fwConfirm: () => { confirms++; return fw.ready; }, alerts: () => alerts, clearAlert: (k) => { cleared.push(k); alerts = alerts.filter((a) => a.key !== k); } });
   const grid = (n, cols, x0, y0, w, h, gx, gy) => Array.from({ length: n }, (_, i) => ({ x: x0, y: y0 + i * (h + gy), w, h }));
-  const S = { stack: [], theme: 'night' };
+  const S = { stack: [{ name: 'settings', k: SETTINGS_ROWS.indexOf('fw') }], theme: 'night' };
   const set = settingsScreen({ P: 16, TA: (id) => `TriggerAction('${id}')`, GO: (id, d = 1) => `ChangeScreen('${id}',${d})`, S, HOME: { homeRow: (y, w, g, name, state, on) => [`${name}|${state}|${on}`] },
     nb: () => '', foot: (t) => `foot:${t}`, withNative: () => true, VOLKEYS: {}, grid, logger: (l) => lines.push(l), radioOn: () => false, radioSet: () => {} });
-  const st = () => settingsState({ radioOn: () => false, themeLocked: 'night', fwArmed: null });
-  assert.equal(st().fw.state, 'v19 ready: Install');
-  assert.equal(st().fw.on, true);
+  const st = () => settingsState({ radioOn: () => false, themeLocked: 'night' });
+  assert.deepEqual([st().fw.state, st().fw.on], ['v19 ready', true]);
+  assert.match(st().fw.hint, /setup page: Status, Install v19/);
   assert.match(st().problems.state, /^Stopped polling \d\d:\d\d$/, 'the latest alert, with its time');
   const fwRow = SETTINGS_ROWS.indexOf('fw'), probRow = SETTINGS_ROWS.indexOf('problems');
-  set.action(fwRow);
-  assert.deepEqual(confirmed, [], 'one OK only arms it');
-  assert.ok(set.screen.live().some((x) => x === 'Firmware|OK again: install v19|true'), 'the row asks for the second OK');
-  set.action(fwRow);
-  assert.deepEqual(confirmed, ['v19']);
+  // the remote's actions come over UDP (forgeable): any number of OKs, in any order, confirm nothing
+  for (let i = 0; i < 5; i++) set.action(fwRow);
+  assert.equal(confirms, 0, 'no install confirmed from the remote');
+  assert.ok(set.screen.live().includes('Firmware|v19 ready|true'));
+  assert.match(set.screen.live().at(-1), /^foot:Install it from the setup page/);
+  fw = { running: 'v18', ready: null, coming: 'v19' };
   assert.equal(st().fw.state, 'v19 installs on the dock');
-  // a second OK after the window: armed again, not confirmed
-  fw = { running: 'v18', ready: 'v20', coming: null };
-  const realNow = Date.now;
-  try {
-    set.action(fwRow);
-    Date.now = () => realNow() + FW_CONFIRM_MS + 1;
-    set.action(fwRow);
-    assert.deepEqual(confirmed, ['v19'], 'too late: only armed again');
-  } finally { Date.now = realNow; }
   set.action(probRow);
   assert.deepEqual(cleared.sort(), ['fatal', 'stall']);
   assert.equal(st().problems.state, 'None');
@@ -211,7 +204,7 @@ test('Settings: the Firmware row needs two OKs within 10 s; Problems shows the l
   assert.equal(st().fw.state, 'v18, up to date');
   fw = { running: 'stock', ready: null, coming: null };
   assert.equal(st().fw.state, 'Stock, up to date');
-  setSettingsDeps({ fw: () => ({ running: null, ready: null, coming: null }), fwConfirm: () => null, alerts: () => [], clearAlert: () => {} });
+  setSettingsDeps({ fw: () => ({ running: null, ready: null, coming: null }), alerts: () => [], clearAlert: () => {} });
 });
 
 test('Settings: the screen: id settings, eight rows, starts on Dock, Reload and About act on the remote itself', () => {

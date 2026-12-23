@@ -9,10 +9,15 @@
 //   Camera picture  Tiny -> Smooth -> Balanced -> Sharp (src/live.js presets): applies at once. An option word in
 //                   ui-options wins, and the row says so.
 //   Theme           Auto -> Day -> Night.
-//   Firmware        "v18, up to date", or "v19 ready: Install": OK, then OK again within 10 s, confirms the install
-//                   (brain.js fwAutoConfirm, the setup page's "Install vN"); it then installs on the dock by itself.
+//   Firmware        "v18, up to date", "v19 installs on the dock", or "v19 ready" with the foot saying to install it
+//                   from the setup page. Status only (23 Dec security review): the remote's TriggerAction reaches us as
+//                   a UDP datagram (remote.log: every action, none over HTTP), whose source anyone on the LAN can
+//                   forge, so no action of the remote's may confirm a firmware install. Status's "Install vN" does,
+//                   behind the setup page's login.
 //   Problems        The last stall or crash alert (src/alerts.js) and when, or "None". OK clears it (and, for the stall,
-//                   the docked screen's hold).
+//                   the docked screen's hold). Accepted over the same unauthenticated channel as every other action
+//                   (lights, the TV, the old radio and dock switches): at worst a forged one hides a notice until the
+//                   next stall, or lets the docked screen back after a freeze.
 //   About           The brain's About screen as ui.js makes it (systeminfo).
 // What the remote reads only with a gui_xml (the dock's appConfig, neeolink, the theme) is stored at once and shown as
 // chosen, with "on reload": one Reload applies them all, rather than a reload a press (each one takes the remote out of
@@ -27,26 +32,25 @@ import { dockMode, dockModeText, livePresetChosen, livePresetSet, nextLive, them
 
 export const SETTINGS_ROWS = ['reload', 'dock', 'radio', 'live', 'theme', 'fw', 'problems', 'about'];
 export const SETTINGS_START = 1;   // the Dock row: a stray OK on opening never reloads
-export const FW_CONFIRM_MS = 10_000;
 const ROW_H = 72, GAP = 8;
 const cap1 = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-// What brain.js knows (the firmware on offer and its confirmation, the alerts): set once by brain.js, shared by the
-// remote's ui.js and the viewer's copy. fw() -> { running: 'v18' | 'stock' | null, ready: word waiting for a confirm
-// or null, coming: word that installs by itself or null }; fwConfirm() -> the word confirmed or null; alerts() -> the
-// active alerts ({ key, title, text, since }); clearAlert(key, why).
-let DEPS = { fw: () => ({ running: null, ready: null, coming: null }), fwConfirm: () => null, alerts: () => [], clearAlert: () => {} };
+// What brain.js knows (the firmware on offer, the alerts): set once by brain.js, shared by the remote's ui.js and the
+// viewer's copy. fw() -> { running: 'v18' | 'stock' | null, ready: word waiting for its Install on the setup page or
+// null, coming: word that installs by itself or null }; alerts() -> the active alerts ({ key, title, text, since });
+// clearAlert(key, why). Deliberately no way to confirm an install from here (see Firmware above).
+let DEPS = { fw: () => ({ running: null, ready: null, coming: null }), alerts: () => [], clearAlert: () => {} };
 export const setSettingsDeps = (d) => { DEPS = { ...DEPS, ...d }; };
 
 /** The rows' words now: { key: { name, state, on, hint } } (state as the row shows it; on = the amber bar). */
-export function settingsState({ radioOn, themeLocked = 'night', fwArmed = null, now = Date.now() } = {}) {
+export function settingsState({ radioOn, themeLocked = 'night' } = {}) {
   const dm = dockMode.state();
   const pend = (p) => (p ? ', on reload' : ''); // (a middle dot becomes a dash on the remote: asc)
   const radio = radioOn(), radioPend = radioApplied() != null && radioApplied() !== radio;
   const lp = livePrefs(), chosen = livePresetChosen(), byWord = lp.from === 'ui-options';
   const liveName = lp.name.replace(/\*$/, '');
   const tc = themeChoice(), want = tc === 'auto' ? (ha.connected ? theme().name : themeLocked) : tc, themePend = want !== themeLocked;
-  const f = DEPS.fw(), armed = fwArmed && now - fwArmed.at < FW_CONFIRM_MS && fwArmed.word === f.ready;
+  const f = DEPS.fw();
   const al = [...DEPS.alerts()].sort((a, b) => b.since - a.since)[0];
   const at = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TIMEZONE });
   const waiting = [dm.pending, radioPend, themePend].filter(Boolean).length;
@@ -58,8 +62,8 @@ export function settingsState({ radioOn, themeLocked = 'night', fwArmed = null, 
     live: { name: 'Camera picture', state: byWord ? `${cap1(liveName)} (option)` : cap1(liveName), on: false,
       hint: byWord ? 'Set by an option word in ui-options: it wins' : chosen ? 'Live picture: smaller is steadier. Applies at once' : 'Live picture: smaller is steadier (from the config)' },
     theme: { name: 'Theme', state: (tc === 'auto' ? `Auto (${themeLocked === 'day' ? 'day' : 'night'})` : cap1(tc)) + pend(themePend), on: false, hint: 'Auto follows the sun' },
-    fw: { name: 'Firmware', state: armed ? `OK again: install ${f.ready}` : f.ready ? `${f.ready} ready: Install` : f.coming ? `${f.coming} installs on the dock` : `${f.running && f.running !== 'stock' ? f.running : 'Stock'}, up to date`,
-      on: !!f.ready, hint: armed ? 'It installs on the dock, then restarts' : f.ready ? 'OK twice: install it on the dock' : '' },
+    fw: { name: 'Firmware', state: f.ready ? `${f.ready} ready` : f.coming ? `${f.coming} installs on the dock` : `${f.running && f.running !== 'stock' ? f.running : 'Stock'}, up to date`,
+      on: !!f.ready, hint: f.ready ? `Install it from the setup page: Status, Install ${f.ready}` : f.coming ? 'It installs while the remote sleeps on its dock' : '' },
     problems: { name: 'Problems', state: al ? `${cap1(al.title)} ${at(al.since)}` : 'None', on: !!al, hint: al ? 'OK: clear it' : '' },
     about: { name: 'About', state: '', on: false, hint: '' }
   };
@@ -71,8 +75,7 @@ export function settingsScreen(k) {
   const ROWS = grid(SETTINGS_ROWS.length, 1, P, 8, 448, ROW_H, 0, GAP);
   const GLYPH = { reload: 'refresh', dock: 'home', radio: 'playing', live: 'camera', theme: 'sun', fw: 'cog', problems: 'bellring', about: 'apps' };
   const click = (key) => (key === 'reload' ? 'ReloadGUI()' : key === 'about' ? GO('systeminfo', 1) : TA(`zzset.ok.${SETTINGS_ROWS.indexOf(key)}`));
-  let fwArmed = null;
-  const now = () => settingsState({ radioOn, themeLocked: S.theme, fwArmed });
+  const now = () => settingsState({ radioOn, themeLocked: S.theme });
 
   const screen = {
     title: 'Settings', sid: 'settings', parent: ['home', 0], start: SETTINGS_START,
@@ -104,16 +107,7 @@ export function settingsScreen(k) {
       return true;
     }
     if (key === 'theme') { const t = themeChoiceSet(nextTheme(themeChoice())); logger(`settings: theme ${t} (on reload)`); return true; }
-    if (key === 'fw') {
-      const f = DEPS.fw();
-      if (!f.ready) return true;
-      if (fwArmed && Date.now() - fwArmed.at < FW_CONFIRM_MS && fwArmed.word === f.ready) {
-        fwArmed = null;
-        const w = DEPS.fwConfirm();
-        logger(w ? `settings: firmware ${w} confirmed on the remote: it installs on the dock by itself` : 'settings: nothing waiting for a confirmation');
-      } else { fwArmed = { at: Date.now(), word: f.ready }; logger(`settings: firmware ${f.ready}: OK again within ${FW_CONFIRM_MS / 1000} s to install`); }
-      return true;
-    }
+    if (key === 'fw') { logger('settings: Firmware is status only on the remote (its actions come over UDP): install from the setup page'); return true; }
     if (key === 'problems') {
       for (const a of DEPS.alerts()) {
         DEPS.clearAlert(a.key, 'cleared on the remote (Settings)');

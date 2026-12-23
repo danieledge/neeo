@@ -459,8 +459,8 @@ watchDock({ cfg: () => dockMode.cfgFor(dockMode.applied() ?? dockMode.mode()), f
 export const DOCK_STALL_WINDOW_MS = 10 * 60_000;
 // src/alerts.js: the stall and the remote's own crash reports go to the log, Pushover, the Status page and HA
 export const alerts = createAlerts({ log: (l) => log(l), onChange: (list) => remoteFeed.problems(list) });
-// 23 Dec: the remote's Settings screen (src/ui/settings.js): its Firmware row (the same confirmation as Status's
-// "Install vN") and its Problems row (these alerts)
+// 23 Dec: the remote's Settings screen (src/ui/settings.js): its Firmware row (status only: the remote's actions come
+// over UDP, so none may confirm an install; Status's "Install vN" does) and its Problems row (these alerts)
 setSettingsDeps({
   fw: () => {
     let running = null; try { running = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim() || null; } catch { /* not known */ }
@@ -469,7 +469,6 @@ setSettingsDeps({
     const coming = !ready && word && word !== running && o.want !== fwAuto.state().running && fwAutoMode() !== 'off' ? word : null;
     return { running, ready, coming };
   },
-  fwConfirm: () => fwAutoConfirm(),
   alerts: () => alerts.list(),
   clearAlert: (key, why) => alerts.clear(key, why)
 });
