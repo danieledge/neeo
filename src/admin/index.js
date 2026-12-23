@@ -16,6 +16,9 @@
 //   GET  /admin/api/players      Music Assistant players (ids and names)
 //   POST /admin/api/pair         { brainIp, serverIp } -> overrideBrainHost on the brain (the only call to a brain)
 //   GET  /admin/api/logs?lines=  the end of data/brain/remote.log, cleaned (src/admin/logs.js)
+//   GET  /admin/viewer/          the viewer (static; admin/viewer/): draws what the server sends the remote
+//   ...  /admin/api/viewer/...   its API (src/viewer/api.js), behind the same login, Origin and JSON checks
+//   GET  /admin/sim/...          the Home preview's renderer and fonts (sim/draw.js, sim/screen.css; fixed files)
 // Security: KNOWLEDGE §13. Every answer is JSON or a fixed file; no request names a file; every JSON answer is
 // checked against the known secret values before it leaves (a match is a 500, never the secret).
 import { readFile } from 'node:fs/promises';
@@ -28,10 +31,20 @@ import { runPreview } from './preview.js';
 import { sendOverride, IPV4 } from './pair.js';
 import { tailLog } from './logs.js';
 import { describeSchema } from '../settings.js';
-import { lucideSet } from '../icons.js';
+import { lucideSet, ICONS } from '../icons.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
-const FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'] };
+const SIM = fileURLToPath(new URL('../../sim/', import.meta.url));
+const HTML = 'text/html; charset=utf-8', CSS = 'text/css; charset=utf-8', JS = 'text/javascript; charset=utf-8', WOFF = 'font/woff2';
+// every file the page may be served, by its path: no request names a file
+const FILES = {
+  '/admin/': ['index.html', HTML], '/admin/admin.css': ['admin.css', CSS], '/admin/admin.js': ['admin.js', JS],
+  '/admin/viewer/': ['viewer/index.html', HTML], '/admin/viewer/viewer.css': ['viewer/viewer.css', CSS], '/admin/viewer/viewer.js': ['viewer/viewer.js', JS],
+  '/admin/viewer/model.js': ['viewer/model.js', JS], '/admin/viewer/paint.js': ['viewer/paint.js', JS],
+  // the Home preview's renderer (the old simulator's, which is gone) and its fonts
+  '/admin/sim/draw.js': [`${SIM}draw.js`, JS], '/admin/sim/screen.css': [`${SIM}screen.css`, CSS],
+  ...Object.fromEntries(['bricolage-grotesque-latin-opsz-wght', 'geist-latin-wght-normal', 'geist-mono-latin-wght-normal'].map((f) => [`/admin/sim/fonts/${f}.woff2`, [`${SIM}fonts/${f}.woff2`, WOFF]]))
+};
 const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio'];
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
@@ -59,7 +72,7 @@ async function readBody(req, limit) {
  * deps (all injected, so the tests run it with fakes):
  *   token, configFile, brainDir, status(), setRadio(on), setDock(on), reloadRemote(), haStates() (array or null),
  *   haUrl, haToken, maPlayers(), fetch, log(line), uiOptions() (words), publicHost, supervised, restart(), secrets(),
- *   extraOrigins, now
+ *   extraOrigins, now, viewer (optional: src/viewer/api.js's { handle })
  */
 export function createAdmin(deps) {
   const auth = createAuth({ token: deps.token, extraOrigins: deps.extraOrigins ?? [], now: deps.now });
@@ -196,13 +209,15 @@ export function createAdmin(deps) {
     const p = url.pathname;
     try {
       if (p === '/admin') { res.writeHead(302, { Location: '/admin/' }).end(); return; }
+      if (p === '/admin/viewer') { res.writeHead(302, { Location: '/admin/viewer/' }).end(); return; }
       if (req.method === 'GET' && FILES[p]) {
         const [f, type] = FILES[p];
-        const buf = await readFile(join(WWW, f));
+        const buf = await readFile(f.startsWith('/') ? f : join(WWW, f));
         res.writeHead(200, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(buf);
         return;
       }
       if (req.method === 'GET' && p === '/admin/api/icons') return send(res, 200, icons);
+      if (req.method === 'GET' && p === '/admin/api/simicons') return send(res, 200, ICONS); // the Home preview's icon set
       if (req.method === 'GET' && p === '/admin/api/session') return send(res, 200, { enabled: auth.enabled, authed: auth.sessionOk(req.headers.cookie), why: auth.why, how: auth.enabled ? null : HOW_TO_ENABLE });
       if (!p.startsWith('/admin/api/')) return send(res, 404, { error: 'not found' });
       if (!auth.enabled) return send(res, 403, { error: `the admin page is disabled: ${auth.why}`, how: HOW_TO_ENABLE });
@@ -218,6 +233,10 @@ export function createAdmin(deps) {
       }
       if (req.method === 'POST' && p === '/admin/api/logout') return send(res, 200, { ok: true }, { 'Set-Cookie': auth.cookie(null, secure(req)) });
       if (!auth.sessionOk(req.headers.cookie)) return send(res, 401, { error: 'log in first' });
+      if (p.startsWith('/admin/api/viewer/')) {
+        if (!deps.viewer) return send(res, 404, { error: 'the viewer is not running in this server' });
+        return await deps.viewer.handle(req, res, url, { send, readBody });
+      }
       const fn = routes[`${req.method} ${p}`];
       if (!fn) return send(res, req.method === 'GET' || req.method === 'POST' ? 404 : 405, { error: 'not found' });
       const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' ? 256 * 1024 : 8 * 1024) : {};

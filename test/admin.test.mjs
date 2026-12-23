@@ -328,3 +328,29 @@ test('admin: "I\'ve installed it" records the downloaded firmware as running; no
     assert.equal((await a.req('/admin/api/firmware-installed', { body: {} })).status, 409);
   } finally { a.close(); }
 });
+
+test('admin: the viewer is behind the same login: its API needs the cookie, a POST the page\'s Origin; its page is static', async () => {
+  const seen = [];
+  const viewer = { handle: async (req, res, url, { send, readBody }) => { seen.push(`${req.method} ${url.pathname}`); if (req.method === 'POST') await readBody(req, 1024); return send(res, 200, { ok: true }); } };
+  const a = await start({ viewer });
+  try {
+    for (const p of ['/admin/api/viewer/gui', '/admin/api/viewer/poll', '/admin/api/viewer/pic/0123456789abcdef', '/admin/api/viewer/font/normal']) assert.equal((await a.req(p)).status, 401, p);
+    assert.equal((await a.req('/admin/api/viewer/action', { body: { id: 'zzh.ok', live: true } })).status, 401);
+    assert.deepEqual(seen, [], 'nothing reached the viewer without a login');
+    // the page itself holds no data: served to anyone, it asks for the login
+    const page = await a.req('/admin/viewer/');
+    assert.equal(page.status, 200); assert.match(page.text, /viewer\.js/);
+    for (const f of ['viewer.js', 'model.js', 'paint.js', 'viewer.css']) assert.equal((await a.req(`/admin/viewer/${f}`)).status, 200, f);
+    assert.equal((await a.req('/admin/viewer')).status, 200, 'redirected to the page');
+    assert.equal((await a.req('/admin/sim/draw.js')).status, 200, 'the Home preview\'s drawing code, under /admin');
+    assert.ok((await a.req('/admin/api/simicons')).json, 'the preview\'s icon set');
+    await a.login();
+    assert.equal((await a.req('/admin/api/viewer/gui')).status, 200);
+    assert.equal((await a.req('/admin/api/viewer/action', { body: { id: 'zzh.ok' }, origin: null })).status, 403, 'a POST without Origin');
+    assert.equal((await a.req('/admin/api/viewer/action', { body: { id: 'zzh.ok' }, origin: 'http://evil.example' })).status, 403, 'a POST from another page');
+    assert.equal((await a.req('/admin/api/viewer/action', { body: { id: 'zzh.ok' } })).status, 200);
+    assert.deepEqual(seen, ['GET /admin/api/viewer/gui', 'POST /admin/api/viewer/action']);
+  } finally { a.close(); }
+  const none = await start();
+  try { await none.login(); assert.equal((await none.req('/admin/api/viewer/gui')).status, 404, 'no viewer in this server'); } finally { none.close(); }
+});
