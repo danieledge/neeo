@@ -410,7 +410,7 @@ const STEP = {
       X.h('div', { class: 'wz-keyrow' },
         remotePic({ hi: ['power'], crop: 'keys', caption: '1. Hold POWER for 15 s' }),
         remotePic({ hi: ['power', 'mute'], crop: 'keys', caption: '2. POWER and MUTE together' }),
-        remotePic({ hi: ['ok'], crop: 'keys', caption: '3. OK (never MENU)' })))
+        remotePic({ hi: ['ok'], crop: 'keys', caption: '3. OK. Never MENU: it resets the remote and it must pair again' })))
   },
 
   wifi: {
