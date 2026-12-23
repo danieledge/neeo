@@ -293,6 +293,13 @@ function drawEdit() {
         : h('p', { class: 'muted' }, `${press === 'short' ? 'Short' : 'Long'} press: kept by Home (${press === 'short' ? 'it moves the focus' : 'the power-off question'}).`))));
   }
 }
+/** Round 2, item 7: under every event field, whether the event can reach Home Assistant now (MQTT). */
+const mqttHelp = (base = '') => {
+  const m = D.cfg?.mqtt;
+  const now = !m ? '' : !m.on ? `MQTT is off (${m.why}): this event goes nowhere.` : !m.connected ? `MQTT is on but not connected to the broker${m.error ? ` (${m.error})` : ''}: a press is lost until it is.` : 'MQTT is connected: a press reaches Home Assistant.';
+  return [base, now].filter(Boolean).join(' ');
+};
+
 /** A house scene's editor: name, key, glyph, event, screen after, failure policy, steps, entities used. */
 function sceneEditor(i) {
   const { h } = X;
@@ -307,7 +314,7 @@ function sceneEditor(i) {
     text('Name', sc.name, (v) => set('name', v), [...p, 'name']),
     text('Key (its id)', sc.key, (v) => { const to = v.trim(); if (!to || to === sc.key) return; if ((D.work.house_scenes ?? []).some((s) => s.key === to)) { X.toast(`${to} is taken`, true); drawEdit(); return; } renameSceneKey(D.work, sc.key, to); changed(); }, [...p, 'key']),
     glyphField(sc.icon ?? null, (v) => { set('icon', v); drawEdit(); }, [...p, 'icon']),
-    text('Event first (optional)', sc.event ?? '', (v) => set('event', v.trim()), [...p, 'event'], 'film_night', 'A Home Assistant device trigger, "NEEO Remote <name> pressed": lower case, digits, _.'),
+    text('Event first (optional)', sc.event ?? '', (v) => set('event', v.trim()), [...p, 'event'], 'film_night', mqttHelp('A Home Assistant device trigger, "NEEO Remote <name> pressed": lower case, digits, _.')),
     select('Then open', [['', 'Stay where it was'], ...Object.entries(d.screens)], sc.screen ?? '', (v) => set('screen', v), [...p, 'screen']),
     select('When a step fails', [['', 'Go on with the rest (default)'], ['stop', 'Stop at the next wait']], sc.on_error === 'stop' ? 'stop' : '', (v) => set('on_error', v || null), [...p, 'on_error']),
     h('section', { class: 'group' }, h('h3', {}, 'Steps'), h('p', { class: 'doc muted' }, 'In order. Steps between two waits run side by side where they do not touch the same thing (the TV before its app, one speaker\'s steps in turn).'),
@@ -330,7 +337,7 @@ function stepFields(st, p) {
   const d = D.cfg.designer, put = (k, v) => { if (v === '' || v == null) delete st[k]; else st[k] = v; changed({ redraw: false }); };
   switch (st.do) {
     case 'delay': return [num('Wait (ms)', st.ms, (v) => put('ms', v), [...p, 'ms'], 0, 60000)];
-    case 'event': return [text('Event name', st.name ?? '', (v) => put('name', v.trim()), [...p, 'name'], 'film_night')];
+    case 'event': return [text('Event name', st.name ?? '', (v) => put('name', v.trim()), [...p, 'name'], 'film_night', mqttHelp())];
     case 'builtin': return [select('Built-in', Object.entries(d.builtins), st.name, (v) => put('name', v), [...p, 'name'])];
     case 'ha': return [select('Action', d.haActions.map((a) => [a, a]), st.service, (v) => { put('service', v); drawEdit(); }, [...p, 'service']), entityField('Entity', st.entity, st.service?.split('.')[0], (v) => put('entity', v), [...p, 'entity'])];
     case 'tv': return [select('The TV', [['1', 'On'], ['0', 'Off']], st.on ? '1' : '0', (v) => put('on', v === '1'), [...p, 'on'])];
@@ -362,7 +369,7 @@ function pressEditor(a, put, p) {
   if (kind === 'builtin') box.append(select('Built-in', Object.entries(d.builtins), a.builtin, (v) => upd('builtin', v), [...p, 'builtin']));
   if (kind === 'screen') box.append(select('Screen', Object.entries(d.screens), a.screen, (v) => upd('screen', v), [...p, 'screen']));
   if (kind === 'scene') box.append(select('House scene', (D.work.house_scenes ?? []).map((s) => [s.key, s.name]), a.scene, (v) => upd('scene', v), [...p, 'scene']));
-  if (kind === 'event') box.append(text('Event name', a.event ?? '', (v) => upd('event', v.trim()), [...p, 'event'], 'menu_held', 'Home Assistant shows "NEEO Remote <name> pressed" as a device trigger.'));
+  if (kind === 'event') box.append(text('Event name', a.event ?? '', (v) => upd('event', v.trim()), [...p, 'event'], 'menu_held', mqttHelp('Home Assistant shows "NEEO Remote <name> pressed" as a device trigger.')));
   if (kind === 'action') {
     box.append(select('Action', d.haActions.map((x) => [x, x]), a.action, (v) => put({ action: v, entity: '' }), [...p, 'action']),
       entityField('Entity', a.entity ?? '', a.action?.split('.')[0], (v) => upd('entity', v), [...p, 'entity']));

@@ -132,6 +132,12 @@ export function createAdmin(deps) {
     const has = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v);
     if (has(raw.house_scenes) || has(raw.home_scene_row) || (raw.rooms ?? []).some((r) => has(r?.home_scene_row))) need('scenes', loaded.scenes, 'house_scenes / the scene row show nothing yet');
     if (has(raw.doorbell?.replies)) need('doorbell', loaded.doorbell, 'doorbell.replies are not shown');
+    // round 2, item 22: the doorbell's entities must exist in Home Assistant (checked only while it is connected)
+    const states = deps.haStates?.();
+    if (states && raw.doorbell) {
+      const ids = new Set(states.map((x) => x.entity_id));
+      for (const k of ['ring', 'camera', 'person']) if (raw.doorbell[k] && !ids.has(raw.doorbell[k])) out.push(`doorbell.${k}: ${raw.doorbell[k]} is not an entity in Home Assistant.`);
+    }
     const m = deps.mqtt?.();
     const ev = eventNames(raw);
     if (ev.length && m && !m.on) out.push(`events (${ev.slice(0, 4).join(', ')}${ev.length > 4 ? ', ...' : ''}) go nowhere: MQTT is off (${m.why}).`);
@@ -227,7 +233,7 @@ export function createAdmin(deps) {
       delete r.model.bgImg;
       return { ok: true, model: r.model };
     },
-    'GET /admin/api/designer': () => { const c = configNow(); return { file: c.file, format: c.format, config: c.config, parseError: c.parseError, problems: c.problems, effective: c.effective, hash: c.hash, schema, look: c.look, pendingApply, supervised: !!deps.supervised, designer: DESIGNER }; },
+    'GET /admin/api/designer': () => { const c = configNow(); return { file: c.file, format: c.format, config: c.config, parseError: c.parseError, problems: c.problems, effective: c.effective, hash: c.hash, schema, look: c.look, pendingApply, supervised: !!deps.supervised, designer: DESIGNER, mqtt: deps.mqtt?.() ?? null }; },
     'POST /admin/api/designer/preview': async (b) => {
       const { raw } = configFrom(b);
       const problems = checkConfig(raw);

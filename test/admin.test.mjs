@@ -269,6 +269,18 @@ test('admin: warnings follow the words the process loaded, name a restart pendin
   } finally { a.close(); }
 });
 
+test('admin: a doorbell entity Home Assistant does not have is warned about; the designer carries the MQTT state (round 2, items 7, 22)', async () => {
+  const a = await start({ mqtt: () => ({ on: true, connected: false, error: 'not authorised' }) });
+  try {
+    await a.login();
+    const cfg = { room: { name: 'Lounge' }, doorbell: { ring: 'sensor.nope_ring', camera: 'camera.door' } };
+    const r = (await a.req('/admin/api/check', { body: { config: cfg } })).json;
+    assert.deepEqual(r.problems, []);
+    assert.ok(r.warnings.some((w) => /doorbell\.ring: sensor\.nope_ring is not an entity/.test(w)) && !r.warnings.some((w) => /doorbell\.camera/.test(w)), r.warnings);
+    assert.equal((await a.req('/admin/api/designer')).json.mqtt.error, 'not authorised');
+  } finally { a.close(); }
+});
+
 test('admin: the log hides airkeys, tokens and auth headers, and leaves XML lines out', async () => {
   assert.equal(cleanLine('GET /projects/checkAirkey?airkey=0123abcd -> 200'), 'GET /projects/checkAirkey?airkey=… -> 200');
   assert.equal(cleanLine('req {"host":"x","authorization":"Bearer abc"}'), 'req {"host":"x","authorization":"…"}');
