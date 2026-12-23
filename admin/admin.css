@@ -67,6 +67,7 @@ code { font-size: 13px; color: var(--ink0); background: var(--surface2); padding
 .ab.icon { padding: 0; width: 34px; min-height: 34px; }
 .ab[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); background: var(--surface2); color: var(--ink1); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pill.wrap { height: auto; min-height: 26px; padding: 4px 10px; white-space: normal; max-width: 100%; }
 .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink2); }
 .pill.good { color: var(--good); } .pill.good::before { background: var(--good); }
 .pill.bad { color: var(--bad); } .pill.bad::before { background: var(--bad); }

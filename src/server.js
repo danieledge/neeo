@@ -78,7 +78,7 @@ const admin = createAdmin({
         words: uiLoaded(), dock: { enabled: !!REMOTE.dockScreen?.enabled }, fw: fwRunning() })
     };
   },
-  setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
+  fwRunning, setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();

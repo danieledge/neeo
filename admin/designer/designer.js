@@ -470,7 +470,7 @@ function glyphEl(name, size = 28) {
   const g = D.cfg.designer.glyphs.find((x) => x.name === name);
   const f = fontReady('ico28');
   if (g && f) paint(cv.getContext('2d'), [{ k: 'glyph', font: 'ico28', cp: g.cp, c: '#f5f1e8', x: (size - 29) / 2, y: (size - 29) / 2, w: 29, h: 29 }], new Map());
-  else if (name) { const ctx = cv.getContext('2d'); ctx.fillStyle = '#c9c5bc'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name.slice(0, 6), size / 2, size / 2 + 3); }
+  else if (name) { const ctx = cv.getContext('2d'); ctx.strokeStyle = '#8a867d'; ctx.strokeRect(3.5, 3.5, size - 7, size - 7); ctx.fillStyle = '#c9c5bc'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name[0].toUpperCase(), size / 2, size / 2 + 5); } // no font: a box with the initial; the full name is the tooltip (round 3, item 11)
   cv.title = name ?? 'its own glyph';
   return cv;
 }
@@ -481,7 +481,7 @@ function glyphField(value, set, path) {
     ...D.cfg.designer.glyphs.map((g) => h('button', { class: `gbtn${value === g.name ? ' on' : ''}`, role: 'option', 'aria-selected': String(value === g.name), 'aria-label': g.name, onclick: () => set(g.name) }, glyphEl(g.name))));
   draw();
   D.picker = draw;
-  return fieldWrap('Glyph', grid, path, 'Glyphs of the remote\'s own icon font. Colours follow the theme (a colour per widget is a later phase).');
+  return fieldWrap('Glyph', grid, path, `Glyphs of the remote's own icon font${fontReady('ico28') ? '' : ' (the pictures appear once a firmware image is in data/firmware: until then each shows its initial, and its name when you point at it)'}. Colours follow the theme (a colour per widget is a later phase).`);
 }
 
 // ── problems at their field ─────────────────────────────────────────

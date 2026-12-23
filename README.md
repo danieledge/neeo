@@ -108,7 +108,7 @@ Needs **Node 22 or later** (the built-in WebSocket). Credentials come from the e
 
 | Variable | For |
 |---|---|
-| `HA_URL`, `HA_TOKEN` | Home Assistant: its address (`http://homeassistant.local:8123`) and a long-lived access token (your HA profile > Security) |
+| `HA_URL`, `HA_TOKEN` | Home Assistant: its address (`http://192.168.1.10:8123`: an IP, because Alpine and Docker cannot always resolve `.local`) and a long-lived access token (your HA profile > Security) |
 | `MA_URL`, `MA_TOKEN` | optional, Music Assistant: the server (`http://host:8095`) and a token (Music Assistant settings > your user) |
 | `ATV_BRIDGE_URL` | optional, the author's pyatv bridge for the Apple TV (`ha-dash/tools/appletv/atv_bridge.py`, not in this repo: without it the Apple TV goes through Home Assistant) |
 | `NEEO_BRAIN_IP` | the hardware brain's address (or `brain.ip` in the config). Required unless standalone: it must not be this server's own address |
@@ -118,9 +118,10 @@ Needs **Node 22 or later** (the built-in WebSocket). Credentials come from the e
 | `WIFI_*_SSID`, `WIFI_*_PASSWORD` | optional, the networks `remote.wifi` names (firmware v17) |
 | `NEEO_STANDALONE=1` | standalone from the environment (cannot be switched off from the setup page) |
 
-The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`: copy
-`config.example.yaml`, which documents every field. The minimum is `room.name` and your entities. The server checks it at
-start and names any field that is wrong; without the file it stops.
+The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`. Without the file the
+server starts with a one-room config (`room: { name: Lounge }`, written to `data/config.yaml`) and Status says so; fill it in on the
+setup page, or copy `config.example.yaml`, which documents every field. The server checks the file at start and names any
+field that is wrong. The `data/` folder must be writable by the user running the server (the start says who when it is not).
 
 Flows are Home Assistant's: a scene button or a key can call one of a short list of Home Assistant actions
 (`scene.turn_on`, `script.turn_on`, `automation.trigger`, `button.press`, `input_button.press`, lights, switches), or
@@ -140,7 +141,7 @@ Without Docker you also need: the fonts in `deploy/fonts/` installed for fontcon
 
 ```bash
 mkdir -p data && chown 1000:1000 data            # the folder must be writable by NEEO_UID:NEEO_GID (default 1000:1000)
-cp config.example.yaml data/config.yaml           # and edit it
+# data/config.yaml is optional: without it the server writes a one-room one (or copy config.example.yaml there and edit it)
 cp deploy/neeo.env.example neeo.env && chmod 600 neeo.env   # HA_URL, HA_TOKEN, NEEO_BRAIN_IP, NEEO_ADMIN_TOKEN, ...
 docker compose -f deploy/compose.yml up -d --build
 ```
@@ -171,14 +172,14 @@ The newer screens are switched on by words in `data/brain/ui-options` (space or 
 
 ### Other settings the remote needs
 
-- **Brain radio** (Status): defaults to off (the author runs v7+ with no brain). What it does on stock firmware has not been tested here: it may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
+- **Brain radio** (Status): firmware v7 and later only; it defaults to off (the author runs v7+ with no brain). Stock firmware has no such switch (its radio is always on) and the page greys it: it cannot be turned on there, and the server refuses that too. On v7+, turning it off may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
 - **Install firmware by itself:** on by default; see the firmware section.
 
 ### The setup page
 
 `http://<server>:3210/admin/`: status (the mode control, the remote's last poll, firmware, Home Assistant, Music
 Assistant, MQTT and the live camera, and why any of them is off; the radio and dock switches; reload the remote), the config as forms with entity pickers (plus a raw YAML
-tab), the **Designer** for Home, scenes and keys (the older "Home screen" tab edits the same `home.rows`: prefer the Designer), the pairing steps, and the log. It is off until you give it a token:
+tab), the **Designer** for Home, scenes and keys, the pairing steps, and the log. It is off until you give it a token:
 
 | Variable | For |
 |---|---|

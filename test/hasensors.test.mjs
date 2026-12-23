@@ -189,7 +189,7 @@ test('off without the login, when switched off, and on the dev box unless asked;
   assert.match(logs.at(-1), /no broker: set MQTT_HOST/);
   assert.equal(await startHaSensors({ cfg: { ...cfg, enabled: false }, env: { NODE_ENV: 'production', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
   assert.equal(await startHaSensors({ cfg, env: { Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
-  assert.match(logs.at(-1), /NEEO_HA_SENSORS=1/);
+  assert.match(logs.at(-1), /set MQTT_HOST to the broker/);
   assert.equal(await startHaSensors({ cfg, env: { NODE_ENV: 'production', NEEO_HA_SENSORS: '0', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
   assert.equal(b.clients.length, 0, 'no connection was tried');
   const pub = await startHaSensors({ cfg, env: { NEEO_HA_SENSORS: '1', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'pw-example-31415', MQTT_HOST: 'broker.example', MQTT_PORT: '1884' }, log, feed, mqttConnect, state: () => ({ screen: 'np' }) });

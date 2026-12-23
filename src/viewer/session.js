@@ -119,7 +119,7 @@ export async function createViewerSession(deps) {
     },
     gui() {
       const xml = deps.gui(vui);
-      if (!xml) throw new Error('no gui_xml: there is no brain gui_xml on this machine yet, or ours did not build from it (see the server log)');
+      if (!xml) throw new Error('no gui_xml: there is no brain gui_xml on this machine yet. Pair the remote (Pair page), save brain.ip and restart, then run the remote once in "Our screens" (Status > Mode): the brain\'s interface is captured then. Or ours did not build from it (see the server log)');
       return { xml, theme: vui.uiTheme().name };
     },
     /** One TriggerAction id from the page. live: run it for real (one call). */

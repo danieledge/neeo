@@ -299,7 +299,7 @@ export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed
   const on = flag === '1' || (flag !== '0' && (env.NODE_ENV === 'production' || !!host));
   if (!cfg?.enabled) return off('ha_sensors.enabled is false');
   if (flag === '0') return off('NEEO_HA_SENSORS=0');
-  if (!on) return off('not enabled on this machine (set MQTT_HOST, or NEEO_HA_SENSORS=1)');
+  if (!on) return off('not enabled on this machine (set MQTT_HOST to the broker)');
   if (!host) return off('no broker: set MQTT_HOST (and MQTT_PORT, MQTT_USERNAME / MQTT_PASSWORD if it needs a login) in the environment');
   const user = env.MQTT_USERNAME || env.Z2M_USERNAME || undefined, pass = env.MQTT_PASSWORD || env.Z2M_PASSWORD || undefined;
   if (!!user !== !!pass) return off('the broker login is half there (MQTT_USERNAME and MQTT_PASSWORD both, or neither for an anonymous broker)');
