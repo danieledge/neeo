@@ -3,8 +3,10 @@
 // icon set. The Home preview is drawn by the simulator's renderer (/admin/sim/draw.js).
 import { renderEls, iconSvg } from '/admin/sim/draw.js';
 import { viewDesigner } from '/admin/designer/designer.js';
+import { viewWizard } from '/admin/wizard/wizard.js';
 
 const app = document.getElementById('app');
+const askedFor = location.hash.slice(1); // a page named in the address: the setup guide does not open over it
 const S = {
   view: location.hash.slice(1) || 'status', icons: {}, simIcons: {}, status: null, cfg: null, work: null, savedJson: '',
   problems: [], effective: null, section: 0, picked: false, ents: new Map(), players: null, timers: [], theme: 'night', room: 0, raw: null
@@ -100,7 +102,7 @@ function gate() {
 
 const VIEWS = [
   ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['designer', 'Designer', 'layout-grid', 'Design'],
-  ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log']
+  ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log'], ['wizard', 'Setup guide', 'compass', 'Guide']
 ];
 function shell() {
   // one set of buttons: the sidebar on a wide screen, the bottom tab bar on a phone (admin.css)
@@ -109,14 +111,18 @@ function shell() {
   const logout = async () => { await api('/admin/api/logout', {}); gate(); };
   app.replaceChildren(h('div', { class: 'shell' },
     h('header', { class: 'topbar' }, h('div', {}, h('p', { class: 'eyebrow' }, 'NEEO server'), h('p', { class: 'tname' }, 'Setup')),
-      h('button', { class: 'ab ghost icon', 'aria-label': 'Log out', onclick: logout }, ico('log-out'))),
+      h('div', { class: 'row' }, h('button', { class: 'ab ghost icon', 'aria-label': 'Setup guide', onclick: () => go('wizard') }, ico('compass')),
+        h('button', { class: 'ab ghost icon', 'aria-label': 'Log out', onclick: logout }, ico('log-out')))),
     h('nav', { class: 'side', 'aria-label': 'Sections' },
       h('div', { class: 'brand' }, h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup')),
       ...nav, h('button', { class: 'nav', onclick: () => { location.href = '/admin/viewer/'; } }, ico('eye'), h('span', { class: 'full' }, 'Viewer'), h('span', { class: 'short', 'aria-hidden': 'true' }, 'Viewer')),
       h('div', { class: 'spacer' }),
       h('button', { class: 'nav out', onclick: logout }, ico('log-out'), 'Log out')),
     main));
-  go(S.view);
+  // the setup guide opens by itself on a fresh install (the minimal config, or no remote seen yet), unless the
+  // address named a page or it was left / finished (src/admin/wizard.js)
+  if (askedFor) return go(S.view);
+  api('/admin/api/wizard').then((w) => go(w.ok && w.open ? 'wizard' : S.view)).catch(() => go(S.view));
 }
 function stopTimers() { for (const t of S.timers) clearInterval(t); S.timers = []; }
 async function go(view) {
@@ -128,7 +134,7 @@ async function go(view) {
   const main = document.getElementById('main');
   main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   scrollTo(0, 0);
-  try { await ({ status: viewStatus, config: viewConfig, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
+  try { await ({ status: viewStatus, config: viewConfig, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), wizard: (m) => viewWizard(m, { h, api, ico, toast, restart, go, timer: (t) => S.timers.push(t) }), pair: viewPair, logs: viewLogs })[view](main); }
   catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
 }
 const head = (title, text, ...actions) => h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), text ? h('p', {}, text) : null), actions.length ? h('div', { class: 'actions' }, ...actions) : null);

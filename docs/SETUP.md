@@ -3,6 +3,13 @@
 [KNOWLEDGE.md](KNOWLEDGE.md) is the author's log: it names his addresses, Wi-Fi networks and files, and is the record of
 how everything was found out. Read this page first; use KNOWLEDGE for the why.
 
+**The setup guide does these steps with you.** Once the setup page is on (step 1), it opens by itself on a fresh
+install (the one-line config, or no remote seen yet), and stays in the menu as "Setup guide". Ten steps: what you need,
+the connections (Home Assistant first, each with a test), the room, the brain and pairing, our screens, firmware,
+the remote's Wi-Fi, a starter Home from what is connected, the docked screen, and a summary. Each shows a live check
+(done / not yet, and why) and the remote's own screens as they will look. It asks before it saves anything; where you
+are is kept in `data/brain/wizard.json`. The steps below are the same, by hand.
+
 1. **Install and start.** Node 22+, `npm install`, start `data/config.yaml` with just
    `room: { name: Lounge }` (a config of that one line is valid; `config.example.yaml` is the author's house, with his
    brain, bridge, cameras, doorbell and players in it: read it, do not copy it whole). Then add your Home Assistant

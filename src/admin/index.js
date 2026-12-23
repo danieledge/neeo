@@ -26,6 +26,8 @@
 //   POST /admin/api/wifi-preview { name } -> what a move of the remote to that network would do (firmware v17)
 //   POST /admin/api/wifi-move    { name, confirm: true, password? } -> the move armed (src/wifimove.js)
 //   POST /admin/api/wifi-cancel  ends an armed move the remote has not fetched yet
+//   ...  /admin/api/wizard...    the setup guide (src/admin/wizard.js): step checks, progress, connection tests, a starter
+//                                Home, and saves of its own steps only with confirm: true
 //   GET  /admin/viewer/          the viewer (static; admin/viewer/): draws what the server sends the remote
 //   ...  /admin/api/viewer/...   its API (src/viewer/api.js), behind the same login, Origin and JSON checks
 //   GET  /admin/sim/...          the Home preview's renderer and fonts (sim/draw.js, sim/screen.css; fixed files)
@@ -49,6 +51,7 @@ import { readdirSync, readFileSync as readSync } from 'node:fs';
 import { dirname, basename } from 'node:path';
 import { lucideSet, ICONS } from '../icons.js';
 import { eventNames } from '../config.js';
+import { wizardRoutes } from './wizard.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
 const SIM = fileURLToPath(new URL('../../sim/', import.meta.url));
@@ -60,10 +63,11 @@ const FILES = {
   '/admin/viewer/model.js': ['viewer/model.js', JS], '/admin/viewer/paint.js': ['viewer/paint.js', JS],
   // the Home preview's renderer (the old simulator's, which is gone) and its fonts
   '/admin/designer/designer.js': ['designer/designer.js', JS], '/admin/designer/map.js': ['designer/map.js', JS],
+  '/admin/wizard/wizard.js': ['wizard/wizard.js', JS], '/admin/wizard/art.js': ['wizard/art.js', JS], '/admin/wizard/screens.js': ['wizard/screens.js', JS],
   '/admin/sim/draw.js': [`${SIM}draw.js`, JS], '/admin/sim/screen.css': [`${SIM}screen.css`, CSS],
   ...Object.fromEntries(['bricolage-grotesque-latin-opsz-wght', 'geist-latin-wght-normal', 'geist-mono-latin-wght-normal'].map((f) => [`/admin/sim/fonts/${f}.woff2`, [`${SIM}fonts/${f}.woff2`, WOFF]]))
 };
-const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio', 'wifi', 'x', 'thermometer'];
+const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio', 'wifi', 'x', 'thermometer', 'compass', 'check', 'chevron-left', 'chevron-right', 'arrow-right', 'cpu', 'plug', 'camera', 'clock', 'circle-alert', 'circle-dashed', 'list-checks', 'server', 'smartphone', 'external-link', 'info', 'skip-forward', 'party-popper'];
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   // inline styles only (the simulator's drawing sets sizes in style attributes); no inline script, nothing from elsewhere
@@ -194,6 +198,20 @@ export function createAdmin(deps) {
     if (b.base == null) return;
     if (typeof b.base !== 'string' || b.base !== fileHash()) throw new HttpError(409, 'the config was changed elsewhere since this page loaded it: reload, then make the change again', { changed: true });
   }
+  /** Checked by the schema and by the server's own loader (a child process), backed up, written: the one way a config is
+   *  saved (the Config page, the Designer, the setup guide). next: { raw, text } or a raw object. */
+  async function saveRaw(next) {
+    if (!next || typeof next !== 'object' || !('raw' in next)) next = { raw: next, text: null };
+    const problems = checkConfig(next.raw);
+    if (problems.length) throw new HttpError(400, `${problems.length} problem${problems.length > 1 ? 's' : ''} in the config: nothing was saved`, { problems });
+    // the server's own loader, in a child process: what the next start will do with this file
+    const loads = await runPreview(next.raw, { check: true });
+    if (!loads.ok) throw new HttpError(400, 'the config does not load: nothing was saved', { problems: (loads.errors ?? []).map((m) => ({ path: '', message: String(m) })) });
+    const w = writeConfig(deps.configFile, next);
+    pendingApply = true;
+    deps.log?.(`admin: config saved (${w.bytes} B), the old one kept as ${w.backup}`);
+    return { ok: true, warnings: configWarnings(next.raw), backup: w.backup, hash: fileHash(), supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+  }
   const DESIGNER = {
     builtins: Object.fromEntries(Object.entries(BUILTINS).map(([k, [words]]) => [k, words])), screens: GO_SCREENS, hwKeys: HW_KEYS,
     haActions: HA_STEP_SERVICES, glyphs: GLYPHS.map(([n], i) => ({ name: n, cp: ICO_BASE + i })),
@@ -262,16 +280,7 @@ export function createAdmin(deps) {
     },
     'POST /admin/api/config': async (b) => {
       baseOk(b);
-      const next = configFrom(b);
-      const problems = checkConfig(next.raw);
-      if (problems.length) throw new HttpError(400, `${problems.length} problem${problems.length > 1 ? 's' : ''} in the config: nothing was saved`, { problems });
-      // the server's own loader, in a child process: what the next start will do with this file
-      const loads = await runPreview(next.raw, { check: true });
-      if (!loads.ok) throw new HttpError(400, 'the config does not load: nothing was saved', { problems: (loads.errors ?? []).map((m) => ({ path: '', message: String(m) })) });
-      const w = writeConfig(deps.configFile, next);
-      pendingApply = true;
-      deps.log?.(`admin: config saved (${w.bytes} B), the old one kept as ${w.backup}`);
-      return { ok: true, warnings: configWarnings(next.raw), backup: w.backup, hash: fileHash(), supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+      return saveRaw(configFrom(b));
     },
     'POST /admin/api/restart': () => {
       if (!deps.supervised) throw new HttpError(409, 'this server is not run by a supervisor that would start it again (NEEO_SUPERVISED is not 1): restart it by hand');
@@ -345,8 +354,11 @@ export function createAdmin(deps) {
     'GET /admin/api/logs': (b, url) => {
       const n = Math.max(20, Math.min(1000, Number(url.searchParams.get('lines')) || 300));
       return tailLog(join(deps.brainDir, 'remote.log'), n, secretValues());
-    }
+    },
+    // the setup guide (src/admin/wizard.js): its checks, progress, tests and its one confirmed save
+    ...wizardRoutes({ deps, HttpError, baseOk, saveRaw, savedBrainIp })
   };
+  { const g = routes['GET /admin/api/wizard']; routes['GET /admin/api/wizard'] = () => ({ ...g(), pendingApply, hash: fileHash() }); }
 
   async function handle(req, res, url) {
     const p = url.pathname;
@@ -382,7 +394,7 @@ export function createAdmin(deps) {
       }
       const fn = routes[`${req.method} ${p}`];
       if (!fn) return send(res, req.method === 'GET' || req.method === 'POST' ? 404 : 405, { error: 'not found' });
-      const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' || p === '/admin/api/designer/preview' ? 256 * 1024 : 8 * 1024) : {};
+      const b = req.method === 'POST' ? await readBody(req, p === '/admin/api/config' || p === '/admin/api/check' || p === '/admin/api/preview' || p === '/admin/api/designer/preview' ? 256 * 1024 : p === '/admin/api/wizard/save' ? 64 * 1024 : 8 * 1024) : {};
       return send(res, 200, await fn(b, url));
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...(e.extra ?? {}) });
