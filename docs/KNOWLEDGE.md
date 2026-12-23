@@ -1954,7 +1954,24 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   `climate.set_temperature` call goes 1.2 s after the last step of a zone, so a held arrow is one call (evohome is a
   cloud API). Mode: `climate.set_hvac_mode`. The controller (`climate.temp:<id>:<t>`, `climate.mode:<id>:<mode>`) takes
   only a zone of the screen, a target within its min / max and a mode in its `hvac_modes`.
-- **Home**: row `heating` (glyph `sun` for now: ico28 has no thermometer; a firmware glyph would be the fix). The
+- **Room cards (24 Dec, the owner's pick "Big room cards").** A config naming 1 to 3 zones gets one large card a room
+  (heights 380 / 316 / 206, one focus stop each; `HEAT_CARDS`, fixed at start, `GUI_LAYOUT` +32768 so a remote with the
+  list's stops is asked to Reload): the thermometer, the name (Geist 22), `Mode: Heat` at the right, and a dial between
+  the - / + discs. The dial is one picture (up to 232 x 232, RGB565 with `page`: 107 kB decoded, the 139 000 B class):
+  a 270 degree ring on a 10 to 30 degree scale (wider when needed), filled up to the room's temperature (amber while
+  heating, grey idle), the rest of the way to the target faint amber, a dot at the target; the target in Bricolage 58,
+  "Heating" (amber, with a flame and a warm glow) or "Idle", and "Room 19.2°". Off: the ring alone, "Off", the head
+  dimmed, no - / +. An amber bar at the card's left edge (set in place) while it heats. The target is in the picture
+  (native fonts stop at 28 px and have no degree sign), so a step is a new dial: `aheadPics` sends the dials one step
+  up and down of each card ahead, so the remote has the picture before the key. The dial's background is the card's
+  colour cut to 5 bits a channel (#212021 dithered into a speckled lighter square otherwise; the viewer draws native
+  colours at 8 bits, so it shows a faint square on the day theme that the remote's 16-bit screen does not have).
+  More zones (or `heating: {}`) keep the list, redrawn: thermometer, name, "Heating - Room 19.2", the target in
+  Bricolage 28, - / +, the amber bar at the left while heating.
+- **The heating icon is a thermometer everywhere** (Home's row, the cards, the list; the owner: no sun): natively the
+  stock `smallsymbol` glyph `#e032` (Lucide's thermometer in the patched firmware's redraw; ico28 has none, so `gb`
+  maps the name `thermometer` to it), in pictures Lucide's `thermometer`; Lucide's `flame` marks heating in the dial.
+- **Home**: row `heating` (thermometer, above). The
   default rows take it only when there is space (five at most: rooms, then heating are left out first), so a house with
   tv music library lights cameras (this one) must list it in `home.rows` to get it. Its line: "2 heating" (lit) or
   "12 zones, idle". gui_xml +10 kB; `GUI_LAYOUT` +16384 with a heating section (the remote is told to reload).

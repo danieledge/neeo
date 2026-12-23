@@ -1,60 +1,176 @@
-// The Heating screen (23 Dec; Home's row `heating`, config `heating`). One row a zone (a Home Assistant climate entity),
-// five a page (CH+ / CH-, or DOWN past the last row, as the music lists): the zone's card (OK: its next mode, heat ->
-// auto -> off, of those it supports), its target, the room's temperature and what it is doing, and - / + (LEFT / RIGHT)
-// for the target in its step. A step shows at once; the call to Home Assistant goes 1.2 s after the last step of a
-// zone, so a held arrow is one call (evohome and the like are cloud services with rate limits).
-// The rows are fixed places (gui_xml is sent once); texts and the on-bar are variables, so a step sends values only.
-// What it draws with is ui.js's, handed in by heatingScreen(k), as Home's (src/ui/home.js).
+// The Heating screen (23 Dec; Home's row `heating`, config `heating`). A zone is a Home Assistant climate entity.
+// Two looks, fixed by the config when the server starts (gui_xml is sent once, so the stops never depend on the state):
+//  - Room cards (24 Dec, the owner's pick "Big room cards"): a house whose config names 1 to 3 zones gets one large
+//    card a room. The card: the thermometer and the room's name, its mode, and a dial (a picture): a 270 degree ring
+//    filled up to the room's temperature with a dot at the target, the target large in the middle with the room's
+//    temperature under it. Heating: the fill amber, a warm glow and a flame in the dial, an amber bar at the card's
+//    left edge; idle: the fill grey; off: the ring alone, "Off", dimmed. - / + (LEFT / RIGHT) either side of the dial.
+//  - The list: more zones, or `heating: {}` (every climate entity, known only once Home Assistant answers): five rows a
+//    page (CH+ / CH-, or DOWN past the last row, as the music lists): thermometer, name, what it is doing and the
+//    room's temperature, the target large, - / +, an amber bar at the left while it calls for heat.
+// OK: the zone's next mode (heat -> auto -> off, of those it supports). A step shows at once (a native value in the list;
+// the dial's picture in the cards, its neighbours one step up and down sent ahead by ahead()); the call to Home
+// Assistant goes 1.2 s after the last step of a zone, so a held arrow is one call (evohome and the like are cloud
+// services with rate limits). What it draws with is ui.js's, handed in by heatingScreen(k), as Home's (src/ui/home.js).
+// The icon of heating everywhere (Home's row, the cards, the list): a thermometer. Natively it is the stock
+// `smallsymbol` glyph #e032 (redrawn as Lucide's thermometer in the patched firmware; ico28 has none), in pictures
+// Lucide's `thermometer`; Lucide's `flame` marks a zone that is heating, in the dial.
 import { ha } from '../ha.js';
 import { TYPE } from '../theme.js';
 import { createClimate, fmtTemp } from '../climate.js';
 import { HEATING } from '../config.js';
 
-export const HEAT_PER = 5;
+/** Cards with 1 to 3 configured zones, else the list (five rows a page). */
+export const HEAT_CARDS = HEATING.zones && HEATING.zones.length >= 1 && HEATING.zones.length <= 3 ? HEATING.zones.length : 0;
+export const HEAT_PER = HEAT_CARDS || 5;
 const SEND_AFTER_MS = 1200;
+/** The thermometer as a native glyph: the stock small icon font (30 rows: its element must be at least 30 high). */
+export const THERMO = { font: 'smallsymbol', code: 'e032' };
 
 export function heatingScreen(k) {
-  const { HL, P, A, T, TA, GO, S, gb, ib, nt, tx, hf, mark, stepBtn, foot, block, HA_OFF, withNative, overText, pageOf, pagerHint, keyHint, VOLKEYS, pageKeys, pageEdges, grid, exec, throttle, say, logger } = k;
+  const { P, A, T, TA, GO, S, mix, gb, ib, ico, nt, tx, hf, stepBtn, foot, block, under, vmark, HA_OFF, withNative, withIcons, overText, pageOf, pagerHint, keyHint, VOLKEYS, pageKeys, pageEdges, grid, exec, throttle, say, logger } = k;
   // (ha.states is replaced on every connect: read through ha each time)
   const C = k.climate ?? createClimate({ cfg: HEATING, states: { get: (id) => ha.states.get(id), [Symbol.iterator]: () => ha.states[Symbol.iterator]() } });
-  const ROWS = grid(HEAT_PER, 1, P, 8, 448, 104, 0, 12);
-  const VX = 200, VW = 88;
-  const text = (x, y, w, h, s, font, color, align = 'Center') => (withNative() ? nt(x, y, w, h, s, font, color, align) : tx(x, y, w, h, s, font, color, align));
+  // the places: cards share the content area (8 to 652) evenly, 12 apart; one card alone is not stretched to the foot
+  const CARD_H = { 1: 380, 2: 316, 3: 206 }[HEAT_CARDS];
+  const ROWS = HEAT_CARDS ? grid(HEAT_CARDS, 1, P, 8, 448, CARD_H, 0, 12) : grid(HEAT_PER, 1, P, 8, 448, 104, 0, 12);
+  const text = (x, y, w, h, s, font, color, align = 'Left') => (withNative() ? nt(x, y, w, h, s, font, color, align) : tx(x, y, w, h, s, font, color, align));
 
   /** The zones of the page on show, with the page: { rows: [view], pg, total, n }. */
   function page() {
     const zs = C.zones(), { pg, total } = pageOf('heat', zs.length, HEAT_PER);
     return { rows: zs.slice(pg * HEAT_PER, pg * HEAT_PER + HEAT_PER).map((z) => C.view(z)), pg, total, n: zs.length };
   }
+  const isOff = (v) => !v.ok || v.mode === 'off';
+  const deg = (t) => `${fmtTemp(t)}°`;
+  const q565 = (hex) => '#' + [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) & 0xf8).toString(16).padStart(2, '0')).join('');
+
+  /** The thermometer glyph as a button (native), or a picture of it. */
+  function thermo(x, y, z, click, fg, bg) {
+    const c = T();
+    if (withNative()) return gb(x, y, z, z, null, click, { ...THERMO, fg, afg: fg, bg, abg: bg, r: 4 });
+    if (withIcons()) return ico(x, y, z, z, THERMO.code, click, { font: 'smallsymbol', fg, afg: fg, bg, abg: bg, r: 4 });
+    return ib(x, y, z, z, [{ o: 'i', n: 'thermometer', x: (z - 26) / 2, y: (z - 26) / 2, z: 26, c: fg }], click, { bg, abg: bg, r: 4, edge: false });
+  }
+
+  // ── the dial (one picture a card) ─────────────────────────────────────────────────────────────────────────────────
+  /** The dial's scale: 10 to 30 degrees, wider when the target or the room is outside it. */
+  const scale = (v) => {
+    const ts = [v.current, isOff(v) ? null : v.target].filter(Number.isFinite);
+    return [Math.min(10, ...ts.map((t) => Math.floor(t - 1))), Math.max(30, ...ts.map((t) => Math.ceil(t + 1)))];
+  };
+  /** The dial's ops, d x d. On a card (`overtext`) its page is the card's colour, else the page's (ib draws it). */
+  function dialOps(v, d) {
+    const c = T(), s = d / 232, sw = Math.max(8, Math.round(14 * s)), R = d / 2 - sw / 2 - Math.round(6 * s), m = d / 2;
+    const off = isOff(v), heat = !off && v.heating, [lo, hi] = scale(v);
+    const ang = (t) => 135 + 270 * Math.min(1, Math.max(0, (t - lo) / (hi - lo)));
+    const pt = (a) => [m + R * Math.cos((a * Math.PI) / 180), m + R * Math.sin((a * Math.PI) / 180)].map((n) => n.toFixed(1)).join(' ');
+    const arc = (a1, a2, col, op = 1) => (a2 - a1 < 0.5 ? '' : `<path d="M${pt(a1)} A${R.toFixed(1)} ${R.toFixed(1)} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${pt(a2)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"${op < 1 ? ` opacity="${op}"` : ''}/>`);
+    // the card's colour cut to the panel's 5 bits a channel (the value the firmware shows for the card around it), so the
+    // `dither` pass leaves it flat: #212021 dithered speckled a lighter square round the dial
+    const bg = q565(overText() ? c.surface : c.gradTop), track = mix(bg, c.ink0, off ? 0.07 : 0.11);
+    let svg = '';
+    // heating: a warm glow inside the ring (one hue, fading to nothing before the picture's edge)
+    if (heat) svg += `<defs><radialGradient id="hg" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${c.amber}" stop-opacity="0.26"/><stop offset="0.75" stop-color="${c.amber}" stop-opacity="0.08"/><stop offset="1" stop-color="${c.amber}" stop-opacity="0"/></radialGradient></defs><circle cx="${m}" cy="${m}" r="${(d / 2).toFixed(1)}" fill="url(#hg)"/>`;
+    svg += arc(135, 405, track);
+    const cur = Number.isFinite(v.current) ? ang(v.current) : null, tgt = !off && v.canTarget ? ang(v.target) : null;
+    if (cur != null) svg += arc(135, cur, off ? mix(bg, c.ink0, 0.22) : heat ? c.amber : c.ink2);
+    // heating: the way still to go, faint amber, up to the target
+    if (heat && cur != null && tgt != null && tgt > cur) svg += arc(cur, tgt, c.amber, 0.32);
+    // the target: a dot on the ring (ink0, ringed in the page colour so it stands off the fill)
+    if (tgt != null) { const [x, y] = pt(tgt).split(' '); svg += `<circle cx="${x}" cy="${y}" r="${(sw * 0.78).toFixed(1)}" fill="${c.ink0}" stroke="${bg}" stroke-width="${Math.max(2, Math.round(3 * s))}"/>`; }
+    const ops = [{ o: 'r', x: 0, y: 0, w: d, h: d, r: 0, c: bg }, { o: 'svg', s: svg }];
+    // the words: the target (Bricolage, large), the state and the room's temperature under it; a flame above while
+    // heating. A small dial (three cards) keeps the target and one line.
+    const big = d >= 170, zn = Math.round((off || !v.canTarget ? 46 : 58) * s), zw = Math.max(13, Math.round(15 * s)), iw = d * 0.62;
+    const main = !v.ok ? '--' : off ? 'Off' : v.canTarget ? deg(v.target) : C.MODE_WORD[v.mode] ?? v.mode ?? '';
+    const now = Number.isFinite(v.current) ? `Room ${deg(v.current)}` : '';
+    const state = !v.ok ? 'Unavailable' : off ? '' : v.line;
+    if (heat) { const z = big ? Math.round(22 * s) : 16; ops.push({ o: 'i', n: 'flame', x: m - z / 2, y: big ? m - Math.round(74 * s) : m - 46, z, c: c.amber, sw: 2.2 }); }
+    ops.push({ o: 't', x: m, y: m + Math.round((big ? 20 : 16) * s), w: d * 0.86, s: main, z: zn, wt: 600, f: 'b', c: off ? c.ink2 : c.ink0, a: 'middle' });
+    if (big) {
+      if (state) ops.push({ o: 't', x: m, y: m + Math.round(50 * s), w: iw, s: state, z: zw, wt: 600, c: heat ? c.amber : c.ink2, a: 'middle' });
+      if (now) ops.push({ o: 't', x: m, y: m + Math.round((state ? 72 : 52) * s), w: iw, s: now, z: zw, wt: 500, c: off ? c.ink2 : c.ink1, a: 'middle' });
+    } else if (now || state) ops.push({ o: 't', x: m, y: m + Math.round(48 * s), w: iw, s: now || state, z: zw, wt: 500, c: heat ? c.amber : off ? c.ink2 : c.ink1, a: 'middle' });
+    return ops;
+  }
+  /** The card's dial size and place for a card r. */
+  const dialAt = (r) => { const d = Math.min(232, r.h - 70); return { d, x: r.x + Math.round((r.w - d) / 2), y: r.y + 60 + Math.round((r.h - 60 - d - 10) / 2) }; };
+  const dial = (v, r, click) => { const g = dialAt(r); return ib(g.x, g.y, g.d, g.d, dialOps(v, g.d), click, { page: true, edge: false }); };
+
+  // ── a card (1 to 3 zones) ─────────────────────────────────────────────────────────────────────────────────────────
+  function cardEls(v, r, i) {
+    const c = T(), ok = TA(`zzht.ok.${i}`), ov = overText(), off = isOff(v), g = dialAt(r), cy = g.y + g.d / 2;
+    const els = [...under(r.x, r.y, r.w, r.h, ok, 18, c.surface)];
+    // the head: thermometer, name (Geist 22), the mode at the right; dimmed when off (a mode change builds it again)
+    els.push(thermo(r.x + 14, r.y + 12, 40, ok, off ? c.ink2 : c.ink1, ov ? c.surface : undefined),
+      text(r.x + 58, r.y + 18, 250, 30, v.name, hf('normal'), off ? c.ink2 : c.ink0),
+      text(r.x + r.w - 150, r.y + 22, 134, 24, !v.ok ? 'Unavailable' : `Mode: ${C.MODE_WORD[v.mode] ?? v.mode ?? '-'}`, hf('small'), c.ink2, 'Right'));
+    // calling for heat: an amber bar at the card's left edge, set in place
+    els.push(vmark(r.x + 6, Math.round(cy - 40), 80, v.ok && !off && v.heating, ov ? c.surface : undefined));
+    els.push(dial(v, r, ok));
+    if (v.canTarget && !off) els.push(stepBtn(r.x + 8, g.y, g.d, 'minus', TA(`zzht.sd.${i}`)), stepBtn(r.x + r.w - 92, g.y, g.d, 'plus', TA(`zzht.su.${i}`)));
+    return els;
+  }
+
+  // ── a list row (more zones) ───────────────────────────────────────────────────────────────────────────────────────
+  function rowEls(v, r, i) {
+    const c = T(), ok = TA(`zzht.ok.${i}`), ov = overText(), off = isOff(v), heat = v.ok && !off && v.heating;
+    const now = Number.isFinite(v.current) ? `Room ${fmtTemp(v.current)}` : '';
+    const line = !v.ok ? 'Unavailable' : [off ? 'Off' : v.line, now].filter(Boolean).join(' - ');
+    const big = !v.ok ? '--' : off ? 'Off' : v.canTarget ? fmtTemp(v.target) : C.MODE_WORD[v.mode] ?? v.mode ?? '';
+    if (withNative()) {
+      const els = [...under(r.x, r.y, r.w, r.h, ok, 18, c.surface),
+        thermo(r.x + 16, r.y + 36, 32, ok, off ? c.ink2 : c.ink1, ov ? c.surface : undefined),
+        vmark(r.x + 6, r.y + 24, 56, heat, ov ? c.surface : undefined),
+        nt(r.x + 54, r.y + 22, 158, 28, v.name, 'geist22', off ? c.ink2 : c.ink0),
+        nt(r.x + 54, r.y + 56, 158, 22, line, 'geist15', c.ink1),
+        nt(r.x + 212, r.y + 34, 64, 34, big, 'brico28', off ? c.ink2 : c.ink0, 'Center')];
+      if (v.canTarget && !off) els.push(stepBtn(r.x + 276, r.y, r.h, 'minus', TA(`zzht.sd.${i}`)), stepBtn(r.x + 360, r.y, r.h, 'plus', TA(`zzht.su.${i}`)));
+      return els;
+    }
+    // without `native`: the row's words are one picture (thermometer, flame while heating, name, line, the target with
+    // its degree sign), the amber bar inside it
+    const els = [ib(r.x, r.y, 280, r.h, [
+      ...(heat ? [{ o: 'r', x: 0, y: 24, w: 4, h: 56, r: 2, c: c.amber }] : []),
+      { o: 'i', n: heat ? 'flame' : 'thermometer', x: 16, y: 38, z: 28, c: heat ? c.amber : off ? c.ink2 : c.ink1 },
+      { o: 't', x: 56, y: 46, w: 150, s: v.name, z: TYPE.s, wt: 600, c: off ? c.ink2 : c.ink0 },
+      { o: 't', x: 56, y: 70, w: 150, s: !v.ok ? line : [off ? 'Off' : v.line, Number.isFinite(v.current) ? `Room ${deg(v.current)}` : ''].filter(Boolean).join(' · '), z: TYPE.xs, c: heat ? c.amber : c.ink2 },
+      { o: 't', x: 244, y: 62, w: 76, s: v.canTarget && !off ? `${big}°` : big, z: TYPE.l, wt: 600, f: 'b', c: off ? c.ink2 : c.ink0, a: 'middle' }
+    ], ok, { bg: c.surface, st: c.surface, r: 18 })];
+    if (v.canTarget && !off) els.push(stepBtn(r.x + 284, r.y, r.h, 'minus', TA(`zzht.sd.${i}`)), stepBtn(r.x + 364, r.y, r.h, 'plus', TA(`zzht.su.${i}`)));
+    return els;
+  }
 
   const screen = {
-    title: 'Heating', parent: ['home', HL.stopOf('heating')], start: 0,
+    title: 'Heating', parent: ['home', k.HL.stopOf('heating')], start: 0,
     stops: ROWS.map((r, i) => ({ ...r, ok: TA(`zzht.ok.${i}`), left: TA(`zzht.sd.${i}`), right: TA(`zzht.su.${i}`), repeat: true })),
     keys: { ...VOLKEYS, ...pageKeys('ht') }, edges: pageEdges('ht'), slide: 'ht',
     live() {
-      const c = T(), els = [], off = !ha.connected, first = ROWS[0];
-      if (off) return [block(first.x, first.y, first.w, first.h, ...HA_OFF, GO('zhome', -1)), foot()];
+      const els = [], first = ROWS[0], blockH = Math.min(first.h, 104);
+      if (!ha.connected) return [block(first.x, first.y, first.w, blockH, ...HA_OFF, GO('zhome', -1)), foot()];
       const { rows, pg, total, n } = page();
-      if (!n) return [block(first.x, first.y, first.w, first.h, 'sun', 'No heating found', 'Home Assistant has no climate entities', GO('zhome', -1)), foot()];
-      rows.forEach((v, i) => {
-        const r = ROWS[i], ok = TA(`zzht.ok.${i}`);
-        // the card: the glyph over the zone's name; its colours never change, so a page turn is the only rebuild
-        if (withNative()) els.push(gb(r.x, r.y, 176, overText() ? r.h : 92, 'sun', ok, { fg: v.ok ? c.ink1 : c.ink2, bg: c.surface, text: v.name, tfont: 'geist18', vp: 6 }));
-        else els.push(ib(r.x, r.y, 176, r.h, [{ o: 'i', n: 'sun', x: 16, y: 18, z: 28, c: v.ok ? c.ink1 : c.ink2 }, { o: 't', x: 16, y: 80, w: 148, s: v.name, z: TYPE.s, wt: 600, c: c.ink0 }], ok, { bg: c.surface, st: c.surface, r: 18 }));
-        // the amber bar under the card: calling for heat (hvac_action, or below its target when the entity gives none)
-        els.push(mark(r.x + 88, r.y + (overText() ? r.h - 16 : 96), v.ok && v.heating, overText() ? c.surface : undefined));
-        if (!v.ok) { els.push(text(VX, r.y + 40, 248, 24, 'Unavailable', hf('small'), c.ink2, 'Left')); return; }
-        // the target (or, for one without a target, its mode), the room's temperature, what it is doing
-        const big = v.mode === 'off' ? 'Off' : v.canTarget ? fmtTemp(v.target) : C.MODE_WORD[v.mode] ?? v.mode ?? '';
-        els.push(text(VX, r.y + 10, VW, 36, big, hf('normal'), c.ink0),
-          text(VX, r.y + 48, VW, 22, v.current == null ? '' : `Now ${fmtTemp(v.current)}`, hf('small'), c.ink1),
-          text(VX, r.y + 72, VW, 22, v.mode === 'off' ? '' : v.line, hf('small'), c.ink2));
-        if (v.canTarget) els.push(stepBtn(296, r.y, r.h, 'minus', TA(`zzht.sd.${i}`)), stepBtn(384, r.y, r.h, 'plus', TA(`zzht.su.${i}`)));
-      });
+      if (!n) return [block(first.x, first.y, first.w, blockH, 'thermometer', 'No heating found', 'Home Assistant has no climate entities', GO('zhome', -1)), foot()];
+      rows.forEach((v, i) => els.push(...(HEAT_CARDS ? cardEls(v, ROWS[i], i) : rowEls(v, ROWS[i], i))));
       els.push(foot(keyHint(pagerHint(pg, total, 'Left and right: target'), 'OK: mode')));
       return els;
     }
   };
+
+  /** The cards' dials one step up and down (image buttons; ui.js sends their pictures ahead), so a step is complete in
+   *  the first answer after the key. The list needs none: its target is a native value. */
+  function ahead() {
+    if (!HEAT_CARDS || !ha.connected) return [];
+    const out = [];
+    page().rows.forEach((v, i) => {
+      if (!v.canTarget || isOff(v)) return;
+      for (const dir of [1, -1]) {
+        const t = Math.min(v.max, Math.max(v.min, Math.round((Math.round(v.target / v.step) + dir) * v.step * 100) / 100));
+        if (t !== v.target) out.push(dial({ ...v, target: t }, ROWS[i], TA(`zzht.ok.${i}`)));
+      }
+    });
+    return out;
+  }
 
   // a step is shown at once and sent once the arrows rest (one call for a held key)
   const pending = new Map(); // id -> timer
@@ -88,5 +204,5 @@ export function heatingScreen(k) {
     return true;
   }
 
-  return { screen, action, count: () => C.zones().length, climate: C };
+  return { screen, action, ahead, count: () => C.zones().length, climate: C };
 }

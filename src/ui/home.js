@@ -239,7 +239,7 @@ export function homeScreen(k) {
   function heatTile(c, to) {
     const zs = HEAT.zones(), on = zs.filter((z) => { const v = HEAT.view(z); return v.ok && v.heating; }).length;
     const sub = !ha.connected ? 'Heating' : on ? `${on} heating` : zs.length ? `${zs.length} zone${zs.length === 1 ? '' : 's'}, idle` : 'No zones';
-    return ['sun', 'Heating', sub, on ? c.amber : c.ink1, to, on ? c.lit : c.surface];
+    return ['thermometer', 'Heating', sub, on ? c.amber : c.ink1, to, on ? c.lit : c.surface];
   }
   /** The wide place without the TV (a house with no TV): the first row as a card 344 x 76. */
   const wideBtn = (r, [icon, name, sub, tint, to, bg], c) => ib(r.x, r.y, r.w, r.h, [

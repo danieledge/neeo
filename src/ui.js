@@ -34,7 +34,7 @@ import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
-import { heatingScreen, HEAT_PER } from './ui/heating.js';
+import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
 import { dockedScreen, dockDue, WOKE_GAP } from './ui/docked.js';
 import { inNight } from './dock.js';
 
@@ -106,6 +106,9 @@ if (uiOptions().has('native')) GUI_LAYOUT = 4096 + 11 + (uiOptions().has('overte
   + (HAS.ma ? 8192 : 0);
 // 23 Dec: +16384, the Heating screen (a house with a heating section; a remote with the older gui_xml has no zheat)
 if (HAS.heating) GUI_LAYOUT += 16384;
+// 24 Dec: +32768, the Heating screen as room cards (1 to 3 configured zones: one large focus stop a room instead of the
+// list's five rows; src/ui/heating.js HEAT_CARDS), so a remote with the list's stops is asked to Reload
+if (HAS.heating && HEAT_CARDS) GUI_LAYOUT += 32768;
 let logger = (l) => console.log('[ui]', l);
 export const setUiLog = (f) => { logger = f; };
 let dryHook = null; // tests: collects what would have run
@@ -603,6 +606,8 @@ function remoteHasV6() {
 function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r = 18, text, tfont = 'geist15', tfg, vp = 4 } = {}) {
   const c = T();
   if (V6_STANDIN[name] && !remoteHasV6()) name = V6_STANDIN[name];
+  // 24 Dec: the thermometer (heating) is the stock small icon font's #e032: ico28 has none
+  if (name === 'thermometer' && !code) { font = THERMO.font; code = THERMO.code; }
   code ??= fwGlyph(name, font); fg ??= c.ink0;
   return `<button x="${x}" y="${y}" height="${h}" width="${w}"` + (click ? ` onClick="${esc(click)}"` : '')
     + (bg ? ` frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')
@@ -1172,7 +1177,7 @@ const HERO_H = HL.heroH, HOME_SCENES = HL.scenes, SCENE_MARK_Y = HL.sceneMarkY;
 const HOME = homeScreen({ HL, P, A, mix, DOOR_SCREEN, TA, GO, ago, S, T, ib, asc, ico, withIcons, withNative, overText, adaptiveOn, SCENES_ON, SEE, HERO2, hf, hv, nt, gb, under, has40, vmark, nb, mark, wholeArt, art, stillPic, tvOffSub, lightPct, tvNow, doorActive, foot, roundBtn, frameSvg, wallSvg, ntSee, VOLKEYS, activeScene });
 const { evening, homeContext, homeSceneAt, upNextNow, musicTile, tileBtn, musicHero, heroArt, heroState, HERO_BTN } = HOME;
 // 23 Dec: the Heating screen (src/ui/heating.js), built only in a house with a heating section (SCREENS_ON)
-const HEAT = heatingScreen({ HL, P, A, T, TA, GO, S, gb, ib, nt, tx, hf, mark, stepBtn, foot, block, HA_OFF, withNative, overText, pageOf, pagerHint, keyHint, VOLKEYS, pageKeys, pageEdges, grid, exec, throttle, say, logger: (l) => logger(l) });
+const HEAT = heatingScreen({ HL, P, A, T, TA, GO, S, mix, gb, ib, ico, nt, tx, hf, mark, stepBtn, under, vmark, withIcons, foot, block, HA_OFF, withNative, overText, pageOf, pagerHint, keyHint, VOLKEYS, pageKeys, pageEdges, grid, exec, throttle, say, logger: (l) => logger(l) });
 const SCREENS = {
   home: HOME.home,
 
@@ -2569,6 +2574,8 @@ function pruneOffered(t) { for (const [u, at] of S.offered) if (t - at >= 600_00
 // Home's Music tile (without `native`), when Home has one as a tile
 const MUSIC_TILE = HL.row('music')?.wide ? null : HL.row('music');
 function aheadPics() {
+  // 24 Dec: the Heating cards' dials one step up and down (src/ui/heating.js)
+  if (S.cur === 'heat') return HEAT.ahead().map(urlIn).filter(Boolean);
   // Home's music cards only while music is Home's hero (not the TV)
   const nx = npNext(), np = npState(), c = T(), home = S.cur === 'home' && !tvNow().on;
   if (!np.ok || np.tv || !['np', 'home', 'queue'].includes(S.cur)) return [];

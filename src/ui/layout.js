@@ -24,8 +24,8 @@ export const ROW_KINDS = {
   lights: { icon: 'light', label: 'Lights', to: 'lights' },
   cameras: { icon: 'camera', label: 'Cameras', to: 'cams' },
   rooms: { icon: 'home', label: 'Rooms', to: 'house' },
-  // 23 Dec: no thermometer glyph in ico28 yet (tools/fw/glyphs.mjs): the sun stands in
-  heating: { icon: 'sun', label: 'Heating', to: 'heat' }
+  // 24 Dec: a thermometer (natively the stock smallsymbol #e032, ico28 has none: src/ui/heating.js THERMO)
+  heating: { icon: 'thermometer', label: 'Heating', to: 'heat' }
 };
 
 /** Does Home have a scene row: with `scenes` a house scene row in some room, else a lighting scene or a light (All off)
