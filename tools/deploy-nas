@@ -42,6 +42,10 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
     [ -n "${MQTT_HOST:-}" ] && printf 'MQTT_HOST=%s\n' "$MQTT_HOST"
     [ -n "${MQTT_PORT:-}" ] && printf 'MQTT_PORT=%s\n' "$MQTT_PORT"
   fi
+  # firmware v17's Wi-Fi move (src/wifimove.js): the IoT network the setup page can move the remote to (Daniel 23 Dec: accepted)
+  if [ -n "${WIFI_IOT_SSID:-}" ] && [ -n "${WIFI_IOT_PASSWORD:-}" ]; then
+    printf 'WIFI_IOT_SSID=%s\nWIFI_IOT_PASSWORD=%s\n' "$WIFI_IOT_SSID" "$WIFI_IOT_PASSWORD"
+  fi
   true
 } | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
 
