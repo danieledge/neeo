@@ -582,7 +582,7 @@ export function loadSettings(file = configPath()) {
   catch (e) {
     if (e.code === 'ENOENT' && /\.ya?ml$/.test(file)) {
       console.error(`[neeo] no config at ${file}: starting with a minimal one (room Lounge); change it on the setup page`);
-      try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, MINIMAL_CONFIG, { mode: 0o600, flag: 'wx' }); } catch { /* read-only: it runs from memory */ }
+      try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, MINIMAL_CONFIG, { mode: 0o600, flag: 'wx' }); } catch { /* not writable: the data folder check at start says who needs access */ }
       return validate(parseConfig(MINIMAL_CONFIG), file);
     }
     throw new Error(`no config at ${file} (${e.code ?? e.message}): copy config.example.yaml to data/config.yaml and fill it in`); }

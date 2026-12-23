@@ -11,6 +11,7 @@
 import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { ensureDataDir } from './safefile.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { writeAtomic, writeAtomicAsync } from './safefile.js';
@@ -39,7 +40,7 @@ export const REAL_BRAIN = BRAIN.ip; // config brain.ip, or NEEO_BRAIN_IP
 /** Why the hardware brain cannot be relayed to (empty, this machine): null when it can. Round 1: it looped on itself. */
 export const brainUnusable = () => brainProblem(REAL_BRAIN);
 const LOG = new URL('../data/brain/remote.log', import.meta.url);
-mkdirSync(new URL('../data/brain/', import.meta.url), { recursive: true });
+ensureDataDir(new URL('../data/brain/', import.meta.url));
 
 // the airkey proves the remote belongs to this brain: keep it out of the log
 const redact = (s) => s.replace(/(airkey=)[0-9a-fA-F]+/g, '$1…');
@@ -99,6 +100,14 @@ function keepGuilog(req) {
   });
 }
 
+/** Round 3, item 4: the brain's guidata answer with one ReloadGUI() added, or the same buffer (object) when the brain
+ *  answered other than 200 or the body does not end in </update>: that answer goes to the remote unchanged. */
+export function injectReload(buf, status, now = Date.now()) {
+  if (status !== 200) return buf;
+  const x = buf.toString('utf8');
+  if (!/<\/update>\s*$/.test(x)) return buf;
+  return Buffer.from(x.replace(/<\/update>\s*$/, `<pushAction actionID="${now}" callback="ReloadGUI()" /></update>`));
+}
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
 const seenHeaders = new Set();
 function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback = null) {
@@ -1080,13 +1089,13 @@ export async function handle(req, res, noUpstream = false) {
   // round 2, item 4: reload-now (a mode switch on the setup page, the Status button) also works while relaying: one
   // ReloadGUI() goes into the brain's own guidata answer (asked for uncompressed, so it can be changed)
   if (m !== 'ours' && m !== 'test' && !standalone() && !local(req) && req.method === 'GET' && url.pathname === '/projects/home/tr2/guidata_xml' && existsSync(RELOAD_NOW)) {
-    relayHttp(req, res, (buf) => {
-      const x = buf.toString('utf8');
-      if (!/<\/update>\s*$/.test(x)) throw new Error('brain guidata_xml not as expected');
+    relayHttp(req, res, (buf, r) => {
+      const out = injectReload(buf, r.statusCode);
+      if (out === buf) { if (warnOncePerMinute(Date.now(), 'reload-relay')) log(`reload-now: the brain's guidata_xml answer (${r.statusCode}) is not one ReloadGUI() can be added to: relayed unchanged, reload-now kept for the next poll`); return buf; }
       try { unlinkSync(RELOAD_NOW); } catch { /* gone */ }
       reloadPending = false;
       log('reload-now: ReloadGUI() sent to the remote (relay)');
-      return Buffer.from(x.replace(/<\/update>\s*$/, `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" /></update>`));
+      return out;
     }, REAL_BRAIN, { 'accept-encoding': 'identity' });
     return;
   }
