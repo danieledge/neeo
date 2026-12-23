@@ -339,6 +339,10 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
       // 20 Dec (the owner): the brain radio and the dock's stay-awake (firmware v7 / v8) as two more buttons under the
       // brain's three, in their style; each press flips it and reloads the layout (ui.js radioSet / dockSet), so the
       // labels say the state. They replace the held-HOME Firmware screen
+      // 23 Dec (the owner): no UPGRADE button: it was the stock brain's upgrade (a message, and CheckForTr2Upgrade held);
+      // our firmware installs from this server over the dock (src/fwauto.js). ABOUT takes its place, beside RELOAD
+      x = x.replace(/\s*<button[^>]*text="UPGRADE"[^>]*\/>/, '')
+        .replace(/<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>/, (b) => b.replace(/\sx="\d+"/, ' x="175"'));
       x = x.replace(/(<button[^>]*onClick="ChangeScreen\('systeminfo',1\)"[^>]*\/>)/, (about) => about
         + settingsButton(about, 15, `TriggerAction('zzfw.radio')`, 'BRAIN RADIO', radioOn())
         + settingsButton(about, 175, `TriggerAction('zzfw.dock')`, 'DOCK AWAKE', dockAwake()));

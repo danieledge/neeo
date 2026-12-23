@@ -1259,7 +1259,8 @@ const SCREENS = {
       OK: { r: TA('zza.ok'), lp: TA('zzah.ok') }, BACK: { r: TA('zza.back'), lp: TA('zzah.back') }, MENU: { r: TA('zza.home'), lp: TA('zza.cc') },
       CHUP: { p: TA('zza.fwd') }, CHDOWN: { p: TA('zza.rew') }
     },
-    header: (c) => `<button x="380" y="0" height="70" width="100" frameColor="#00000000" onClick="${esc(TA('zzpower'))}" icoFont="ico28" icoChar="#${fwGlyph('power', 'ico28')}" icoColor="${A(c.ink1)}" activeIcoColor="${A(c.ink2)}"/>`,
+    // 23 Dec, the owner: no power icon in the header ("we don't need the two power buttons, just keep the big one"):
+    // the screen's own big button turns the TV on, the POWER key turns it on or off
     live() {
       const c = T(), tv = tvNow(), els = [], pend = tv.pending;
       // 20 Dec (the owner: "looks like it's floating"): TV power moved into the header, where Home has its gear

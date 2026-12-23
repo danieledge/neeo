@@ -195,7 +195,6 @@
 <header height="70">
 <textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="TV"/>
 <button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome-1',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
-<button x="380" y="0" height="70" width="100" frameColor="#00000000" onClick="TriggerAction('zzpower')" icoFont="ico28" icoChar="#e10a" icoColor="#FFDEE1E5" activeIcoColor="#FFBEC4CC"/>
 </header>
 <screen id="zatv_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
