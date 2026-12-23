@@ -3,7 +3,7 @@
 // held-arrow memory as it builds).
 import { ha } from '../ha.js';
 import { b64, music, playerOf, pausePlan, doorReplyPlan } from '../controller.js';
-import { MUSIC, HOUSE_SCENES, KEYS, LIGHT_PAUSE, ALL_OFF, ROOMS, TV_ROUTES } from '../config.js';
+import { MUSIC, HOUSE_SCENES, POWER_MENU, KEYS, LIGHT_PAUSE, ALL_OFF, ROOMS, TV_ROUTES } from '../config.js';
 import { BUILTINS, GO_SCREENS } from '../settings.js';
 
 const name = (id) => ha.states?.get?.(id)?.attributes?.friendly_name ?? id;
@@ -65,6 +65,12 @@ function explainOrThrow(a) {
       const p = KEYS[scr]?.[key]?.[press];
       return p ? [`${key} ${press} on ${scr}:`, ...pressWords(p).map((l) => `  ${l}`)] : [`key ${arg} (not in the config)`];
     }
+    case 'pwbtn': {
+      const b = POWER_MENU[Number(arg)];
+      if (!b) return [`POWER held button ${arg} (not in the config)`];
+      if (b.scene) { const sc = HOUSE_SCENES.find((s) => s.key === b.scene); return sc ? [`${b.label} (POWER held):`, ...sceneWords(sc).map((l) => `  ${l}`)] : [`house scene ${b.scene} (not in the config)`]; }
+      return [`${b.label} (POWER held):`, ...(b.steps ?? []).map((st) => `  ${stepWords(st)}`)];
+    }
     case 'all.pause': { const p = pausePlan(); return ['pause everything:', ...(p.length ? p.map((s) => `  ${s.what}`) : ['  (nothing plays)'])]; }
     case 'door.say': return ['doorbell reply:', ...doorReplyPlan(Number(arg)).map((s) => `  ${s.what}`)];
     case 'room': return [`the remote's room becomes ${ROOMS[Number(arg)]?.name ?? arg}`];
@@ -98,7 +104,7 @@ export function stepWords(st) {
     case 'event': return `event ${st.name} (Home Assistant device trigger)`;
     case 'lights': return `lights: ${Object.entries(st.set ?? {}).map(([id, pct]) => `${id} ${pct ? `${pct}%` : 'off'}`).join(', ')}`;
     case 'lights.off': return `lights off: ${st.ids === 'downstairs' ? 'downstairs' : (st.ids ?? []).join(', ')}`;
-    case 'ha': return `Home Assistant: ${st.service} ${st.entity}`;
+    case 'ha': return `Home Assistant: ${st.service} ${st.entity}${st.option != null ? ` "${st.option}"` : ''}`;
     case 'tv': return `TV ${st.on ? 'on' : 'off'}`;
     case 'atv.app': return `Apple TV: open ${st.id}`;
     case 'music.play': return `music: play ${st.name ?? st.uri} on ${player(st.player ?? MUSIC.player)}${st.shuffle ? ' (shuffled)' : ''}`;
@@ -106,6 +112,7 @@ export function stepWords(st) {
     case 'music.resume': return `music: resume ${player(st.player ?? MUSIC.player)}${st.join?.length ? ` with ${st.join.join(', ')}` : ''}`;
     case 'music.pause.all': return 'music: pause every speaker';
     case 'ir': return `IR: ${st.device} ${st.command}`;
+    case 'frame.update': return `ha-dash: the Frame switched now (POST /api/frame${st.refresh ? ', the dashboard drawn again' : ''})`;
     default: return st.do;
   }
 }

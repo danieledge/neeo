@@ -6,7 +6,7 @@ export function describe(c) {
   if (c.via === 'ha') return `ha ${c.service}${j(c.data)}${c.target ? ` -> ${JSON.stringify(c.target.entity_id ?? c.target)}` : ''}`;
   if (c.via === 'ma') return `ma ${c.command}${j(c.args)}`;
   if (c.via === 'bridge') return `bridge ${c.path}${j(c.body)}`;
-  return `http ${c.method} ${c.url}`;
+  return `http ${c.method} ${c.url}${j(c.body)}`;
 }
 
 /**
@@ -22,6 +22,6 @@ export function recorder({ reply = () => undefined, log, keep = true } = {}) {
     ha: (domain, service, data = {}, target) => rec({ via: 'ha', service: `${domain}.${service}`, data, ...(target ? { target } : {}) }),
     ma: (command, args = {}) => rec({ via: 'ma', command, args }),
     bridge: (path, body) => rec({ via: 'bridge', path, body }),
-    http: (method, url) => rec({ via: 'http', method, url })
+    http: (method, url, { body } = {}) => rec({ via: 'http', method, url, ...(body !== undefined ? { body } : {}) })
   };
 }

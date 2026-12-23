@@ -30,7 +30,7 @@ import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, with
 import { liveUrl, liveKeep, fwRunning, liveShape, livePrefs, setLiveConfig, setLiveWords } from './live.js';
 import { uiWordsWhenMissing, radioWhenMissing } from './defaults.js';
 import { applyKeyMap } from './ui/keymap.js';
-import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
+import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, POWER_MENU, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
@@ -2343,9 +2343,11 @@ export function uiGuiXml({ keepTheme = false } = {}) {
   return out.join('');
 }
 /** Round 16, `smartkeys`: POWER held asks this instead of the remote's own power-off question. Built as the brain's
- *  PowerOffConfirm is (a full-screen popupStyle, locked, three touch buttons, HidePopup to close), in our faces: Night
+ *  PowerOffConfirm is (a full-screen popupStyle, locked, touch buttons, HidePopup to close), in our faces: Night
  *  (the house scene: music paused, TV off, downstairs lights off), Turn off remote (the stock PowerOff(0), so the
- *  remote can still be switched off) and Cancel. Touch only, like the stock one. */
+ *  remote can still be switched off) and Cancel. Touch only, like the stock one.
+ *  23 Dec (the owner: Dashboard and Art mode instead of Night): the buttons above Turn off the remote and Cancel are
+ *  config power_menu (1 to 3; config.js POWER_MENU); left out, Night as before, drawn the same to the byte. */
 const NIGHT_POPUP = 'zNight';
 /** Our popupStyles for gui_xml (brain.js puts them right after the brain's own, as its file orders them). Call after
  *  uiGuiXml (the theme is locked there). */
@@ -2395,13 +2397,24 @@ function volNow() {
 }
 function nightPopup(c) {
   const btn = (y, h, glyph, label, click, { fg = c.ink0, bg = c.surface2, tfg = c.ink0, font = 'geist22' } = {}) => gb(60, y, 360, h, glyph, click, { fg, afg: fg, bg, abg: mix(bg, '#000000', 0.15), r: 18, text: label, tfont: font, tfg, vp: 8 });
-  return `<popupStyle id="${NIGHT_POPUP}" x="0" y="0" height="800" width="480" backgroundColor="${A(c.bg)}" locked="true">`
-    + `<textView x="40" y="90" height="40" width="400" alignment="Center" font="brico28" textColor="${A(c.ink0)}" text="Good night?"/>`
-    + `<textView x="40" y="134" height="24" width="400" alignment="Center" font="geist15" textColor="${A(c.ink1)}" text="${esc(asc(`Music paused, TV off, ${ROOM.lightsGroup} lights off`))}"/>`
-    + btn(200, 132, 'power', 'Night', `${TA('zzpw.night')};HidePopup()`, { fg: c.amberInk, bg: c.amber, tfg: c.amberInk })
-    + btn(372, 104, 'x', 'Turn off the remote', 'PowerOff(0)', { font: 'geist18' })
-    + btn(516, 104, 'back', 'Cancel', 'HidePopup()', { font: 'geist18' })
-    + '</popupStyle>\n';
+  const close = (y1, y2, h) => btn(y1, h, 'x', 'Turn off the remote', 'PowerOff(0)', { font: 'geist18' }) + btn(y2, h, 'back', 'Cancel', 'HidePopup()', { font: 'geist18' });
+  const open = `<popupStyle id="${NIGHT_POPUP}" x="0" y="0" height="800" width="480" backgroundColor="${A(c.bg)}" locked="true">`;
+  if (POWER_MENU.length === 1 && POWER_MENU[0].night) {
+    return open
+      + `<textView x="40" y="90" height="40" width="400" alignment="Center" font="brico28" textColor="${A(c.ink0)}" text="Good night?"/>`
+      + `<textView x="40" y="134" height="24" width="400" alignment="Center" font="geist15" textColor="${A(c.ink1)}" text="${esc(asc(`Music paused, TV off, ${ROOM.lightsGroup} lights off`))}"/>`
+      + btn(200, 132, 'power', 'Night', `${TA('zzpw.night')};HidePopup()`, { fg: c.amberInk, bg: c.amber, tfg: c.amberInk })
+      + close(372, 516, 104) + '</popupStyle>\n';
+  }
+  // the owner's own buttons (power_menu), each the amber button Night was (the choices; Turn off the remote and Cancel
+  // stay on surface2, the way out). One sits where Night did; two or three share the space above the two that always
+  // stay. Heights keep every label clear of the dots (y 780). (A tint of amber went grey on the day page's navy.)
+  const L = { 1: { top: 200, h: 132, gap: 0, close: [372, 516, 104] }, 2: { top: 186, h: 120, gap: 14, close: [474, 584, 96] }, 3: { top: 176, h: 100, gap: 12, close: [532, 632, 88] } }[POWER_MENU.length];
+  return open
+    + `<textView x="40" y="${L.top - 84}" height="40" width="400" alignment="Center" font="brico28" textColor="${A(c.ink0)}" text="Switch off?"/>`
+    + POWER_MENU.map((b, i) => btn(L.top + i * (L.h + L.gap), L.h, b.icon ?? 'power', b.label, `${TA(`zzpw.b.${i}`)};HidePopup()`,
+      { fg: c.amberInk, bg: c.amber, tfg: c.amberInk })).join('')
+    + close(...L.close) + '</popupStyle>\n';
 }
 export const uiTheme = () => T();
 
@@ -3440,6 +3453,14 @@ export function uiAction(id, { held = false } = {}) {
       return true;
     case 'zzpw':
       // round 16, `smartkeys`: our question after POWER held (popup zNight): Night = the house scene `night`
+      // 23 Dec: zzpw.b.<i> = button i of config power_menu (a house scene or steps of its own: controller pwbtn)
+      if (verb === 'b' && POWER_MENU[n] && !POWER_MENU[n].night && throttle(`pw.b.${n}`, 5000)) {
+        const b = POWER_MENU[n];
+        exec(`pwbtn:${n}`);
+        S.scene = { id: b.scene ?? `pw${n}`, name: b.label, until: Date.now() + 6000 }; say(`${b.label}`);
+        if (S.cur !== 'home' && SCREENS[S.cur]) S.backPush = { id: 'zhome', at: Date.now(), dir: -1, from: S.cur };
+        return true;
+      }
       if (verb === 'night' && throttle('pw.night', 5000)) {
         if (HOUSE_SCENES.some((x) => x.key === 'night')) exec('hscene:night'); else { LIGHTS.forEach((l) => setLight(l, 0)); exec('lights.off'); }
         S.scene = { id: 'night', name: 'Night', until: Date.now() + 6000 }; say('Night: everything off');

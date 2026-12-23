@@ -17,6 +17,7 @@ gui_xml), `test/designer.test.mjs`.
 | Scene row | up to 4 buttons, each a house scene or a lighting scene | `home_scene_row`, or `rooms[i].home_scene_row` |
 | House scenes | one-press scenes: name, key, glyph, event, steps, then-open screen, failure policy | `house_scenes` |
 | Hardware keys | Home's 13 keys, short and long | `keys.home` (new) |
+| POWER held | 1 to 3 buttons above Turn off the remote and Cancel: label, glyph, a house scene or steps of its own; the preview shows the popup | `power_menu` (left out = Night) |
 | Docked screen | parts by priority: music, atv, clock, weather, camera; screen settings | `remote.dock_screen` (parts etc. new) |
 | Cameras | cameras in order (name, entity, on Home, live, refresh); the doorbell | `cameras`, `doorbell` |
 | Speakers | the Speakers screen's players; groups; default player per room; volume | `music.rooms`, `music.groups` (new), `rooms[i].music.player`, `music.volume_step`, `tv.routes.volume`, `apple_tv.volume_player` |
@@ -32,7 +33,8 @@ TV is what is on, and the designer does not move them (phase 2 shows them).
 - `{ screen: name }`: go to a screen (`GO_SCREENS`);
 - `{ scene: key }`: run a house scene;
 - `{ event: name }`: press a Home Assistant device trigger of the NEEO Remote device (`src/hasensors.js`);
-- `{ action: service, entity, data? }`: call one Home Assistant action of the allow-list (`HA_STEP_SERVICES`).
+- `{ action: service, entity, data? }`: call one Home Assistant action of the allow-list (`HA_STEP_SERVICES`);
+  `input_select.select_option` / `select.select_option` take one entity of their domain and `data: { option }`.
 
 **Scene-row buttons stay references** (a house scene key or a lighting scene id), as the remote has always read
 them. A new button with any action is stored as a house scene of its own (one step `{ do: ha }`, `{ do: event }` or
@@ -56,6 +58,11 @@ unchanged, to the byte).
   vol_down and power short only (VOL repeats; POWER held is the power-off question).
 - `house_scenes[].on_error`, `screen` (any of `GO_SCREENS`, checked against what the house has), screen-only scenes;
   steps `delay`, `builtin`, `music.play`, `music.group`.
+- `power_menu` (23 Dec): POWER held's buttons, 1 to 3, each `{ label, icon?, scene }` or `{ label, icon?, steps }`;
+  left out, Night (the house scene `night`) as before. A button's scene must be a `house_scenes` key.
+- Scene steps (23 Dec): `{ do: ha, service: input_select.select_option, entity, option }` (and `select.select_option`;
+  the steps after it wait for it), and `{ do: frame.update, refresh? }` (ha-dash's POST /api/frame: the Frame's
+  dashboard or art at once; without `tv.ha_dash_url` / `HA_DASH_URL` it is skipped with a log line).
 - `remote.dock_screen.parts`, `weather`, `clock` (24h/12h), `date` (long/short/none), `camera`, `camera_as`
   (part/background), `camera_refresh_s`.
 - `cameras[].home`, `live`, `refresh_s`; `doorbell.popup`.

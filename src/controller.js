@@ -8,9 +8,9 @@ import * as atvb from './atv.js';
 import { isNight } from './theme.js';
 import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
-import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, KEYS, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, POWER_MENU, KEYS, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
-import { HA_STEP_SERVICES as STEP_SERVICES, BUILTINS } from './settings.js';
+import { HA_STEP_SERVICES as STEP_SERVICES, SELECT_SERVICES, BUILTINS } from './settings.js';
 import { haEvents } from './hasensors.js';
 import { savedRoom, saveRoom } from './roommem.js';
 
@@ -467,6 +467,8 @@ export async function run(a) {
     case 'hscene': return runPlan(`scene ${arg}`, housePlan(arg));
     // 23 Dec (the designer): kact:<screen>.<key>.<short|long>  a screen's own key (config keys), one press action
     case 'kact': { const [scr, key, press] = arg.split('.'); return runPlan(`key ${arg}`, actionPlan(KEYS[scr]?.[key]?.[press], `key ${arg}`)); }
+    // 23 Dec: pwbtn:<i>  button i of the POWER-held question (config power_menu: a house scene or steps of its own)
+    case 'pwbtn': return runPlan(`power ${POWER_MENU[Number(arg)]?.label ?? arg}`, powerPlan(Number(arg)));
     case 'all.pause': return runPlan('pause everything', pausePlan());
     case 'door.say': return runPlan('doorbell reply', doorReplyPlan(Number(arg)));
 
@@ -524,13 +526,21 @@ export function housePlan(key) {
   if (sc.on_error === 'stop') out.stop = true;
   return out;
 }
+/** 23 Dec: button i of the POWER-held question (POWER_MENU) as calls: its house scene, or its own steps. */
+export function powerPlan(i) {
+  const b = POWER_MENU[i];
+  if (!b) throw new Error(`no power menu button ${i}`);
+  if (b.scene) return housePlan(b.scene);
+  if (b.steps) return stepsPlan(b.steps);
+  throw new Error(`power menu button ${i}: nothing to run`);
+}
 /** 23 Dec (the designer): one press action of the config (keys: { builtin } / { screen } / { scene } / { event } /
  *  { action, entity, data }) as a plan. A screen is the remote's own (ui.js opens it): no call here. */
 export function actionPlan(a, name = 'press') {
   if (!a) throw new Error(`${name}: nothing mapped`);
   if (a.scene) return housePlan(a.scene);
   if (a.event) return stepsPlan([{ do: 'event', name: a.event }]);
-  if (a.action) return stepsPlan([{ do: 'ha', service: a.action, entity: a.entity, data: a.data }]);
+  if (a.action) return stepsPlan([{ do: 'ha', service: a.action, entity: a.entity, data: a.data, ...(SELECT_SERVICES.includes(a.action) ? { option: a.data?.option } : {}) }]);
   if (a.builtin) {
     const b = BUILTINS[a.builtin];
     if (!b) throw new Error(`unknown built-in ${a.builtin}`);
@@ -538,6 +548,14 @@ export function actionPlan(a, name = 'press') {
   }
   if (a.screen) return [];
   throw new Error(`${name}: not an action`);
+}
+/** 23 Dec: POST ha-dash's /api/frame (TV.haDash): it starts its Frame uploader at once, so the dashboard or art set by
+ *  input_select.frame_home_screen is on the TV straight away; { refresh: true } draws the dashboard again first. A missing
+ *  ha-dash or a failure is logged, never fatal: the uploader's own timer still switches it within about 2 minutes. */
+export async function frameUpdate(refresh = false) {
+  if (!TV.haDash) { console.log('[frame] no ha-dash (tv.ha_dash_url / HA_DASH_URL): the Frame switches at its next timer run'); return false; }
+  try { await sink.http('POST', `${TV.haDash}/api/frame`, { timeoutMs: 5000, body: refresh ? { refresh: true } : {} }); return true; }
+  catch (e) { console.warn(`[frame] ha-dash /api/frame: ${e.message}`); return false; }
 }
 /** Scene steps (config house_scenes[].steps) as calls; { do: delay, ms } becomes a pause between what comes before
  *  and after it (runPlan). */
@@ -569,10 +587,16 @@ function stepsPlan(steps) {
       }
       case 'ha': {
         if (!HA_STEP_SERVICES.has(st.service)) throw new Error(`service ${st.service} not allowed in a scene`);
-        out.push({ what: `${st.service} ${st.entity}`, chain: 'ha', call: () => haP.action(st.service, st.entity, st.data ?? {}) });
+        // 23 Dec: input_select / select.select_option: the option chosen first, and what follows waits for it (the
+        // Frame's dashboard or art set before the TV goes off: a `delay` of 0 ends the phase, see runPlan)
+        const pick = SELECT_SERVICES.includes(st.service);
+        out.push({ what: `${st.service} ${st.entity}${pick ? ` "${st.option}"` : ''}`, chain: 'ha', call: () => haP.action(st.service, st.entity, pick ? { ...(st.data ?? {}), option: String(st.option) } : st.data ?? {}) });
+        if (pick) out.push({ what: 'then the rest (once the option is set)', delay: 0 });
         break;
       }
       case 'tv': out.push(...tvStep(!!st.on).map((x) => ({ ...x, chain: 'tv' }))); break;
+      // 23 Dec: ha-dash switches the Frame now (its frame-art.service, else every 2 min); after the TV steps before it
+      case 'frame.update': out.push({ what: `ha-dash: the Frame switched now${st.refresh ? ' (the dashboard drawn again)' : ''}`, chain: 'tv', call: () => frameUpdate(!!st.refresh) }); break;
       case 'atv.app': {
         const late = !tvAwake();
         out.push({ what: `open ${st.id} on the Apple TV${late ? ' (8 s after the TV wakes)' : ''}`, chain: 'tv', call: async () => { if (late) await wait(8000); return roles.appleTv.launch(st.id); } });

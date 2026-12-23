@@ -61,7 +61,7 @@ try {
   }
   // every action id of Home's screens and keys: what a press would do (in a dry run; moves of the room or the brain
   // switches are said, not done)
-  const homeXml = [...gui.matchAll(new RegExp(`<screen type="Custom" id="z${screen}(?:-\\d+)?"[\\s\\S]*?<\\/screen>`, 'g'))].map((m) => m[0]).join('') + content;
+  const homeXml = [...gui.matchAll(new RegExp(`<screen type="Custom" id="z${screen}(?:-\\d+)?"[\\s\\S]*?<\\/screen>`, 'g'))].map((m) => m[0]).join('') + content + (ui.uiPopups() ?? ''); // + the popups (POWER held's buttons)
   const ids = [...new Set([...homeXml.matchAll(/TriggerAction\((?:'|&#39;)(zz[a-z0-9.]+)(?:'|&#39;)\)/gi)].map((m) => m[1]))];
   const acts = {};
   for (const id of ids) {

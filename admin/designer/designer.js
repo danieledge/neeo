@@ -2,16 +2,16 @@
 // hardware keys as lists of widgets, each with its action; a live preview drawn by the viewer's renderer from the
 // unsaved config (dry run: a press says what it would do); inline problems at the field; save with a "changed
 // elsewhere" check, and undo of the last save. Plain DOM like admin.js; text from the config goes in as text only.
-import { ROW_NAMES, KEY_NAMES, STEP_NAMES, homeRows, setHomeRows, sceneRow, sceneRowPath, getPath, setPath, roomScenes, sceneFor, renameSceneKey, sceneUses, entitiesUsed, homeKeys, setHomeKey, pressText, pressKind, newSceneKey } from './map.js';
+import { ROW_NAMES, KEY_NAMES, STEP_NAMES, homeRows, setHomeRows, sceneRow, sceneRowPath, getPath, setPath, roomScenes, sceneFor, renameSceneKey, sceneUses, entitiesUsed, homeKeys, setHomeKey, pressText, pressKind, newSceneKey, powerMenu, powerStart, setPowerMenu } from './map.js';
 import { loadGui, contentAreas, callbacks, screenKeys, frame, hitAt, TR2_VARS } from '/admin/viewer/model.js';
 import { paint, loadFonts, fontReady } from '/admin/viewer/paint.js';
 
 let X; // the page's helpers from admin.js: { h, api, ico, toast, restart }
 const D = { cfg: null, work: null, saved: '', hash: null, screen: 'home', sel: null, room: 0, problems: [], preview: null, theme: 'night', ents: new Map(), seq: 0, timer: null, said: null, drag: null, pv: null, maItems: null };
 const PRESS_KINDS = [['none', 'As usual'], ['builtin', 'Built-in'], ['screen', 'Go to a screen'], ['scene', 'Run a house scene'], ['event', 'Home Assistant event'], ['action', 'Home Assistant action']];
-const SCREENS = [['home', 'Home rows'], ['scenes', 'Scene row'], ['house', 'House scenes'], ['keys', 'Hardware keys'], ['dock', 'Docked screen'], ['cameras', 'Cameras'], ['speakers', 'Speakers'], ['library', 'Library and Now playing']];
+const SCREENS = [['home', 'Home rows'], ['scenes', 'Scene row'], ['house', 'House scenes'], ['keys', 'Hardware keys'], ['power', 'POWER held'], ['dock', 'Docked screen'], ['cameras', 'Cameras'], ['speakers', 'Speakers'], ['library', 'Library and Now playing']];
 // the screen the preview shows for each part of the designer
-const PREVIEW_OF = { home: 'home', scenes: 'home', house: 'home', keys: 'home', dock: 'dock', cameras: 'cams', speakers: 'rooms', library: 'lib' };
+const PREVIEW_OF = { home: 'home', scenes: 'home', house: 'home', keys: 'home', power: 'home', dock: 'dock', cameras: 'cams', speakers: 'rooms', library: 'lib' };
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const pstr = (p) => p.reduce((s, k) => (typeof k === 'number' ? `${s}[${k}]` : s ? `${s}.${k}` : k), '');
 
@@ -28,7 +28,7 @@ export async function viewDesigner(main, helpers) {
       h('div', { class: 'actions' }, h('button', { class: 'ab ghost', onclick: undo, title: 'Put back the config before the last save' }, X.ico('rotate-ccw', 18), 'Undo last save'), h('button', { class: 'ab ghost', onclick: () => viewDesigner(main, helpers) }, X.ico('refresh-cw', 18), 'Reload'))),
     h('div', { class: 'problems', id: 'dproblems', hidden: true }),
     h('div', { class: 'designer' },
-      h('nav', { class: 'dscreens', 'aria-label': 'Screens' }, ...SCREENS.map(([id, name]) => h('button', { class: 'tab', 'data-s': id, 'aria-pressed': String(D.screen === id), onclick: () => { const was = pvScreen(); D.screen = id; D.sel = null; drawAll(); if (pvScreen() !== was) previewSoon(0); } }, name)),
+      h('nav', { class: 'dscreens', 'aria-label': 'Screens' }, ...SCREENS.map(([id, name]) => h('button', { class: 'tab', 'data-s': id, 'aria-pressed': String(D.screen === id), onclick: () => { const was = pvScreen(); D.screen = id; D.sel = null; drawAll(); if (pvScreen() !== was) previewSoon(0); else drawPreview(); /* POWER held: the popup over the same Home */ } }, name)),
         h('label', { class: 'f', id: 'droomf' }, h('span', {}, 'Room'), h('select', { id: 'droom', onchange: (ev) => { D.room = Number(ev.target.value); D.sel = null; drawAll(); previewSoon(0); } }))),
       h('section', { class: 'dlist', id: 'dlist', 'aria-label': 'Widgets' }),
       h('section', { class: 'dedit', id: 'dedit', 'aria-label': 'Edit' }),
@@ -120,6 +120,24 @@ function sections() {
     const keys = homeKeys(D.work);
     return [{ items: Object.entries(KEY_NAMES).map(([k, name]) => ({ id: `key:${k}`, name, sub: `${d.hwKeys[k].includes('s') ? `short: ${pressText(keys[k].short, d)}` : 'short: moves the focus'}${d.hwKeys[k].includes('l') ? ` · long: ${pressText(keys[k].long, d)}` : ''}` })) }];
   }
+  if (D.screen === 'power') {
+    // 23 Dec (the owner): POWER held's buttons (power_menu); Turn off the remote and Cancel always stay under them
+    const pm = powerMenu(D.work), list = pm.buttons, used = new Set(list.map((b) => b.scene).filter(Boolean));
+    const own = () => (pm.implicit ? powerStart(D.work) : list);
+    const name = (k) => (D.work.house_scenes ?? []).find((x) => x.key === k)?.name ?? k;
+    return [{ title: 'Buttons', doc: 'Above Turn off the remote and Cancel, in this order (1 to 3).', max: 3,
+      items: list.map((b, i) => ({ id: `pw:${i}`, name: b.label, sub: `${pm.implicit ? 'as usual (no power_menu): ' : ''}${b.scene ? `house scene ${name(b.scene)}` : b.steps ? `${b.steps.length} step${b.steps.length === 1 ? '' : 's'} of its own` : 'the room\'s lights off'}`, icon: b.icon ?? 'power', move: !pm.implicit,
+        remove: pm.implicit ? null : () => { const a = list.slice(); a.splice(i, 1); setPowerMenu(D.work, a); D.sel = null; changed(); } })),
+      move: (a, b) => { const x = list.slice(); x.splice(b, 0, x.splice(a, 1)[0]); setPowerMenu(D.work, x); },
+      opts: [['new', 'A new house scene (TV off)…'], ['steps', 'Steps of its own…'], ...(D.work.house_scenes ?? []).filter((x) => !used.has(x.key) || pm.implicit).map((x) => [`hs:${x.key}`, `${x.name} (house scene)`])],
+      add: (v) => {
+        const a = own().slice();
+        if (v === 'new') { const sc = { key: newSceneKey(D.work, 'tv_off'), name: 'TV off', icon: 'tv', steps: [{ do: 'tv', on: false }] }; (D.work.house_scenes ??= []).push(sc); a.push({ label: sc.name, icon: 'tv', scene: sc.key }); }
+        else if (v === 'steps') a.push({ label: 'Button', icon: 'power', steps: [{ do: 'tv', on: false }] });
+        else { const sc = (D.work.house_scenes ?? []).find((x) => x.key === v.slice(3)); a.push({ label: sc?.name ?? v.slice(3), ...(sc?.icon ? { icon: sc.icon } : {}), scene: v.slice(3) }); }
+        setPowerMenu(D.work, a.slice(0, 3)); D.sel = `pw:${Math.min(a.length, 3) - 1}`;
+      } }];
+  }
   if (D.screen === 'dock') {
     const ds = getPath(D.work, dockPath);
     if (!ds) return [];
@@ -184,7 +202,8 @@ function drawList() {
 const SCREEN_DOC = {
   home: () => `Home's rows under the hero, in order (at most five). ${homeRows(D.work, D.cfg.effective).implicit ? 'Now: the house\'s default rows.' : ''}`,
   scenes: () => `The buttons under the rows (at most four). Each runs a house scene or a lighting scene${D.cfg.look?.scenes ? '' : ' (this server draws them once the option words native and scenes are on)'}.`,
-  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row (option words `native scenes`), keys and POWER held (Night; needs the word `smartkeys` too).',
+  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row (option words `native scenes`), keys and POWER held (needs the word `smartkeys` too).',
+  power: () => `What holding POWER offers${D.cfg.look?.smartkeys === false ? ' (this server shows the remote\'s own question until the option words native and smartkeys are on)' : ''}: up to three buttons, then Turn off the remote and Cancel, which always stay. Each runs a house scene or steps of its own. With none set it is Night (the house scene night). Touch only, as the remote's own question.`,
   keys: () => 'What Home\'s keys do. Arrows and OK move the focus on Home, so only their long press can be mapped; the Apple TV screen keeps its own keys.',
   dock: () => (getPath(D.work, dockPath) ? 'What the remote shows on its dock (firmware v18). It updates with the dock polls, about every 31 s.' : 'The docked screen is off in this config (firmware v18 keeps the screen on while the remote sits on its dock).'),
   cameras: () => 'Which cameras, their order and names, which Home names, live picture and refresh per camera; the doorbell.',
@@ -284,6 +303,26 @@ function drawEdit() {
     return;
   }
   if (kind === 'hs') { el.replaceChildren(...sceneEditor(Number(ref))); return; }
+  if (kind === 'pw') {
+    const pm = powerMenu(D.work), i = Number(ref), b = pm.buttons[i];
+    if (!b) { el.replaceChildren(); return; }
+    // the first change writes power_menu (from today's Night when its scene exists)
+    const edit = (f) => { const a = pm.implicit ? powerStart(D.work) : pm.buttons; const x = a[i] ?? (a.push({ ...b }), a[a.length - 1]); f(x); setPowerMenu(D.work, a); changed({ redraw: false }); drawList(); };
+    const p = ['power_menu', i], scenes = D.work.house_scenes ?? [];
+    const runs = b.scene ? `hs:${b.scene}` : b.steps ? 'steps' : '';
+    const sci = scenes.findIndex((x) => x.key === b.scene);
+    el.replaceChildren(h('h2', {}, `${b.label} (POWER held)`),
+      ...(pm.implicit ? [h('p', { class: 'doc muted' }, 'This is the usual Night: there is no power_menu in the config yet. A change here writes one.')] : []),
+      text('Label', b.label, (v) => edit((x) => { x.label = v.trim(); }), [...p, 'label']),
+      glyphField(b.icon ?? 'power', (v) => { edit((x) => { if (v) x.icon = v; else delete x.icon; }); drawEdit(); }, [...p, 'icon']),
+      select('Runs', [...(runs ? [] : [['', 'The room\'s lights off (no night scene)']]), ...scenes.map((x) => [`hs:${x.key}`, `House scene: ${x.name}`]), ['steps', 'Steps of its own']], runs, (v) => {
+        edit((x) => { if (v === 'steps') { x.steps = x.scene ? JSON.parse(JSON.stringify(scenes.find((y) => y.key === x.scene)?.steps ?? [])) : x.steps ?? []; if (!x.steps.length) x.steps.push({ do: 'tv', on: false }); delete x.scene; } else if (v) { x.scene = v.slice(3); delete x.steps; } });
+        drawEdit();
+      }, [...p, b.scene ? 'scene' : 'steps']),
+      ...(b.steps && !pm.implicit ? [stepsEditor(D.work.power_menu[i].steps, [...p, 'steps'], () => {})]
+        : sci >= 0 ? [h('p', { class: 'doc muted' }, 'The house scene it runs, edited here (and in House scenes):'), ...sceneEditor(sci)] : []));
+    return;
+  }
   if (kind === 'key') {
     const k = ref, allow = D.cfg.designer.hwKeys[k], cur = homeKeys(D.work)[k];
     el.replaceChildren(h('h2', {}, `${KEY_NAMES[k]} on Home`),
@@ -307,9 +346,7 @@ function sceneEditor(i) {
   if (!sc) return [];
   const p = ['house_scenes', i];
   const set = (k, v) => { if (v == null || v === '') delete sc[k]; else sc[k] = v; changed({ redraw: false }); drawList(); };
-  const d = D.cfg.designer;
-  const steps = sc.steps ?? [];
-  const used = entitiesUsed(sc);
+  const d = D.cfg.designer, used = entitiesUsed(sc);
   return [h('h2', {}, sc.name),
     text('Name', sc.name, (v) => set('name', v), [...p, 'name']),
     text('Key (its id)', sc.key, (v) => { const to = v.trim(); if (!to || to === sc.key) return; if ((D.work.house_scenes ?? []).some((s) => s.key === to)) { X.toast(`${to} is taken`, true); drawEdit(); return; } renameSceneKey(D.work, sc.key, to); changed(); }, [...p, 'key']),
@@ -317,21 +354,27 @@ function sceneEditor(i) {
     text('Event first (optional)', sc.event ?? '', (v) => set('event', v.trim()), [...p, 'event'], 'film_night', mqttHelp('A Home Assistant device trigger, "NEEO Remote <name> pressed": lower case, digits, _.')),
     select('Then open', [['', 'Stay where it was'], ...Object.entries(d.screens)], sc.screen ?? '', (v) => set('screen', v), [...p, 'screen']),
     select('When a step fails', [['', 'Go on with the rest (default)'], ['stop', 'Stop at the next wait']], sc.on_error === 'stop' ? 'stop' : '', (v) => set('on_error', v || null), [...p, 'on_error']),
-    h('section', { class: 'group' }, h('h3', {}, 'Steps'), h('p', { class: 'doc muted' }, 'In order. Steps between two waits run side by side where they do not touch the same thing (the TV before its app, one speaker\'s steps in turn).'),
-      h('ol', { class: 'steps' }, ...steps.map((st, j) => h('li', { class: 'step', 'data-path': pstr([...p, 'steps', j]) },
-        h('div', { class: 'shead' }, h('b', {}, STEP_NAMES[st.do] ?? st.do),
-          h('span', { class: 'moves' },
-            h('button', { class: 'ab small icon ghost', 'aria-label': 'Step up', disabled: j === 0, onclick: () => { steps.splice(j - 1, 0, steps.splice(j, 1)[0]); changed({ redraw: false }); drawEdit(); } }, X.ico('arrow-up', 16)),
-            h('button', { class: 'ab small icon ghost', 'aria-label': 'Step down', disabled: j === steps.length - 1, onclick: () => { steps.splice(j + 1, 0, steps.splice(j, 1)[0]); changed({ redraw: false }); drawEdit(); } }, X.ico('arrow-down', 16)),
-            h('button', { class: 'ab small icon ghost', 'aria-label': 'Remove the step', onclick: () => { steps.splice(j, 1); if (!steps.length && sc.steps) delete sc.steps; changed({ redraw: false }); drawEdit(); } }, X.ico('trash-2', 16)))),
-        ...stepFields(st, [...p, 'steps', j])))),
-      h('label', { class: 'f' }, h('span', {}, 'Add a step'), h('select', { onchange: (ev) => { const v = ev.target.value; ev.target.value = ''; if (!v) return; (sc.steps ??= []).push(newStep(v)); changed({ redraw: false }); drawEdit(); } },
-        h('option', { value: '' }, 'Add…'), ...d.steps.map((s) => h('option', { value: s }, STEP_NAMES[s] ?? s))))),
+    stepsEditor(sc.steps ?? [], [...p, 'steps'], () => { if (sc.steps && !sc.steps.length) delete sc.steps; }, () => (sc.steps ??= [])),
     h('p', { class: 'muted' }, used.length ? `Entities used: ${used.join(', ')}` : 'Entities used: none named directly.')];
+}
+/** A list of steps (a house scene's, a POWER-held button's): each with its fields, moves and remove; an Add palette.
+ *  `emptied` runs after a remove (a scene drops an empty steps list). */
+function stepsEditor(steps, p, emptied, attach = () => steps) {
+  const { h } = X, d = D.cfg.designer;
+  return h('section', { class: 'group' }, h('h3', {}, 'Steps'), h('p', { class: 'doc muted' }, 'In order. Steps between two waits run side by side where they do not touch the same thing (the TV before its app, one speaker\'s steps in turn); the steps after setting a select wait for it.'),
+    h('ol', { class: 'steps' }, ...steps.map((st, j) => h('li', { class: 'step', 'data-path': pstr([...p, j]) },
+      h('div', { class: 'shead' }, h('b', {}, STEP_NAMES[st.do] ?? st.do),
+        h('span', { class: 'moves' },
+          h('button', { class: 'ab small icon ghost', 'aria-label': 'Step up', disabled: j === 0, onclick: () => { steps.splice(j - 1, 0, steps.splice(j, 1)[0]); changed({ redraw: false }); drawEdit(); } }, X.ico('arrow-up', 16)),
+          h('button', { class: 'ab small icon ghost', 'aria-label': 'Step down', disabled: j === steps.length - 1, onclick: () => { steps.splice(j + 1, 0, steps.splice(j, 1)[0]); changed({ redraw: false }); drawEdit(); } }, X.ico('arrow-down', 16)),
+          h('button', { class: 'ab small icon ghost', 'aria-label': 'Remove the step', onclick: () => { steps.splice(j, 1); emptied(); changed({ redraw: false }); drawEdit(); } }, X.ico('trash-2', 16)))),
+      ...stepFields(st, [...p, j])))),
+    h('label', { class: 'f' }, h('span', {}, 'Add a step'), h('select', { onchange: (ev) => { const v = ev.target.value; ev.target.value = ''; if (!v) return; attach().push(newStep(v)); changed({ redraw: false }); drawEdit(); } },
+      h('option', { value: '' }, 'Add…'), ...d.steps.map((s) => h('option', { value: s }, STEP_NAMES[s] ?? s)))));
 }
 function newStep(k) {
   return { lights: { do: 'lights', set: {} }, 'lights.off': { do: 'lights.off', ids: 'downstairs' }, ha: { do: 'ha', service: 'scene.turn_on', entity: '' }, event: { do: 'event', name: '' }, builtin: { do: 'builtin', name: 'lights.off' },
-    tv: { do: 'tv', on: true }, 'atv.app': { do: 'atv.app', id: '' }, 'music.resume': { do: 'music.resume' }, 'music.play': { do: 'music.play', uri: '' }, 'music.group': { do: 'music.group', name: D.work.music?.groups?.[0]?.name ?? '' }, 'music.pause.all': { do: 'music.pause.all' }, ir: { do: 'ir', device: '', command: '' }, delay: { do: 'delay', ms: 1000 } }[k];
+    tv: { do: 'tv', on: true }, 'atv.app': { do: 'atv.app', id: '' }, 'music.resume': { do: 'music.resume' }, 'music.play': { do: 'music.play', uri: '' }, 'music.group': { do: 'music.group', name: D.work.music?.groups?.[0]?.name ?? '' }, 'music.pause.all': { do: 'music.pause.all' }, ir: { do: 'ir', device: '', command: '' }, delay: { do: 'delay', ms: 1000 }, 'frame.update': { do: 'frame.update' } }[k];
 }
 function stepFields(st, p) {
   const d = D.cfg.designer, put = (k, v) => { if (v === '' || v == null) delete st[k]; else st[k] = v; changed({ redraw: false }); };
@@ -339,7 +382,10 @@ function stepFields(st, p) {
     case 'delay': return [num('Wait (ms)', st.ms, (v) => put('ms', v), [...p, 'ms'], 0, 60000)];
     case 'event': return [text('Event name', st.name ?? '', (v) => put('name', v.trim()), [...p, 'name'], 'film_night', mqttHelp())];
     case 'builtin': return [select('Built-in', Object.entries(d.builtins), st.name, (v) => put('name', v), [...p, 'name'])];
-    case 'ha': return [select('Action', d.haActions.map((a) => [a, a]), st.service, (v) => { put('service', v); drawEdit(); }, [...p, 'service']), entityField('Entity', st.entity, st.service?.split('.')[0], (v) => put('entity', v), [...p, 'entity'])];
+    case 'ha': return [select('Action', d.haActions.map((a) => [a, a]), st.service, (v) => { put('service', v); if (!/select_option$/.test(v)) put('option', null); drawEdit(); }, [...p, 'service']), entityField('Entity', st.entity, st.service?.split('.')[0], (v) => put('entity', v), [...p, 'entity']),
+      ...(/select_option$/.test(st.service ?? '') ? [text('Option to pick', st.option ?? '', (v) => put('option', v.trim()), [...p, 'option'], 'On', 'One of the entity\'s options, as Home Assistant spells it. The steps after this one wait for it.')] : [])];
+    case 'frame.update': return [check('Draw the dashboard again first (Refresh now)', !!st.refresh, (v) => put('refresh', v || null), [...p, 'refresh']),
+      X.h('p', { class: 'doc muted' }, D.work.tv?.ha_dash_url ? 'ha-dash puts the dashboard or art (input_select.frame_home_screen) on the Frame straight away.' : 'No tv.ha_dash_url in the config: this step is skipped unless HA_DASH_URL is set (the Frame then switches at ha-dash\'s next 2-minute run).')];
     case 'tv': return [select('The TV', [['1', 'On'], ['0', 'Off']], st.on ? '1' : '0', (v) => put('on', v === '1'), [...p, 'on'])];
     case 'atv.app': return [text('App (bundle id or name)', st.id ?? '', (v) => put('id', v.trim()), [...p, 'id'], 'com.netflix.Netflix')];
     case 'music.resume': return [text('Speaker (Music Assistant id; empty = the room\'s)', st.player ?? '', (v) => put('player', v.trim()), [...p, 'player'])];
@@ -373,6 +419,7 @@ function pressEditor(a, put, p) {
   if (kind === 'action') {
     box.append(select('Action', d.haActions.map((x) => [x, x]), a.action, (v) => put({ action: v, entity: '' }), [...p, 'action']),
       entityField('Entity', a.entity ?? '', a.action?.split('.')[0], (v) => upd('entity', v), [...p, 'entity']));
+    if (/select_option$/.test(a.action ?? '')) box.append(text('Option to pick', a.data?.option ?? '', (v) => put({ ...a, data: v.trim() ? { ...(a.data ?? {}), option: v.trim() } : null }), [...p, 'data', 'option'], 'On'));
   }
   return box;
 }
@@ -546,7 +593,9 @@ function previewSoon(ms = 600) {
 function drawPreview() {
   const P = D.preview, cv = document.getElementById('dcanvas');
   if (!P || !cv) return;
-  const f = frame(P.gui, { screen: P.screen, areas: P.areas, vars: P.vars, image: (u) => { const im = P.images.get(u); return im ? { w: im.naturalWidth, h: im.naturalHeight } : null; }, rows: (n) => fontReady(n)?.font.h, now: new Date() });
+  // POWER held: the question over Home, as the remote shows it (touches go to it)
+  const popup = D.screen === 'power' && !D.pv && P.gui.popups.has('zNight') ? 'zNight' : null;
+  const f = frame(P.gui, { screen: P.screen, areas: P.areas, vars: P.vars, popup, image: (u) => { const im = P.images.get(u); return im ? { w: im.naturalWidth, h: im.naturalHeight } : null; }, rows: (n) => fontReady(n)?.font.h, now: new Date() });
   P.hits = f.hits;
   paint(cv.getContext('2d'), f.ops, P.images);
 }

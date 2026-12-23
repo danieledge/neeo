@@ -8,6 +8,8 @@
 //   house       the house scenes (house_scenes): one press, steps in order (delays between), an event, a screen
 //   keys        Home's own hardware keys (keys.home: short / long press actions), the TV's key map (tv.keys.map) and
 //               where each group of TV keys goes (tv.routes)
+//   power       POWER held (power_menu): 1 to 3 buttons above Turn off the remote and Cancel, each a house scene or
+//               steps of its own; left out = Night (the house scene night)
 // A press action is one of { builtin } { screen } { scene } { event } { action, entity, data } (settings.js pressAction).
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -15,7 +17,7 @@ const isMap = (v) => v && typeof v === 'object' && !Array.isArray(v);
 export const ROW_NAMES = { tv: 'TV', music: 'Music', library: 'Library', lights: 'Lights', cameras: 'Cameras', rooms: 'Rooms', heating: 'Heating' };
 export const KEY_NAMES = { menu: 'MENU', mute: 'MUTE', ch_up: 'CH +', ch_down: 'CH -', vol_up: 'VOL +', vol_down: 'VOL -', back: 'BACK', power: 'POWER', ok: 'OK', up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
 export const STEP_NAMES = { lights: 'Set lights', 'lights.off': 'Lights off', ha: 'Home Assistant action', event: 'Home Assistant event', builtin: 'Built-in', tv: 'TV on / off',
-  'atv.app': 'Apple TV app', 'music.resume': 'Music: play here', 'music.play': 'Music: play a radio or playlist', 'music.group': 'Music: group speakers', 'music.pause.all': 'Music: pause everything', ir: 'IR command', delay: 'Wait' };
+  'atv.app': 'Apple TV app', 'music.resume': 'Music: play here', 'music.play': 'Music: play a radio or playlist', 'music.group': 'Music: group speakers', 'music.pause.all': 'Music: pause everything', ir: 'IR command', delay: 'Wait', 'frame.update': 'Frame: switch now (ha-dash)' };
 
 // ── Home's rows ─────────────────────────────────────────────────────
 /** [{ row, label, icon }] as Home shows them; implicit: the config names none (the house's defaults). */
@@ -84,6 +86,7 @@ export function renameSceneKey(raw, from, to) {
   if (Array.isArray(raw.home_scene_row)) raw.home_scene_row = fix(raw.home_scene_row);
   for (const r of raw.rooms ?? []) if (Array.isArray(r.home_scene_row)) r.home_scene_row = fix(r.home_scene_row);
   for (const k of Object.values(raw.keys?.home ?? {})) for (const p of ['short', 'long']) if (k?.[p]?.scene === from) k[p].scene = to;
+  for (const b of Array.isArray(raw.power_menu) ? raw.power_menu : []) if (b?.scene === from) b.scene = to;
   const sc = (raw.house_scenes ?? []).find((s) => s.key === from);
   if (sc) sc.key = to;
   return raw;
@@ -94,6 +97,7 @@ export function sceneUses(raw, key) {
   if ((raw.home_scene_row ?? []).includes(key)) out.push('home_scene_row');
   (raw.rooms ?? []).forEach((r, i) => { if ((r.home_scene_row ?? []).includes(key)) out.push(`rooms[${i}].home_scene_row`); });
   for (const [k, v] of Object.entries(raw.keys?.home ?? {})) for (const p of ['short', 'long']) if (v?.[p]?.scene === key) out.push(`keys.home.${k}.${p}`);
+  (Array.isArray(raw.power_menu) ? raw.power_menu : []).forEach((b, i) => { if (b?.scene === key) out.push(`power_menu[${i}]`); });
   return out;
 }
 /** The entities a house scene uses (Unfolded Circle's "entities used"): for the page's list and for a quick check. */
@@ -105,6 +109,23 @@ export function entitiesUsed(sc) {
     if (st.do === 'ha') for (const id of [].concat(st.entity ?? [])) out.add(id);
   }
   return [...out];
+}
+
+// ── POWER held ──────────────────────────────────────────────────────
+/** POWER held's buttons as the remote shows them: { buttons: [{ label, icon, scene } | { label, icon, steps }],
+ *  implicit } (implicit: the config has no power_menu, so the remote shows Night, the house scene night). */
+export function powerMenu(raw) {
+  if (Array.isArray(raw?.power_menu)) return { buttons: clone(raw.power_menu), implicit: false };
+  const night = (raw?.house_scenes ?? []).some((s) => s.key === 'night');
+  return { buttons: [{ label: 'Night', icon: 'power', ...(night ? { scene: 'night' } : {}) }], implicit: true };
+}
+/** The list the owner starts from when he first changes it: today's Night when its scene exists, else nothing. */
+export const powerStart = (raw) => (powerMenu(raw).implicit ? powerMenu(raw).buttons.filter((b) => b.scene) : powerMenu(raw).buttons);
+/** Write POWER held's buttons; an empty list takes power_menu out (Night again). */
+export function setPowerMenu(raw, buttons) {
+  if (!buttons?.length) delete raw.power_menu;
+  else raw.power_menu = buttons.map((b) => Object.fromEntries(Object.entries(b).filter(([, v]) => v != null && v !== '')));
+  return raw;
 }
 
 // ── keys ────────────────────────────────────────────────────────────
@@ -141,7 +162,7 @@ export const pressKind = (a) => (!a ? 'none' : ['builtin', 'screen', 'scene', 'e
 export function readModel(raw, effective, room = 0) {
   return {
     home: homeRows(raw, effective), scenes: sceneRow(raw, room), house: clone(raw?.house_scenes ?? []), keys: homeKeys(raw),
-    tvKeys: clone(raw?.tv?.keys ?? null), routes: clone(raw?.tv?.routes ?? {})
+    tvKeys: clone(raw?.tv?.keys ?? null), routes: clone(raw?.tv?.routes ?? {}), power: powerMenu(raw)
   };
 }
 /** Write a model back (each part only where it differs from what the config already says). */
@@ -155,5 +176,6 @@ export function writeModel(raw, model, effective, room = 0) {
     const was = out.keys?.home?.[k]?.[p] ?? null;
     if (JSON.stringify(was) !== JSON.stringify(v[p])) setHomeKey(out, k, p, v[p]);
   }
+  if (model.power && !model.power.implicit && JSON.stringify(out.power_menu) !== JSON.stringify(model.power.buttons)) setPowerMenu(out, model.power.buttons);
   return out;
 }
