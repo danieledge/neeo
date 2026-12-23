@@ -264,6 +264,12 @@ async function loadConfig() {
   const c = await api('/admin/api/config');
   if (!c.ok) throw new Error(c.error ?? 'no config');
   S.cfg = c; S.work = structuredClone(c.config ?? {}); S.savedJson = JSON.stringify(S.work); S.problems = c.problems ?? []; S.effective = c.effective; S.raw = null;
+  // round 2, item 7: what the saved config does not do here stays in the save bar (not only in a toast)
+  S.warnings = c.config && !S.problems.length ? ((await api('/admin/api/check', { config: c.config })).warnings ?? []) : [];
+}
+function drawWarnings() {
+  const box = document.getElementById('warnbox');
+  if (box) box.replaceChildren(...(S.warnings ?? []).map((w) => h('p', { class: 'result bad' }, w)));
 }
 const dirty = () => JSON.stringify(S.work) !== S.savedJson;
 let checkT;
@@ -272,7 +278,8 @@ function changed() {
   checkT = setTimeout(async () => {
     const r = await api('/admin/api/check', { config: S.work });
     S.problems = r.problems ?? []; if (r.effective) S.effective = r.effective;
-    showProblems();
+    S.warnings = r.warnings ?? [];
+    showProblems(); drawWarnings();
     if (S.view === 'home') previewSoon();
   }, 350);
   const st = document.getElementById('savestate');
@@ -318,7 +325,9 @@ async function save(body) {
 }
 function saveBar() {
   const supervised = S.cfg.supervised;
+  setTimeout(drawWarnings, 0);
   return h('div', { class: 'savebar' },
+    h('div', { class: 'warnbox', id: 'warnbox', 'aria-live': 'polite' }),
     h('span', { class: `state${dirty() ? ' dirty' : ''}`, id: 'savestate' }, dirty() ? 'Unsaved changes' : S.cfg.pendingApply ? 'Saved; not applied until the server restarts' : 'No changes'),
     h('button', { class: 'ab', onclick: async () => { await loadConfig(); go(S.view); } }, 'Discard'),
     h('button', { class: 'ab primary', onclick: async () => {

@@ -251,6 +251,24 @@ test('admin: the pairing page saves the brain\'s address as brain.ip (round 2, i
   } finally { a.close(); }
 });
 
+test('admin: warnings follow the words the process loaded, name a restart pending, and see a room\'s scene row (round 2, items 8, 9)', async () => {
+  const mk = (loaded, words) => start({ uiOptions: () => words, uiLoaded: () => loaded });
+  const body = { config: { room: { name: 'Lounge' }, house_scenes: [{ key: 'night', name: 'Night', icon: 'tv', event: 'night' }], home_scene_row: ['night'] } };
+  let a = await mk({ native: true, scenes: false, doorbell: false, smartkeys: false }, 'native scenes');
+  try {
+    await a.login();
+    const w = (await a.req('/admin/api/check', { body })).json.warnings;
+    assert.ok(w.some((x) => /restart the server/.test(x) && /scenes/.test(x)), `restart pending: ${w}`);
+  } finally { a.close(); }
+  a = await mk({ native: false, scenes: false, doorbell: false, smartkeys: false }, '');
+  try {
+    await a.login();
+    const w = (await a.req('/admin/api/check', { body: { config: { rooms: [{ name: 'Lounge', home_scene_row: ['night'] }], house_scenes: body.config.house_scenes } } })).json;
+    assert.deepEqual(w.problems, []);
+    assert.ok(w.warnings.some((x) => /native scenes/.test(x)), `a room's own scene row counts: ${JSON.stringify(w)}`);
+  } finally { a.close(); }
+});
+
 test('admin: the log hides airkeys, tokens and auth headers, and leaves XML lines out', async () => {
   assert.equal(cleanLine('GET /projects/checkAirkey?airkey=0123abcd -> 200'), 'GET /projects/checkAirkey?airkey=… -> 200');
   assert.equal(cleanLine('req {"host":"x","authorization":"Bearer abc"}'), 'req {"host":"x","authorization":"…"}');

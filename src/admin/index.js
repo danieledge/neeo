@@ -121,11 +121,17 @@ export function createAdmin(deps) {
     if (!raw || typeof raw !== 'object') return out;
     const words = new Set(String(deps.uiOptions?.() ?? '').split(/\s+/).filter(Boolean));
     const native = words.has('native');
+    // what this process built its screens with: the words are read once at start, so a word added since is "restart pending"
+    const loaded = deps.uiLoaded?.() ?? { native, scenes: native && words.has('scenes'), doorbell: native && words.has('doorbell'), smartkeys: native && words.has('smartkeys') };
+    const need = (word, on, what) => {
+      if (on) return;
+      out.push(words.has(word) && words.has('native')
+        ? `${what}: data/brain/ui-options has \`${word}\` now, but this server loaded it without: restart the server, then reload the remote.`
+        : `${what}: data/brain/ui-options needs the words \`native ${word}\` (patched firmware v2 or later; restart the server and reload the remote).`);
+    };
     const has = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v);
-    if ((has(raw.house_scenes) || has(raw.home_scene_row)) && !(native && words.has('scenes')))
-      out.push('house_scenes / the scene row show nothing yet: data/brain/ui-options needs the words `native scenes` (patched firmware v2 or later; restart the server and reload the remote).');
-    if (has(raw.doorbell?.replies) && !(native && words.has('doorbell')))
-      out.push('doorbell.replies are not shown: data/brain/ui-options needs the words `native doorbell` (patched firmware).');
+    if (has(raw.house_scenes) || has(raw.home_scene_row) || (raw.rooms ?? []).some((r) => has(r?.home_scene_row))) need('scenes', loaded.scenes, 'house_scenes / the scene row show nothing yet');
+    if (has(raw.doorbell?.replies)) need('doorbell', loaded.doorbell, 'doorbell.replies are not shown');
     const m = deps.mqtt?.();
     const ev = eventNames(raw);
     if (ev.length && m && !m.on) out.push(`events (${ev.slice(0, 4).join(', ')}${ev.length > 4 ? ', ...' : ''}) go nowhere: MQTT is off (${m.why}).`);

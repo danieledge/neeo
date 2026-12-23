@@ -184,7 +184,7 @@ function drawList() {
 const SCREEN_DOC = {
   home: () => `Home's rows under the hero, in order (at most five). ${homeRows(D.work, D.cfg.effective).implicit ? 'Now: the house\'s default rows.' : ''}`,
   scenes: () => `The buttons under the rows (at most four). Each runs a house scene or a lighting scene${D.cfg.look?.scenes ? '' : ' (this server draws them once the option words native and scenes are on)'}.`,
-  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row, keys and POWER held (Night).',
+  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row (option words `native scenes`), keys and POWER held (Night; needs the word `smartkeys` too).',
   keys: () => 'What Home\'s keys do. Arrows and OK move the focus on Home, so only their long press can be mapped; the Apple TV screen keeps its own keys.',
   dock: () => (getPath(D.work, dockPath) ? 'What the remote shows on its dock (firmware v18). It updates with the dock polls, about every 31 s.' : 'The docked screen is off in this config (firmware v18 keeps the screen on while the remote sits on its dock).'),
   cameras: () => 'Which cameras, their order and names, which Home names, live picture and refresh per camera; the doorbell.',

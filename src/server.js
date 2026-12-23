@@ -21,7 +21,7 @@ import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
 import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
-import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiCurrent } from './ui.js';
+import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiLoaded, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
@@ -85,7 +85,7 @@ const admin = createAdmin({
   maPlayers: () => [...music.players.values()].map((p) => ({ id: p.player_id, name: p.display_name ?? p.name ?? p.player_id })),
   // the designer's pickers (read only): radios, playlists, favourites as Music Assistant lists them
   maItems: HAS.ma ? (kind) => (kind === 'favourites' ? maFavourites(200) : maLibrary(kind, 200)) : null,
-  fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '),
+  fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '), uiLoaded,
   publicHost: PUBLIC_HOST, secrets: SECRETS,
   // applying a saved config is a restart: only when something starts the server again (compose: restart unless-stopped)
   supervised: process.env.NEEO_SUPERVISED === '1',

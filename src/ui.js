@@ -540,6 +540,8 @@ const pickupOn = () => withNative() && uiOptions().has('pickup');
 const DOOR_NEW = withNative() && uiOptions().has('doorbell');
 const SCENES_ON = withNative() && uiOptions().has('scenes');
 const SMART_KEYS = withNative() && uiOptions().has('smartkeys');
+/** Round 2, item 8: the option words this process built its screens with (they are read once, at start). */
+export const uiLoaded = () => ({ native: withNative(), scenes: SCENES_ON, doorbell: DOOR_NEW, smartkeys: SMART_KEYS });
 // Round 17 (17 Dec), each off by default and read only with `native`. `instant` and `volbar` change gui_xml (read once,
 // at the start); `upnext`, `predict`, `onepic` and `npart` change only what the server sends.
 //   `instant`  play / pause, light toggles and steps, scenes and speaker on / off change on the remote the moment the
