@@ -63,20 +63,24 @@ or password); BRIGHT in every power state, both dimmed states, six unusable dock
 cases, and "already at that level". Each run keeps r4..r11 and sp and writes only its own stack. Pins: `CODE_PATCHES.v18`,
 `ROM_CODE.v18` (P39 + P42).
 
-## 5. Not done here: the docked screen's content (src/ui.js)
+## 5. The docked screen's content (`src/ui/docked.js`, `dockCheck` in `src/ui.js`, 23 Dec)
 
-The firmware keeps the screen on; what it shows is the server's. Wanted: clock, date and weather by default;
-now-playing art and track while Music Assistant or the Apple TV plays; the doorbell's live camera when it rings. That
-is a new screen in `src/ui.js`, which another agent is changing, so it was left out. What it needs:
+The firmware keeps the screen on; what it shows is the server's screen `dock` (built only with
+`dock_screen.enabled`, acted on only with firmware v18 running).
 
-- **When to show it.** The server does not see the power state. It can tell DOCKED from the polls: about 31 s apart
-  with no key (fwauto's `docked()` uses the same gaps, `DOCK_GAP`). After the first such gap, a ChangeScreen to the
-  docked screen in the next guidata; a key (state 2: an immediate poll, then keys) or a lift (state 0) goes back.
-- **Content changes** arrive with the 31 s polls; the doorbell already pushes its screen (with v18 the screen is on,
-  so it is seen without waking).
-
-Until it exists, a docked v18 remote with `dock_screen.enabled` keeps showing its last screen, lit, with the
-brightness above.
+- **When.** The server does not see the power state; it reads it from the polls. Two poll gaps in a row of 25 to 45 s
+  (DOCKED re-arms about every 31 s) and no key or touch for 90 s: a ChangeScreen to `dock` in the next answer (as a
+  pick-up jump). Not while the doorbell minute is on, not on the doorbell screen, not during another jump, not in
+  the night window (`night_off`: the screen is dark then).
+- **Back.** On `dock`, a poll less than 20 s after the last (a key wakes the remote, or it is lifted: it polls at
+  once) sends it to what matters now, as a pick-up: Now playing, the Apple TV screen, or Home. OK or CH go Home too.
+- **What it shows.** Music playing on the living room: its cover (352 x 352), title and artist / album, the time and
+  date small at the top; OK on the cover opens Now playing. Else the Apple TV playing: the same with the programme
+  and the app. Else the clock (HH:MM), the date and the weather (the first `weather.*` entity of Home Assistant:
+  "7°, partly cloudy"). Updates come with the dock polls, so the clock is at most about 31 s behind.
+- **The doorbell** needs nothing new: its alert screen is pushed as always and, with v18, is seen on the dock
+  without waking the remote. (Its live camera there would need the remote to poll faster than it does on the dock:
+  left for later.)
 
 ## 6. Install and test plan
 

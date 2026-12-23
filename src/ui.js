@@ -27,12 +27,14 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
-import { liveUrl, liveKeep } from './live.js';
+import { liveUrl, liveKeep, fwRunning } from './live.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER } from './ui/heating.js';
+import { dockedScreen, dockDue, WOKE_GAP } from './ui/docked.js';
+import { inNight } from './dock.js';
 
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
@@ -1767,6 +1769,8 @@ Object.setPrototypeOf(SCREENS, null);
 // room and goes back to Home. Home's row `rooms` opens it; with `home.ch: rooms` CH+ / CH- move between rooms on Home.
 const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);
 if (HAS.heating) SCREENS.heat = HEAT.screen;
+// 23 Dec, firmware v18 (config remote.dock_screen): the docked screen (src/ui/docked.js, dockCheck below)
+if (REMOTE.dockScreen?.enabled) SCREENS.dock = dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, foot, withNative, npState, tvNow, VOLKEYS }).screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
   stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
@@ -2729,6 +2733,31 @@ function sleepCheck(t) {
     S.wake = { at: t, gap, re: 0, held: S.has.size, said: S.has.size === 0, probeAt: 0 };
     logger(`remote back after ${Math.round(gap / 1000)} s without a poll (asleep or out of reach); it had ${S.has.size} pictures${S.has.size ? ': sleep check in 15 s' : ''}`);
     try { pickupJump(t); } catch (e) { logger(`pickup failed: ${e.message}`); }
+  }
+  try { dockCheck(t, gap); } catch (e) { logger(`dock screen failed: ${e.message}`); }
+}
+/** 23 Dec, firmware v18: on the dock with the screen kept on (remote.dock_screen), two dock polls (~31 s apart) with
+ *  nobody touching it move it to the docked screen; a quicker poll there (a key or a lift wakes it: it polls at once)
+ *  moves it back, to what matters now (as a pick-up). The jump goes as the pick-up's does (S.backPush). */
+function dockCheck(t, gap) {
+  if (!SCREENS.dock || fwRunning() < 18) return;
+  S.dockGaps = [...(S.dockGaps ?? []), gap].slice(-2);
+  if (S.cur === 'dock') {
+    // (the jump's own onLoad makes the remote poll a few times in the first seconds: not a wake)
+    if (gap > 0 && gap < WOKE_GAP && t - (S.dockAt ?? 0) > 20_000 && !S.backPush) {
+      const to = pickupTarget();
+      S.stack = [{ name: 'home', k: 0 }];
+      S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: -1, from: 'dock', pickup: to };
+      S.dockGaps = [];
+      logger(`dock screen: a poll ${Math.round(gap / 1000)} s after the last (woken): back to ${to}`);
+    }
+    return;
+  }
+  const ds = REMOTE.dockScreen, night = ds.night_off && inNight(new Date(t), ds.night_start, ds.night_end, TIMEZONE);
+  if (dockDue({ on: !night, cur: S.cur, idle: S.lastUser ? t - S.lastUser : 0, gaps: S.dockGaps, door: doorActive(), busy: !!S.backPush || !SCREENS[S.cur] })) {
+    S.backPush = { id: vid('dock', 0), at: t, dir: 1, from: S.cur, pickup: 'dock' };
+    S.dockAt = t;
+    logger(`dock screen: on the dock and untouched for ${Math.round((t - S.lastUser) / 1000)} s: to the docked screen`);
   }
 }
 // Round 16, option word `pickup`. The remote wakes when it is lifted (accelerometer) and then polls again after a gap
