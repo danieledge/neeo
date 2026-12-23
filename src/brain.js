@@ -26,6 +26,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN, REMOTE, TIMEZONE } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
+import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
 import { dockAttrs, withDockAttrs, dockScreenOn, watchDock } from './dock.js';
 import { fwRunning } from './live.js';
@@ -393,10 +394,23 @@ function checkGuidata(xml) {
 
 // 21 Dec: firmware that installs itself on the dock (src/fwauto.js, docs/FIRMWARE-V10.md). data/brain/fw-auto = "off"
 // stops it; data/brain/fw-auto.json keeps the running version and the tries.
+// 23 Dec (new installs): data/brain/fw-auto = "ask": each new build in fw-patch waits for one confirmation on the setup
+// page's Status ("Install vN", written to data/brain/fw-auto-confirmed) before it is offered. startBrain writes "ask" on
+// a fresh data dir (no fw-auto, fw-auto.json or fw-running); an install that has any of them and no fw-auto file goes
+// on as before (on).
 const FW_AUTO_SWITCH = new URL('../data/brain/fw-auto', import.meta.url);
+const FW_AUTO_CONFIRMED = new URL('../data/brain/fw-auto-confirmed', import.meta.url);
+/** on | off | ask (see above). */
+export const fwAutoMode = () => { let t = null; try { t = readFileSync(FW_AUTO_SWITCH, 'utf8'); } catch { /* missing: on */ } return fwAutoModeOf(t); };
+const offeredWord = () => { const o = fwPatchOffer(); return o ? o.build ?? 'stock' : null; };
+const fwConfirmed = () => { try { return readFileSync(FW_AUTO_CONFIRMED, 'utf8').trim(); } catch { return null; } };
+/** "ask" mode and the build fw-patch offers has not been confirmed yet: that build (its word), else null. */
+export const fwAutoNeedsConfirm = () => { const w = offeredWord(); return fwAutoMode() === 'ask' && w && fwConfirmed() !== w ? w : null; };
+/** Status's "Install vN": the offered build may now install by itself. Returns its word, or null (nothing to confirm). */
+export function fwAutoConfirm() { const w = fwAutoNeedsConfirm(); if (!w) return null; writeAtomic(FW_AUTO_CONFIRMED, `${w}\n`); log(`firmware: ${w} confirmed on the setup page, it may install by itself`); return w; }
 export const fwAuto = createFwAuto({
   file: new URL('../data/brain/fw-auto.json', import.meta.url), log: (l) => log(l),
-  enabled: () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } },
+  enabled: () => { const m = fwAutoMode(); return m === 'on' || (m === 'ask' && !fwAutoNeedsConfirm()); },
   servable: (build) => fwServable(build),
   // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
   fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } },
@@ -442,7 +456,7 @@ const dockWake = () => dockAwake() && !dockScreenOn(REMOTE.dockScreen, fwRunning
 watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
 setSinkLog((l) => log(l));
-export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
+export const fwAutoOn = () => fwAutoMode() !== 'off';
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
 /** The build offered for an install by itself (data/brain/fw-patch: a build word, or `stock` = build null) and the version
  *  it carries; want null when fw-patch names neither (missing, `off`, a typo): nothing is offered (fwpatch.js fwPatchOffer). */
@@ -1171,6 +1185,7 @@ export function onUdp(msg, from, out) {
 }
 
 export function startBrain() {
+  if (markFreshFwAuto(new URL('../data/brain/', import.meta.url))) log('firmware: a fresh data dir: each new build asks first (setup page, Status: Install), data/brain/fw-auto = ask');
   const srv = http.createServer(handle);
   // as the brain's nginx: an idle connection stays open 75 s (Node's 5 s would drop it between the remote's polls)
   srv.keepAliveTimeout = 75_000; srv.headersTimeout = 80_000;

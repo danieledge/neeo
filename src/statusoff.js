@@ -13,7 +13,7 @@ export function whatsOff(f) {
   else if (f.mqtt && !f.mqtt.connected) off.push({ what: 'MQTT / Home Assistant device', why: `not connected to the broker${f.mqtt.error ? `: ${f.mqtt.error}` : ''}` });
   if (f.live) off.push({ what: 'Live camera', why: f.live });
   const w = f.words ?? {};
-  if (!w.native) off.push({ what: 'Option words', why: 'none in data/brain/ui-options: the remote shows the plain layout (words: native, scenes, doorbell, smartkeys; they need patched firmware)' });
+  if (!w.native) off.push({ what: 'Option words', why: (f.fw ?? 0) >= 2 ? 'data/brain/ui-options does not have native: the remote shows the plain layout (remove the file for the newer layout\'s default words, or add native, scenes, doorbell, smartkeys)' : 'the plain layout: the newer one (native, scenes, doorbell, smartkeys) needs patched firmware v2 or later; with no data/brain/ui-options file it is then on by default' });
   else {
     const missing = ['scenes', 'doorbell', 'smartkeys'].filter((k) => !w[k]);
     if (missing.length) off.push({ what: 'Option words', why: `native is on; not loaded: ${missing.join(', ')}` });

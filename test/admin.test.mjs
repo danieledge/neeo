@@ -374,6 +374,19 @@ test('admin: "I\'ve installed it" records the downloaded firmware as running; no
   } finally { a.close(); }
 });
 
+test('admin: "Install vN" confirms the offered build once (a new install asks first); nothing to confirm = 409; login and Origin', async () => {
+  let waiting = 'v18'; const confirmed = [];
+  const a = await start({ fwConfirm: () => { const b = waiting; if (b) { confirmed.push(b); waiting = null; } return b; } });
+  try {
+    assert.equal((await a.req('/admin/api/firmware-confirm', { body: {} })).status, 401);
+    await a.login();
+    assert.equal((await a.req('/admin/api/firmware-confirm', { body: {}, origin: 'http://evil.example' })).status, 403);
+    const r = await a.req('/admin/api/firmware-confirm', { body: {} });
+    assert.equal(r.status, 200); assert.equal(r.json.build, 'v18'); assert.deepEqual(confirmed, ['v18']);
+    assert.equal((await a.req('/admin/api/firmware-confirm', { body: {} })).status, 409);
+  } finally { a.close(); }
+});
+
 test('admin: Remote Wi-Fi (firmware v17): preview, then a confirmed move; the password never in an answer; login and Origin', async () => {
   const { createWifiMove } = await import('../src/wifimove.js');
   const TYPED = 'typed-made-up-pw-7';

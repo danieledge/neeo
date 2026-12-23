@@ -5,6 +5,7 @@
 //   POST /admin/api/logout
 //   ... everything below needs the session cookie, and every POST the page's own Origin and a JSON body:
 //   GET  /admin/api/status       brain mode, last poll, firmware, HA / MA, switches, rooms, the remote seen lately
+//   POST /admin/api/firmware-confirm   (a new install: the offered build may install by itself)
 //   POST /admin/api/switch       { radio | dock | fwauto: true / false } or { mode: relay | ours | standalone }   POST /admin/api/reload   (the remote reloads)
 //   POST /admin/api/firmware-installed   the downloaded firmware was installed (bootloader menu OK): it now runs
 //   GET  /admin/api/config       the config (text and data), the schema as data, its problems
@@ -217,6 +218,13 @@ export function createAdmin(deps) {
       else throw new HttpError(400, 'give radio, dock or fwauto: true / false, or mode: relay, ours or standalone');
       deps.log?.(`admin: ${'radio' in b ? `radio ${b.radio ? 'on' : 'off'}` : 'dock' in b ? `dock awake ${b.dock ? 'on' : 'off'}` : `firmware installs by itself ${b.fwauto ? 'on' : 'off'}`}`);
       return { ok: true };
+    },
+    // 23 Dec: a new install asks before a build installs by itself (data/brain/fw-auto = ask): Status's "Install vN"
+    'POST /admin/api/firmware-confirm': () => {
+      const build = deps.fwConfirm?.() ?? null;
+      if (!build) throw new HttpError(409, 'no firmware build is waiting for a confirmation');
+      deps.log?.(`admin: firmware ${build} confirmed: it installs by itself`);
+      return { ok: true, build };
     },
     'POST /admin/api/firmware-installed': () => {
       const build = deps.fwInstalled?.() ?? null;

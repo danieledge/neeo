@@ -175,7 +175,9 @@ async function viewStatus(main) {
           h('dt', {}, 'Running'), h('dd', {}, `${f.running ?? 'not known'}${f.runningVersion ? ` (${f.runningVersion})` : ''}`),
           h('dt', {}, 'Last download'), h('dd', {}, f.served ? `${f.served.build} · ${ago(f.served.at)}${f.served.who ? ` · ${f.served.who}` : ''}` : 'none yet')),
         f.pending && f.auto?.possible ? h('div', { class: 'fwpending' },
-          h('p', {}, h('strong', {}, f.auto.installing ? `Installing ${f.pending} now.` : `${f.pending} installs by itself.`),
+          f.auto.confirm ? h('p', {}, h('strong', {}, `${f.pending} is ready to install.`), ' Nothing installs until you say so: press Install, then leave the remote on its dock. It installs the next time it sleeps there for a couple of minutes, and restarts by itself.') : null,
+          f.auto.confirm ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-confirm', {}); toast(r.ok ? `${r.build} will install by itself on the dock` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), `Install ${f.pending}`) : null,
+          f.auto.confirm ? null : h('p', {}, h('strong', {}, f.auto.installing ? `Installing ${f.pending} now.` : `${f.pending} installs by itself.`),
             f.auto.installing ? ' The remote downloads it and restarts; leave it on the dock for a few minutes.'
               : f.auto.on ? ` Next time the remote sits asleep on its dock for a couple of minutes. Now: ${f.auto.waiting ?? 'starting at its next poll'}.`
                 : ' Turned off: switch "Install firmware by itself" on below, or install by hand (hold POWER 15 s, then POWER and MUTE, then OK).')) : null,
@@ -194,7 +196,7 @@ async function viewStatus(main) {
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7 and later). Stock firmware has no such switch: its radio is always on, and this cannot be turned on there.', 'radio', s.switches.radio, 7),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),
-        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
+        sw('Install firmware by itself', s.firmware.auto?.confirm ? 'A new build waits for Install (above), then installs while the remote sleeps on its dock (from v10). On: no question asked.' : 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
       ...(s.wifi ? [wifiCard(s.wifi, draw, f)] : []),

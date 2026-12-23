@@ -19,7 +19,7 @@ import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE,
 import { liveMissing, fwRunning } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
-import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
+import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiLoaded, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
@@ -53,7 +53,7 @@ function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
   return { offered, offeredVersion: want, running, runningVersion: st.running,
     served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') },
     pending: offer && offered !== running ? offered : null,
-    auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
+    auto: { on: fwAutoOn(), confirm: canAuto ? fwAutoNeedsConfirm() : null, possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
 }
 let ffmpegOk = null;
 const hasFfmpeg = () => (ffmpegOk ??= spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0);
@@ -78,7 +78,7 @@ const admin = createAdmin({
         words: uiLoaded(), dock: { enabled: !!REMOTE.dockScreen?.enabled }, fw: fwRunning() })
     };
   },
-  fwRunning, setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
+  fwRunning, setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, fwConfirm: fwAutoConfirm, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();

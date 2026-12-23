@@ -28,6 +28,7 @@ import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDro
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
 import { liveUrl, liveKeep, fwRunning } from './live.js';
+import { uiWordsWhenMissing, radioWhenMissing } from './defaults.js';
 import { applyKeyMap } from './ui/keymap.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
@@ -72,11 +73,15 @@ const ago = (t) => {
 // monotonic clock, not Date.now (the tests freeze Date). Callers only read the set; do not change it.
 const OPT_TTL_MS = 1000;
 const optCache = new Map(); // name -> { at, set }
+// 23 Dec (new installs): no data/brain/ui-options file at all, and the remote runs a patched build (v2 or later): the
+// newer layout's words (src/defaults.js DEFAULT_UI_WORDS). An install that has the file keeps exactly its words (an
+// empty file = none).
 const optFile = (name) => {
   const now = performance.now(), hit = optCache.get(name);
   if (hit && now - hit.at < OPT_TTL_MS) return hit.set;
   let set;
-  try { set = new Set(readFileSync(new URL(`../data/brain/${name}`, import.meta.url), 'utf8').split(/\s+/).filter(Boolean)); } catch { set = new Set(); }
+  try { set = new Set(readFileSync(new URL(`../data/brain/${name}`, import.meta.url), 'utf8').split(/\s+/).filter(Boolean)); }
+  catch (e) { set = new Set(name === 'ui-options' && e.code === 'ENOENT' ? uiWordsWhenMissing(fwRunning()) : []); }
   // NEEO_UI_OPTIONS adds words for one process (the local checks), without touching the file the running server reads
   if (name === 'ui-options') for (const w of (process.env.NEEO_UI_OPTIONS ?? '').split(/\s+/).filter(Boolean)) set.add(w);
   optCache.set(name, { at: now, set });
@@ -1920,8 +1925,8 @@ if (uiOptions().has('overtest')) {
 //   Wi-Fi (v5, v3w): the median ping to the remote, measured while the screen is open; the low-latency policy answers
 //     in a few ms, the stock power save in ~60-150 ms
 // Held HOME on Home opens it (instead of the overlay test). The server reads data/brain/fw-served.json (brain.js).
-// 19 Dec, the owner: a switch for the remote's brain radio (JN5168) on this screen. data/brain/radio = on | off (default
-// off: the brain is unplugged). brain.js writes it into gui_xml's appConfig as neeolink="true|false"; firmware v7
+// 19 Dec, the owner: a switch for the remote's brain radio (JN5168) on this screen. data/brain/radio = on | off (no
+// file: on, or off when standalone). brain.js writes it into gui_xml's appConfig as neeolink="true|false"; firmware v7
 // (docs/FIRMWARE-V7.md) skips the 10 s "Keepalive timeout, resetting JN" while it is false. Pairing turns the radio
 // flag back on inside the remote by itself. Changing it asks the remote to reload (data/brain/reload-now).
 const RADIO = new URL('../data/brain/radio', import.meta.url);
@@ -1935,7 +1940,10 @@ export function dockSet(on) {
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
   logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
 }
-export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch { return false; } };
+// 23 Dec (new installs): no radio file: on, unless the server runs standalone (no brain to talk to). An install with the
+// file keeps its setting.
+const standaloneNow = () => { if (process.env.NEEO_STANDALONE === '1') return true; try { return readFileSync(new URL('../data/brain/standalone', import.meta.url), 'utf8').trim() === 'on'; } catch { return false; } };
+export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch (e) { return e.code === 'ENOENT' ? radioWhenMissing(standaloneNow()) : false; } };
 export function radioSet(on) {
   writeAtomic(RADIO, on ? 'on\n' : 'off\n');
   writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');

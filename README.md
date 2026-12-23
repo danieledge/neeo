@@ -59,14 +59,14 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v7 | The JN radio keepalive resets only while the radio is on: the **Brain radio** switch matters from here (without the hardware brain, switch it off) |
 | v8 | Reachable on the dock (about one poll a second): the **Stay awake on the dock** switch |
 | v9 | The NEEO Reborn logo at start-up |
-| v10 | Its own version string: **installs itself on the dock** (`data/brain/fw-patch` names the build, `fw-auto` not `off`) |
+| v10 | Its own version string: **installs itself on the dock** (`data/brain/fw-patch` names the build; on a new install each build waits for **Install vN** on Status) |
 | v11 to v13 | A 200 ms tick, quicker pictures, no RSSI redraws, a smaller start-up logo |
 | v14 | An update that does not need the picture slots (the normal dock route works for the next builds) |
 | v15, v16 | The **live camera picture** (needs `UNIFI_PROTECT_*`, `remote.address`, ffmpeg) and its redraw alone |
 | v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
 | v18 | The **docked screen** (`remote.dock_screen`): the LCD stays on, brightness follows the room |
 
-**Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **Self-install is on by default** (`Install firmware by itself` on Status, or `data/brain/fw-auto` = `off`): once a build is named in `fw-patch` the remote installs it without asking, so switch it off if you want to confirm each one. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
+**Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
 **Safety:** the bootloader and recovery images are never changed or served from anywhere but the brain. Every request re-checks the version, checksums and recovery/bootloader bytes against the brain, and on any mismatch the server refuses and relays stock firmware instead (`src/fwpatch.js`, tested in `test/`). Installing is the bootloader menu's OK (hold POWER 15 s, then POWER + MUTE, then OK), which runs before the app, so stock can always be put back the same way.
 
@@ -162,7 +162,7 @@ The order: **pair** (setup page > Pair a remote), run once in "Our screens" so t
 
 ### Option words
 
-The newer screens are switched on by words in `data/brain/ui-options` (space or newline separated; create the file). Each is read only together with **`native`**, which needs patched firmware **v2 or later** (fonts and icons on the remote). `native scenes smartkeys doorbell` gives the scene row on Home and the Lights screen, house scenes, MUTE held and POWER held (Night / turn off), and the doorbell's quick replies; add `instant volbar heroart upnext neutral` for the rest of the author's set (`docs/KNOWLEDGE.md` lists each word; `heroart` and `onepic` need v4+, `overdisc` / `applogos` need v2). `native`, `doorbell`, `scenes`, `smartkeys`, `instant`, `volbar` and `neutral` are read when the server starts: restart, then Reload on the remote. The designer saves scenes and doorbell replies happily without the words; the setup page warns, because they then show nothing. A fresh data dir has no words (the older layout).
+The newer screens are switched on by words in `data/brain/ui-options` (space or newline separated; create the file). Each is read only together with **`native`**, which needs patched firmware **v2 or later** (fonts and icons on the remote). `native scenes smartkeys doorbell` gives the scene row on Home and the Lights screen, house scenes, MUTE held and POWER held (Night / turn off), and the doorbell's quick replies; add `instant volbar heroart upnext neutral` for the rest of the author's set (`docs/KNOWLEDGE.md` lists each word; `heroart` and `onepic` need v4+, `overdisc` / `applogos` need v2). `native`, `doorbell`, `scenes`, `smartkeys`, `instant`, `volbar` and `neutral` are read when the server starts: restart, then Reload on the remote. The designer saves scenes and doorbell replies happily without the words; the setup page warns, because they then show nothing. **Defaults:** with no `data/brain/ui-options` file at all and a remote on firmware v2 or later (`data/brain/fw-running`), the server uses `native scenes smartkeys doorbell icons shapes jpeg rgb3 applogos overdisc fwv2 adaptive pickup heroart neutral volbar upnext` (src/defaults.js; left out: `warmup`, `predict`, `overtext`, `dither`, `fwinfo`). Restart once the firmware is known, so the words read at start apply. A file, even an empty one, replaces the defaults; stock firmware gets none (the older layout).
 
 ### Security, backups, updating
 
@@ -172,8 +172,9 @@ The newer screens are switched on by words in `data/brain/ui-options` (space or 
 
 ### Other settings the remote needs
 
-- **Brain radio** (Status): firmware v7 and later only; it defaults to off (the author runs v7+ with no brain). Stock firmware has no such switch (its radio is always on) and the page greys it: it cannot be turned on there, and the server refuses that too. On v7+, turning it off may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
-- **Install firmware by itself:** on by default; see the firmware section.
+- **Brain radio** (Status): firmware v7 and later only; with no `data/brain/radio` file it is on, or off when the server runs standalone (a file keeps what it says). Stock firmware has no such switch (its radio is always on) and the page greys it: it cannot be turned on there, and the server refuses that too. On v7+, turning it off may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
+- **Install firmware by itself:** a new install asks for each build (Status: Install vN); see the firmware section.
+- **The remote in Home Assistant (MQTT):** on wherever `MQTT_HOST` is set (and `ha_sensors.enabled` is not false, `NEEO_HA_SENSORS` not `0`).
 
 ### The setup page
 

@@ -21,6 +21,8 @@ how everything was found out. Read this page first; use KNOWLEDGE for the why.
 6. **Firmware (optional).** README, "Firmware patches", and `tools/fw/README.md`. Without it the remote works, with the stock
    fonts and without the options that need firmware.
 7. **Option words.** The newer screens (scene row, Night on POWER, doorbell replies, ...) are switched on by words in
-   `data/brain/ui-options`. README, "Option words".
+   `data/brain/ui-options`. With no such file and firmware v2 or later, a default set is used (restart once the
+   firmware is known). README, "Option words".
+   A new firmware build in `data/brain/fw-patch` waits for **Install vN** on Status before it installs itself.
 8. **Wi-Fi move, live camera, Home Assistant device:** each is off until its settings are there; Status lists what is off and why.
 9. **Design it.** Setup page > Designer.
