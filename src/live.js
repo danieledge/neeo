@@ -69,7 +69,7 @@ const CAMS_TTL = 600_000; // Protect's camera list (names, RTSP aliases) is fetc
 // livetiny) takes that preset whole; livefps=<n>, livedetail=<d>, livesize=<s>, livepoke=<n> change one knob.
 // A change of size or detail starts a new session (a new address: the remote's loop stops at another byte size);
 // fps and poke apply at once.
-export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], tiny: [224, 168] };
+export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble)
 export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
 export const LIVE_PRESETS = {
   smooth: { fps: 0.5, detail: 'quarter', size: 'small', poke: 10 }, // the default: a frame every 2 s, half the copy
