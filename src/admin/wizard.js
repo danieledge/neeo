@@ -89,7 +89,7 @@ export function wizardRoutes({ deps, HttpError, baseOk, saveRaw, savedBrainIp })
         mode === 'standalone' ? 'Standalone: our screens, no brain.' : mode === 'ours' ? (captured ? 'Our screens are on. The brain\'s files are kept.' : 'Our screens are on. The brain\'s files are kept at the next poll.') : remoteSeen ? 'The remote shows the brain\'s screens. Switch to ours.' : 'Pair the remote first (step 4).',
         { mode, captured, oursLoaded: !!b.oursLoaded, standaloneProblem: b.standaloneProblem ?? null }),
       step('firmware', fw > 0 ? 'done' : 'optional', fw > 0 ? `The remote runs ${f.running}.` : 'The remote runs the stock firmware. That works; the patched builds add more.',
-        { running: f.running ?? null, fw, offered: f.offered ?? 'none', pending: f.pending ?? null, auto: !!f.auto?.on, builds }),
+        { running: f.running ?? null, fw, offered: f.offered ?? 'none', pending: f.pending ?? null, auto: !!f.auto?.on, confirm: f.auto?.confirm ?? null, builds }),
       step('wifi', fw < 17 ? 'blocked' : (wifi?.networks?.length ? 'done' : 'optional'), fw < 17 ? `Needs firmware v17. The remote runs ${f.running ?? 'stock'}.` : wifi?.networks?.length ? `${wifi.networks.length} network${wifi.networks.length > 1 ? 's' : ''} ready to move to.` : 'No other networks set up. Most homes can skip this.',
         { networks: (wifi?.networks ?? []).length }),
       step('layout', rows.length ? 'done' : 'todo', rows.length ? `Home shows: ${rows.map((r) => ROW_WORDS[r] ?? r).join(', ')}.` : 'Home has no rows yet: nothing to control.', { rows }),
