@@ -3333,6 +3333,11 @@ export function uiAction(id) {
   }
   // the search screen's BACK: one key off the line, and once it is empty, back as on any other screen
   if (head === 'zzs' && verb === 'back') { here('search'); if (SR.del()) return true; id = 'zzback'; }
+  // 23 Dec (20:10:25-37, the owner pressed BACK 13 times on "Turn on the TV"): BACK on the Apple TV screen is the
+  // Apple TV's Menu only while the TV is on. Off, there is nothing to go back in, and each Menu woke the Apple TV while
+  // the remote stayed put: BACK leaves the screen instead, as on any other screen. (Whether the Apple TV is already at
+  // its own home screen is not known here: the bridge reports the app in front, not tvOS's home screen.)
+  if (head === 'zza' && verb === 'back' && !tvNow().on) { here('atv'); id = 'zzback'; }
   if (id === 'zzback') {
     // BACK on a screen that can be reached from several places: jump to the one below it on the stack
     const st = S.stack, to = st.length >= 2 ? st[st.length - 2] : { name: 'home', k: 0 };

@@ -73,7 +73,8 @@ for (const h of HOUSES) {
       const dir = mkdtempSync(path.join(tmpdir(), 'neeo-cfg-'));
       try {
         const cfg = phase1Config(h.file, dir);
-        const before = route({ config: { 'config.yaml': cfg }, src: old.src, scenario });
+        // 23 Dec: BACK on the Apple TV screen with the TV off leaves the screen (no Menu to the Apple TV): newer than Phase 1
+        const before = route({ config: { 'config.yaml': cfg }, src: old.src, scenario }).map((r) => (scenario === 'tv-off-ha' && r.input === 'zza.back' ? { ...r, calls: [] } : r));
         const after = route({ config: { 'config.yaml': cfg }, scenario });
         assert.ok(before.length > 60, 'too few rows');
         assert.ok(before.some((r) => r.calls.length), 'nothing was called at all');

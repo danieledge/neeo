@@ -327,3 +327,8 @@ test('23 Dec: Heating: a step shows at once, a held arrow is one call when the a
   assert.equal(heat.cur, 'heat');
   assert.equal(heat.pagedHasLounge, true, 'three zones are one page: CH+ stays on it');
 });
+
+test('23 Dec: BACK on the Apple TV screen with the TV off leaves the screen, no Menu; with the TV on it is the Menu', () => {
+  assert.deepEqual(perf(['atvback'], { scenario: 'music' }).results.atvback, { menu: false, jump: true });
+  assert.deepEqual(perf(['atvback'], { scenario: 'tv' }).results.atvback, { menu: true, jump: false });
+});

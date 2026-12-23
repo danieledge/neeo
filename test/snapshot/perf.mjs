@@ -518,6 +518,18 @@ const checks = {
     const first = (x) => dialTarget(x);
     return { ahead, before: first(before), shown: first(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
   },
+  // 23 Dec: BACK on the Apple TV screen with the TV off leaves the screen (a jump to the one below it) and sends no
+  // Menu to the Apple TV; with the TV on it is the Apple TV's Menu and the remote stays
+  atvback() {
+    const ran = [];
+    ui.setDryHook((a) => { ran.push(a); });
+    ui.uiAction('zzon.home.0'); advance(500); ui.uiGuidata();
+    ui.uiAction('zzon.atv.0'); advance(500); ui.uiGuidata();
+    advance(500); ui.uiAction('zza.back'); advance(300);
+    const x = ui.uiGuidata();
+    ui.setDryHook(null);
+    return { menu: ran.includes('atv:menu'), jump: /ChangeScreen\('zhome[^']*',-1\)/.test(x) };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();
