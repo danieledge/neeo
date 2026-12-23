@@ -2,7 +2,10 @@
 // the night (also across midnight), and what is sent to builds before v18 (nothing).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dockAttrs, withDockAttrs, inNight, dockScreenOn, watchDock } from '../src/dock.js';
+import { dockAttrs, withDockAttrs, inNight, dockScreenOn, watchDock, dockHeld, dockHold, dockCfgNow } from '../src/dock.js';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const CFG = { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: true, night_start: '23:00', night_end: '06:30' };
 const at = (hm) => new Date(`2026-12-23T${hm}:00Z`);
@@ -47,4 +50,18 @@ test('dock: the night starting asks for one reload, and only one', async () => {
   await new Promise((r) => setTimeout(r, 25));
   stop();
   assert.equal(reloads, 2);
+});
+
+test('dock: the hold (after a poll stall that followed a wake from the docked screen) gives the stock dark dock', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'neeo-dock-')), file = new URL(`file://${path.join(dir, 'dock-screen-hold')}`);
+  try {
+    assert.equal(dockHeld(file), false);
+    dockHold('poll stall 11 s after a wake from the docked screen (firmware 18)', file);
+    assert.equal(dockHeld(file), true);
+    assert.match(readFileSync(file, 'utf8'), /poll stall 11 s after a wake/);
+    assert.deepEqual(dockAttrs(dockCfgNow(CFG, true), 18, { t: at('20:00'), tz: 'UTC' }), { dockLcdOff: '1', dockMin: '', dockMax: '' });
+    assert.equal(dockScreenOn(dockCfgNow(CFG, true), 18), false);
+    assert.deepEqual(dockCfgNow(CFG, false), CFG);
+    assert.equal(dockCfgNow(null, true), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

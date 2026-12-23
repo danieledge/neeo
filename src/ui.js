@@ -36,7 +36,7 @@ import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
 import { dockedScreen, dockDue, WOKE_GAP } from './ui/docked.js';
-import { inNight } from './dock.js';
+import { inNight, dockHeld } from './dock.js';
 
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
@@ -2517,6 +2517,8 @@ const camFrame = (entity) => (liveOn() ? { u: `cam:${entity}|f${S.live.seq}`, ..
 const camTime = () => (liveOn() ? clock(S.live.at || camBucket(3000) * 3000, true) : clock(camBucket(3000) * 3000, true));
 const fps = () => { const f = S.live.flips; return f.length > 1 && Date.now() - f[f.length - 1] < 4000 ? (f.length - 1) * 1000 / (f[f.length - 1] - f[0]) : 0; };
 export const uiCurrent = () => S.cur;
+/** When the remote was last woken from the docked screen (ms), or 0. */
+export const uiDockWokeAt = () => S.dockWokeAt ?? 0;
 
 /** One area's variables against what the remote has: the <element>s to send, and whether a picture is on its way.
  *   - fresh: the layout goes out in this answer, so everything is set at once.
@@ -2785,7 +2787,9 @@ function sleepCheck(t) {
  *  nobody touching it move it to the docked screen; a quicker poll there (a key or a lift wakes it: it polls at once)
  *  moves it back, to what matters now (as a pick-up). The jump goes as the pick-up's does (S.backPush). */
 function dockCheck(t, gap) {
-  if (!SCREENS.dock || fwRunning() < 18) return;
+  // (held off after a poll stall that followed a wake from it: src/dock.js dockHeld; a remote already there is still
+  // let back on its next quick poll)
+  if (!SCREENS.dock || fwRunning() < 18 || (dockHeld() && S.cur !== 'dock')) return;
   S.dockGaps = [...(S.dockGaps ?? []), gap].slice(-2);
   if (S.cur === 'dock') {
     // (the jump's own onLoad makes the remote poll a few times in the first seconds: not a wake)
@@ -2793,7 +2797,7 @@ function dockCheck(t, gap) {
       const to = pickupTarget();
       S.stack = [{ name: 'home', k: 0 }];
       S.backPush = { id: vid(to, SCREENS[to].start ?? 0), at: t, dir: -1, from: 'dock', pickup: to };
-      S.dockGaps = [];
+      S.dockGaps = []; S.dockWokeAt = t;
       logger(`dock screen: a poll ${Math.round(gap / 1000)} s after the last (woken): back to ${to}`);
     }
     return;

@@ -19,7 +19,7 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs } from './live.js';
-import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, dockAwake, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -28,7 +28,8 @@ import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFi
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
-import { dockAttrs, withDockAttrs, dockScreenOn, watchDock } from './dock.js';
+import { dockAttrs, withDockAttrs, dockScreenOn, watchDock, dockHeld, dockHold, dockCfgNow } from './dock.js';
+import { createPollStall } from './pollstall.js';
 import { fwRunning } from './live.js';
 import { brainProblem, BRAIN_FIX, HOP_HEADER, warnOncePerMinute } from './brainguard.js';
 import { setSinkLog } from './providers/sink.js';
@@ -318,7 +319,7 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
     // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
     if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
@@ -372,7 +373,7 @@ export function buildInstallGui(brainXml) {
     // the same radio and dock settings as our interface (buildOursGui), so the install changes neither
     if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
-    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(dockCfgNow(REMOTE.dockScreen), fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     return x;
   });
   const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
@@ -452,9 +453,23 @@ export const wifi = createWifiMove({
 });
 // firmware v18's docked screen (src/dock.js): v8's dock wake stays off while the screen is kept lit on the dock, and
 // the night starting or ending reloads the remote (appConfig is read only with a gui_xml)
-const dockWake = () => dockAwake() && !dockScreenOn(REMOTE.dockScreen, fwRunning());
+const dockWake = () => dockAwake() && !dockScreenOn(dockCfgNow(REMOTE.dockScreen), fwRunning());
 watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
+// 23 Dec: keys without polls = the remote's poll loop has stopped (src/pollstall.js). After a wake from the docked
+// screen (within 10 minutes) that holds the docked screen off (src/dock.js dockHold) until someone deletes the hold.
+export const DOCK_STALL_WINDOW_MS = 10 * 60_000;
+const pollStall = createPollStall({
+  log: (l) => { log(l); if (!/^POLL STALL|^poll stall/.test(l)) return; console.warn('[brain]', l); },
+  onStall: (s) => {
+    const woke = uiDockWokeAt();
+    if (!woke || s.lastPoll < woke || s.lastPoll - woke > DOCK_STALL_WINDOW_MS || !dockScreenOn(REMOTE.dockScreen, fwRunning()) || dockHeld()) return;
+    try { dockHold(`poll stall ${Math.round((s.lastPoll - woke) / 1000)} s after a wake from the docked screen (firmware ${fwRunning()})`); } catch (e) { log(`dock screen: hold not written (${e.message})`); return; }
+    log('dock screen: HELD OFF after that stall: the next gui_xml (Reload) carries the stock dark dock and the remote is no longer sent to the docked screen. To have it back: delete data/brain/dock-screen-hold and Reload');
+    console.warn('[brain] dock screen held off (data/brain/dock-screen-hold) after a poll stall that followed a wake from it');
+  }
+});
+export const pollStallState = () => pollStall.state();
 setSinkLog((l) => log(l));
 export const fwAutoOn = () => fwAutoMode() !== 'off';
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
@@ -598,6 +613,7 @@ function setLoaded(v, why) {
 }
 const TEST_IDS = /^zz(npon|npoff|play|prev|next|volup|voldn|mute|press|ok|menu|img)$/; // ids the test screens also send
 function oursAction(id) {
+  pollStall.action(id);
   fwAuto.action(); // a key, a touch or the awake poke (~2 s): the remote is in use, not asleep on its dock
   if (!TEST_IDS.test(id)) setLoaded(true, `action ${id}`);
   return uiAction(id);
@@ -765,7 +781,7 @@ async function serveOurs(req, res, url) {
   }
   if (url.pathname === '/projects/home/tr2/guidata_xml') {
     // with Content-Length, as the brain does (gzipped when big, below); ours goes after its screenContent id="active"
-    if (!local(req)) { lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(req.socket.remoteAddress); }
+    if (!local(req)) { pollStall.poll(); lastPoll = Date.now(); lastPollIp = req.socket.remoteAddress?.replace(/^::ffff:/, '') ?? null; seenSave(); fwAuto.poll(req.socket.remoteAddress); }
     // 21 Dec: tr2version = the version the remote runs, or once, when an install is due on the dock, the offered one
     let brain = dropStalePush(await brainGuidata(url.pathname));
     if (!local(req)) { const o = offered(); brain = withTr2version(brain, fwAuto.tr2version(o.build ?? 'stock', o.want, req.socket.remoteAddress)); }

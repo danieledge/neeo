@@ -3,6 +3,8 @@
 //   dockMin / dockMax  the brightness on the dock, 0..100: min in a dark room, max in a bright one (the remote's own
 //               light sensors, eight steps); min = max = a fixed level; dockMax "0" = dark (night). dockMax "" = stock.
 // The remote reads appConfig only with a gui_xml, so a change (the night starting or ending) asks for a reload.
+import { existsSync, writeFileSync } from 'node:fs';
+
 const HM = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
 
 /** Is `t` (a Date) inside the night [start, end), in time zone `tz` (undefined = the system's)? Spans midnight. */
@@ -47,3 +49,26 @@ export function watchDock({ cfg, fw, tz, reload, log = () => {}, every = 60_000,
   timer.unref?.();
   return () => clearInterval(timer);
 }
+
+// 23 Dec (20:07, the first wake from the lit dock): eleven seconds after the remote was woken from the docked screen
+// its StateManager thread stopped (no guidata poll, no 30 s re-arm, no stats upload; keys and pictures still went), and
+// ten minutes later it rebooted with "FATAL ERROR: SuspendThreads 548 ... [STATEMANAGER] not sleeping" (its exception
+// upload, data/brain/guilogger.log). Until that is understood, a poll stall that follows a wake from the docked screen
+// holds the docked screen off: data/brain/dock-screen-hold (its reason inside). The next gui_xml (Reload) then carries
+// the stock dock (dockLcdOff="1", dark), and ui.js no longer sends the remote to the docked screen. Delete the file
+// and Reload to have it back.
+const DOCK_HOLD = new URL('../data/brain/dock-screen-hold', import.meta.url);
+let holdSeen = { at: 0, held: false };
+/** Is the docked screen held off? (read at most once a second: it is asked on every poll) */
+export function dockHeld(file = DOCK_HOLD, now = Date.now()) {
+  if (file !== DOCK_HOLD) return existsSync(file);
+  if (now - holdSeen.at >= 1000) holdSeen = { at: now, held: existsSync(file) };
+  return holdSeen.held;
+}
+/** Hold the docked screen off, saying why. */
+export function dockHold(why, file = DOCK_HOLD) {
+  writeFileSync(file, `${new Date().toISOString()} ${why}\n`);
+  if (file === DOCK_HOLD) holdSeen = { at: Date.now(), held: true };
+}
+/** The dock settings as gui_xml should carry them: remote.dock_screen, or off while held. */
+export const dockCfgNow = (cfg, held = dockHeld()) => (held && cfg ? { ...cfg, enabled: false } : cfg);
