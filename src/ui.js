@@ -27,7 +27,7 @@ import { atvNow } from './screens.js';
 import { npState, npAction, clean, setRunner, npPending, npNext, canonArt, npDropOpt } from './nowplaying.js';
 import { theme, themeByName, TYPE, isNight } from './theme.js';
 import { card, prewarm, textWidth, camShot, cardBytes, cardSpec, specBytes, withPriority } from './cards.js';
-import { liveUrl, liveKeep, fwRunning, liveShape, livePrefs, setLiveConfig, setLiveWords } from './live.js';
+import { liveUrl, liveKeep, fwRunning, liveShape, livePrefs, setLiveConfig, setLiveWords, setLiveStored } from './live.js';
 import { uiWordsWhenMissing, radioWhenMissing } from './defaults.js';
 import { applyKeyMap } from './ui/keymap.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, POWER_MENU, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
@@ -36,7 +36,9 @@ import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
 import { dockedScreen, dockDue, WOKE_GAP, q565 } from './ui/docked.js';
-import { inNight, dockHeld } from './dock.js';
+import { inNight } from './dock.js';
+import { settingsScreen, SETTINGS_ROWS } from './ui/settings.js';
+import { dockMode, livePresetChosen, themeChoice } from './remoteprefs.js';
 
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
@@ -91,7 +93,7 @@ const optFile = (name) => {
 };
 export const uiOptions = () => optFile('ui-options');
 // 23 Dec: the live picture's presets and knobs (src/live.js livePrefs): remote.live in the config, the option words win
-setLiveConfig(REMOTE.live); setLiveWords(uiOptions);
+setLiveConfig(REMOTE.live); setLiveWords(uiOptions); setLiveStored(() => livePresetChosen()); // and Settings > Camera picture (src/remoteprefs.js)
 // Round 15, option word `native` (needs the patched firmware, REMOTE-ASSETS 10): gui_xml then declares the new fonts and
 // its headers use them, so it is another layout: a remote that still has the other one is asked to Reload (Home's
 // foot). Read once, when the server starts: switch the word, then restart the server, then Reload on the remote.
@@ -1831,6 +1833,9 @@ const dockStill = (x, y, w, h, click, { fade = false } = {}) => {
 };
 const DOCKED = REMOTE.dockScreen?.enabled ? dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, mix, withNative, npState, tvNow, VOLKEYS, still: DOCK_CAM ? dockStill : null }) : null;
 if (DOCKED) SCREENS.dock = DOCKED.screen;
+// 23 Dec: Settings (src/ui/settings.js), one of our list screens; Home's gear opens it (screen id `settings`)
+const SET = settingsScreen({ P, TA, GO, S, HOME, nb, foot, withNative, VOLKEYS, grid, logger: (l) => logger(l), radioOn: () => radioOn(), radioSet: (on, o) => radioSet(on, o) });
+SCREENS.settings = SET.screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
   stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
@@ -1962,21 +1967,23 @@ const RADIO = new URL('../data/brain/radio', import.meta.url);
 // 20 Dec: firmware v8 (docs/FIRMWARE-V8.md) keeps a docked remote polling about once a second and lights the screen
 // for a pushed ChangeScreen (the doorbell) while powerSaveTimeout is odd. data/brain/dock-awake = on | off (default
 // on: on v7 and older an odd value only means 31 s instead of 30 s before sleep). brain.js makes the value odd or even.
-const DOCK = new URL('../data/brain/dock-awake', import.meta.url);
-export const dockAwake = () => { try { return readFileSync(DOCK, 'utf8').trim() !== 'off'; } catch { return true; } };
-export function dockSet(on) {
-  writeAtomic(DOCK, on ? 'on\n' : 'off\n');
-  writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
-  logger(`dock awake ${on ? 'on' : 'off'} (powerSaveTimeout ${on ? 'odd' : 'even'}), remote asked to reload`);
+// 23 Dec: the switch became the dock mode (src/remoteprefs.js: screen | awake | sleep, data/brain/dock-mode; the old
+// file is read once). Awake on the dock = any mode but sleep (the docked screen keeps it awake too).
+export const dockAwake = () => dockMode.mode() !== 'sleep';
+/** The dock mode from the setup page or the Firmware screen; `reload` asks the remote to reload (as the switch did). */
+export function dockModeSet(m, { reload = true } = {}) {
+  dockMode.set(m, reload ? 'setup page' : 'Settings');
+  if (reload) writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
 }
+export const dockSet = (on) => dockModeSet(on ? 'awake' : 'sleep');
 // 23 Dec (new installs): no radio file: on, unless the server runs standalone (no brain to talk to). An install with the
 // file keeps its setting.
 const standaloneNow = () => { if (process.env.NEEO_STANDALONE === '1') return true; try { return readFileSync(new URL('../data/brain/standalone', import.meta.url), 'utf8').trim() === 'on'; } catch { return false; } };
 export const radioOn = () => { try { return readFileSync(RADIO, 'utf8').trim() === 'on'; } catch (e) { return e.code === 'ENOENT' ? radioWhenMissing(standaloneNow()) : false; } };
-export function radioSet(on) {
+export function radioSet(on, { reload = true } = {}) {
   writeAtomic(RADIO, on ? 'on\n' : 'off\n');
-  writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
-  logger(`radio ${on ? 'on' : 'off'} (neeolink), remote asked to reload`);
+  if (reload) writeFileSync(new URL('../data/brain/reload-now', import.meta.url), '');
+  logger(`radio ${on ? 'on' : 'off'} (neeolink), ${reload ? 'remote asked to reload' : 'applies at the next reload'}`);
 }
 // ── About (20 Dec, the owner) ───────────────────────────────────────────────────────────────────────────────────────
 // The brain's own About screen (systeminfo) listed the brain's version, hostname and IP: wrong once a server stands in
@@ -2031,7 +2038,9 @@ export function uiAboutXml(orig, { mode = '' } = {}) {
   out += row(y, 'Running since', when);
   const head = `<header height="70"><textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(c.ink0)}" text="About"/>`
     + `<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('settings',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" /></header>`;
-  return `${open}${keys}${head}${out}</screen>`;
+  // 23 Dec: back to Settings' About row (the stock key and arrow named the brain's own Settings screen)
+  const back = SCREENS.settings ? vid('settings', SETTINGS_ROWS.indexOf('about')) : 'settings';
+  return `${open}${keys}${head}${out}</screen>`.split("ChangeScreen('settings'").join(`ChangeScreen('${back}'`);
 }
 const FWI = { ping: null, pingAt: 0, busy: false };
 function fwPing() {
@@ -2258,7 +2267,9 @@ const lower = (xml, dy) => (dy ? xml.replace(/(<\w+\b[^>]*?\sy=")(-?\d+)"/g, (m,
 export function uiGuiXml({ keepTheme = false } = {}) {
   // 19 Dec: before HA is connected there is no sun reading, and theme() said night in daylight: keep the last theme then
   // 20 Dec: also on a reconnect (brain.js): the remote keeps the page it has, so the pictures keep matching it
-  if (ha.connected && !keepTheme) { S.theme = theme().name; try { writeAtomic(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
+  // 23 Dec: Settings > Theme (src/remoteprefs.js themeChoice): day or night fixed, auto as before
+  const tc = themeChoice();
+  if (!keepTheme && (ha.connected || tc !== 'auto')) { S.theme = tc === 'auto' ? theme().name : tc; try { writeAtomic(new URL('../data/brain/theme-last', import.meta.url), S.theme); } catch { /* read-only */ } }
   const c = T(), noFocus = uiOptions().has('nofocus'), out = [];
   INSTANT_ACTS.clear();
   for (const [name, d] of Object.entries(SCREENS)) {
@@ -2836,7 +2847,8 @@ export const DOCK_PUSH_MAX = 2;
 function dockCheck(t, gap) {
   // (held off after a poll stall that followed a wake from it: src/dock.js dockHeld; a remote already there is still
   // let back on its next quick poll)
-  if (!SCREENS.dock || fwRunning() < 18 || (dockHeld() && S.cur !== 'dock')) return;
+  // 23 Dec: and only in the dock mode Screen (src/remoteprefs.js: Awake or Sleep chosen, or the hold, which gives Awake)
+  if (!SCREENS.dock || fwRunning() < 18 || (dockMode.mode() !== 'screen' && S.cur !== 'dock')) return;
   S.dockGaps = [...(S.dockGaps ?? []), gap].slice(-2);
   if (S.cur === 'dock' || (S.lastUser ?? 0) > (S.dockPushAt ?? 0)) S.dockPushes = 0; // there, or used since the last push
   if (S.cur === 'dock') {
@@ -3299,7 +3311,7 @@ function goRoom(i) {
 // an OK for screen X within OPEN_PRESS_MS of zzon.X opening it is the opening press and is not run. An OK for a screen
 // the remote has not reported yet waits OPEN_HOLD_MS for that report first. (Was: zza.ok after zzon.atv only, 22 Dec.)
 export const OPEN_PRESS_MS = 150, OPEN_HOLD_MS = 40;
-const OK_SCREEN = { zza: 'atv', zzapps: 'apps', zzcams: 'cams', zzht: 'heat', zzi: 'item', zzlib: 'lib', zzl: 'list', zzlt: 'lights', zzq: 'queue', zzrm: 'house', zzr: 'rooms', zzs: 'search' };
+const OK_SCREEN = { zza: 'atv', zzapps: 'apps', zzcams: 'cams', zzht: 'heat', zzi: 'item', zzlib: 'lib', zzl: 'list', zzlt: 'lights', zzq: 'queue', zzrm: 'house', zzr: 'rooms', zzs: 'search', zzset: 'settings' };
 /** The screen whose OK this action is, or null. */
 export const okScreen = (id) => { const [h, v] = String(id).split('.'); return v === 'ok' ? OK_SCREEN[h] ?? null : null; };
 export function uiAction(id, { held = false } = {}) {
@@ -3392,6 +3404,7 @@ export function uiAction(id, { held = false } = {}) {
   }
   if (head === 'zzfw' && verb === 'radio') { radioSet(!radioOn()); return true; } // Firmware screen: the radio switch
   if (head === 'zzfw' && verb === 'dock') { dockSet(!dockAwake()); return true; } // Firmware screen: awake on the dock (v8)
+  if (head === 'zzset' && verb === 'ok') { here('settings'); SET.action(n); return true; } // Settings (src/ui/settings.js)
   if (head === 'zzfw') { FWI.pingAt = 0; fwPing(); return true; } // Firmware screen: measure the Wi-Fi again
   if (head === 'zzot') { logger(`overtest ${verb === 'ok' ? 'ok' : 'tap'} ${a1 ?? ''}`); return true; } // the overlay test screen: only a log line
   if (head === 'zzbl') {

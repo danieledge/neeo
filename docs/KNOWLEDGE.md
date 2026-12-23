@@ -410,6 +410,7 @@ Screens, images, key presses and live updates now go remote ↔ our server over 
 **gui_xml structure** (`buildOursGui`, ~196 kB, 9.6 kB gzipped, 113 screens):
 - **From the brain's live file, verbatim:** `keypadMapping`, the global `header`, `guiConfig`, `appConfig` (so `projectId` is always the brain's current one), `font-styles`, every `popupStyle`, and the screens `loading`, `0`, `settings`, `systeminfo`, `regulatory`. The brain's room and recipe screens are dropped.
 - **Changed in those parts, nothing else:** `startScreenId="zhome"`; the page gradient and status-bar colour (theme `gradTop`/`gradBottom`); every reference to the brain's start screen → `zhome`; Settings' back → `zhome`, plus `onLoad="TriggerAction('zzon.sys')"` on Settings.
+- **23 Dec: Settings is ours** (`src/ui/settings.js`, screen id `settings`, the brain's own dropped). The firmware names no screen but `loading` among its strings (`settings` appears there only in Wi-Fi text), so the id is free to reuse: Home's gear and About's back keep `ChangeScreen('settings')`. Eight rows as Home's (`homeRow`): Reload (`ReloadGUI()` on the remote), Dock (Screen / Awake / Sleep, `src/remoteprefs.js`), Brain radio, Camera picture, Theme, Firmware (status only, 23 Dec security review: TriggerAction reaches us as a UDP datagram, every action in remote.log, none over HTTP, and a UDP source can be forged by anyone on the LAN, so no remote action may confirm an install; Status's Install vN, behind the setup page's login, does. Problems' OK is accepted like every other action: at worst a forged one hides a notice or ends the dock's stall hold), Problems (OK clears), About (the brain's `systeminfo` as `uiAboutXml` makes it, `onLoad` `zzon.sys`; a brain file without one gets ours). Rows act with `zzset.ok.<n>`; dock, radio and theme are stored at once and say "on reload" until the next gui_xml.
 - **Our screens** (ids start `z`; the doorbell is `9001`). Each is a `Custom` screen with key overrides, a 70 px `<header>` (title, back `#e034`, one right-hand control), and an empty live area `z<name>_live` (480×700, `layer="1"`). Lights and Speakers have two areas (`…_live` and `…_live2`) so a change resends only half.
 - **Only element types and attributes the brain's own file uses.** Two firmware facts confirmed by disassembly for this build:
   - `ChangeScreen('<id>',N)`: N is the transition. `1` slide right, `-1` slide left, `2`/`-2`/`-3` overlays, **`0` none** (`SetTransition` @ `0x08116420`). One argument also means none.
@@ -1822,7 +1823,8 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 (plain HTML, CSS and JS; Moonlit, docs/STYLE.md; Geist / Bricolage and Lucide from the project).
 
 - **Views.** Status (brain mode, last poll and its address, firmware offered and last downloaded from
-  `data/brain/fw-served.json`, HA and MA connected, the radio and dock-awake switches, reload the remote = touch
+  `data/brain/fw-served.json`, HA and MA connected, the radio switch and (23 Dec) the remote's settings (dock mode,
+  camera picture, theme: as Settings on the remote), reload the remote = touch
   `data/brain/reload-now`). Config (one tab per section, forms generated from `settings.js` `describeSchema()`, entity
   pickers by domain, MA player picker, a raw YAML tab; every change is checked by the server and problems are shown by
   path). Home screen (rows: order, show / hide, label, glyph; the scene row; a preview drawn from the unsaved config,
@@ -1888,9 +1890,10 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 - **Dry run.** The instance's `exec()` always has ui.js's dry hook set: each action is described (`src/viewer/explain.js`,
   e.g. "Home Assistant: light.turn_on light.x brightness_pct 100") and not run. Live (the page's switch, off on every
   load) clears the hook for that one call. Refused in a dry run because they change shared things outside `exec()`:
-  `zzfw.radio`, `zzfw.dock`, `zzrm.ok.<n>`, room-changing CH on Home; `zzpwlong` is never sent. The doorbell alert
-  deadline and the data/brain files an action can write (search-recent, radio, dock-awake, reload-now, theme-last,
-  held-pictures) are put back after each dry action.
+  `zzfw.radio`, `zzfw.dock`, Settings' `zzset.ok.<n>`, `zzrm.ok.<n>`, room-changing CH on Home; `zzpwlong` is never
+  sent. The doorbell alert deadline and the data/brain files an action can write (search-recent, radio, dock-awake,
+  dock-mode, dock-screen-hold, live-preset, theme-choice, fw-auto-confirmed, reload-now, theme-last, held-pictures)
+  are put back after each dry action.
 - **Drawing** (`admin/viewer/model.js`, plain code, tested in node; `paint.js` on a canvas): status bar 30 px, a
   screen's `<header>` under it, content under both; nested and Clone screens; live areas from `<screenContent>`;
   `[[vars]]` from the poll's `<element>` values (a `kp.<key>` preload is taken as the value); hidden; the firmware's

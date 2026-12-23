@@ -104,6 +104,30 @@ if (CASE === 'fallbacks') {
   try { brain.guidataBody(base.replace('</update>', '<button image="x"/></update>'), '', ''); } catch (e) { threw = e.message; }
   out({ ok: true, built: good.length > 1000, same: again === good, badBody: bad.body.toString(), badOurs: bad.ours, threw });
 }
+if (CASE === 'settings-gui') {
+  // 23 Dec: our Settings in place of the brain's, About back to its row, appConfig from the dock mode, and the pending note
+  const BRAIN = '<doc><keypadMapping></keypadMapping><header height="70"></header><guiConfig startScreenId="100" backgroundGradientColorTop="#FF000000" backgroundGradientColorBottom="#FF000000"/>'
+    + '<appConfig powerSaveTimeout="30" neeolink="true"/><font-styles></font-styles>'
+    + '<popupStyle id="PowerOffConfirm"></popupStyle><popupStyle id="charging_screen"></popupStyle>'
+    + '<screen id="loading"></screen><screen id="0"></screen>'
+    + '<screen type="Custom" id="settings"><button onClick="ReloadGUI()" text="RELOAD"/><button text="UPGRADE" onClick="x"/><button onClick="ChangeScreen(\'systeminfo\',1)" text="ABOUT" x="335" y="130"/></screen>'
+    + '<screen type="Custom" id="systeminfo" onLoad="TriggerAction(\'1\')"><key id=\'HOME\' onPress="ChangeScreen(\'100\', -1)"/><key id=\'BACK\' onPress="ChangeScreen(\'settings\', -1)"/><header height="70"/></screen></doc>';
+  writeFileSync(brainFile('fw-running'), 'v18\n');
+  writeFileSync(brainFile('dock-mode'), 'sleep\n');
+  const brain = await mod('brain.js');
+  const { dockMode } = await mod('remoteprefs.js');
+  const app = (x) => /<appConfig[^>]*>/.exec(x)[0];
+  const x1 = brain.buildOursGui(BRAIN);
+  const about = /<screen[^>]*id="systeminfo"[\s\S]*?<\/screen>/.exec(x1)[0];
+  const pend0 = dockMode.state().pending;
+  writeFileSync(brainFile('dock-mode'), 'awake\n');
+  const pend1 = dockMode.state().pending;
+  const x2 = brain.buildOursGui(BRAIN);
+  const noAbout = brain.buildOursGui(BRAIN.replace(/<screen type="Custom" id="systeminfo"[\s\S]*?<\/screen>/, ''));
+  out({ ok: true, settingsIds: (x1.match(/id="settings"/g) ?? []).length, stock: /UPGRADE|text="RELOAD"/.test(x1), aboutBack: [...about.matchAll(/ChangeScreen\('([^']+)'/g)].map((m) => m[1]),
+    aboutLoad: /^<screen[^>]*onLoad="([^"]*)"/.exec(about)?.[1], sleepApp: app(x1), awakeApp: app(x2), pend0, pend1, pend2: dockMode.state().pending, applied: dockMode.applied(),
+    fallbackAbout: /id="systeminfo"/.test(noAbout) });
+}
 if (CASE === 'upstream-down') {
   // prod passing the remote on to a dev box that is away (here: a name that does not resolve): answered here, not 502
   const { networkInterfaces } = await import('node:os');

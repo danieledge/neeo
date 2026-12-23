@@ -3,7 +3,7 @@
 //   dockMin / dockMax  the brightness on the dock, 0..100: min in a dark room, max in a bright one (the remote's own
 //               light sensors, eight steps); min = max = a fixed level; dockMax "0" = dark (night). dockMax "" = stock.
 // The remote reads appConfig only with a gui_xml, so a change (the night starting or ending) asks for a reload.
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 
 const HM = (s) => { const [h, m] = String(s).split(':').map(Number); return h * 60 + m; };
 
@@ -33,6 +33,14 @@ export function withDockAttrs(appConfigXml, attrs) {
     x = re.test(x) ? x.replace(re, ` ${k}="${v}"`) : x.replace(/^<appConfig\b/, `<appConfig ${k}="${v}"`);
   }
   return x;
+}
+
+/** 23 Dec: <appConfig ...> as a dock mode wants it (src/remoteprefs.js): powerSaveTimeout odd in `awake` (firmware v8's
+ *  dock wake), even otherwise; neeolink = the brain radio (v7); the v18 attributes from `cfg` lit only in `screen`. */
+export function dockAppConfig(appConfigXml, { mode, radio, cfg, fw, tz, t = new Date() }) {
+  let x = appConfigXml.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${mode === 'awake' ? (+n | 1) : (+n & ~1)}"`);
+  x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radio}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radio}" `);
+  return withDockAttrs(x, dockAttrs({ ...(cfg ?? {}), enabled: mode === 'screen' }, fw, { t, tz }));
 }
 
 /** The screen on the dock is ours to keep lit: then firmware v8's dock wake (a ChangeScreen lights a dark docked
@@ -69,6 +77,11 @@ export function dockHeld(file = DOCK_HOLD, now = Date.now()) {
 export function dockHold(why, file = DOCK_HOLD) {
   writeFileSync(file, `${new Date().toISOString()} ${why}\n`);
   if (file === DOCK_HOLD) holdSeen = { at: Date.now(), held: true };
+}
+/** End the hold (Settings > Dock on the remote, or the setup page): the docked screen again at the next reload. */
+export function dockRelease(file = DOCK_HOLD) {
+  try { unlinkSync(file); } catch { /* not held */ }
+  if (file === DOCK_HOLD) holdSeen = { at: Date.now(), held: false };
 }
 /** The dock settings as gui_xml should carry them: remote.dock_screen, or off while held. */
 export const dockCfgNow = (cfg, held = dockHeld()) => (held && cfg ? { ...cfg, enabled: false } : cfg);

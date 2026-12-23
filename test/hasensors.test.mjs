@@ -161,6 +161,8 @@ test('the feed: awake while polls come, picked up after a gap, docked when polls
   assert.deepEqual([out().awake, out().docked], [false, false]);
   st.dockAwake = false; f.tick();
   assert.equal(out().docked, null, 'asleep with dock-awake off: nobody knows');
+  st.dockMode = 'sleep'; f.tick();
+  assert.equal(out().dock_mode, 'sleep', 'the dock mode (Settings > Dock) goes to Home Assistant');
   fed.length = 0; f.poll();
   assert.equal(out().picked_up, true, 'a poll after the gap: picked up');
   assert.equal(out().awake, true);

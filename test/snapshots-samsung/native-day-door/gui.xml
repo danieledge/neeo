@@ -2286,6 +2286,172 @@
 <progressBar progressBarColor="#FFF8F9FA" x="314" y="643" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF8F9FA" x="467" y="643" height="78" width="3" value="100"/>
 </screen>
+<screen type="Custom" id="settings" onLoad="TriggerAction('zzon.settings.1')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-0',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-2',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.1')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen id="zsettings_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="82" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="163" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="85" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="85" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-0" onLoad="TriggerAction('zzon.settings.0')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('settings',0)" />
+<key id="OK" onPress="ReloadGUI()" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="83" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="5" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="5" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-2" onLoad="TriggerAction('zzon.settings.2')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('settings',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-3',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.2')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="162" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="243" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="165" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="165" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-3" onLoad="TriggerAction('zzon.settings.3')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-2',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-4',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.3')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="242" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="323" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="245" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="245" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-4" onLoad="TriggerAction('zzon.settings.4')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-3',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-5',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.4')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="322" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="403" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="325" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="325" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-5" onLoad="TriggerAction('zzon.settings.5')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-4',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-6',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.5')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="402" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="483" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="405" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="405" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-6" onLoad="TriggerAction('zzon.settings.6')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-5',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zsettings-7',0)" />
+<key id="OK" onPress="TriggerAction('zzset.ok.6')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="482" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="563" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="485" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="485" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zsettings-7" onLoad="TriggerAction('zzon.settings.7')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zsettings-6',0)" />
+<key id="OK" onPress="HidePopup();ChangeScreen('systeminfo',1)" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Settings"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zsettings_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="562" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="643" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="565" height="78" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="565" height="78" width="3" value="100"/>
+</screen>
 
 <!-- popups -->
 <popupStyle id="zNight" x="0" y="0" height="800" width="480" backgroundColor="#FF33465F" locked="true">

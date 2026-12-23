@@ -498,3 +498,21 @@ test('admin: round 3 (items 5, 6, 8, 10, 13, 14): brain-ip, pair, switches', asy
   const b = await start({ fwRunning: () => 18 });
   try { await b.login(); assert.equal((await b.req('/admin/api/switch', { body: { radio: true } })).status, 200, 'v18 has the switch'); } finally { b.close(); }
 });
+
+test('admin: the remote\'s Settings choices (dock mode, camera picture, theme) and clearing a problem go through the routes', async () => {
+  const set = [];
+  const a = await start({
+    setDockMode: (m) => { if (m === 'screen') throw new Error('dock mode screen needs firmware v18'); set.push(['dock', m]); },
+    setLivePreset: (p) => set.push(['live', p]), setTheme: (c) => set.push(['theme', c]),
+    clearAlert: (k) => { set.push(['clear', k]); return 1; }
+  });
+  try {
+    await a.login();
+    for (const body of [{ dockMode: 'sleep' }, { livePreset: 'tiny' }, { livePreset: null }, { theme: 'day' }]) assert.equal((await a.req('/admin/api/switch', { body })).status, 200, JSON.stringify(body));
+    const bad = await a.req('/admin/api/switch', { body: { dockMode: 'screen' } });
+    assert.equal(bad.status, 409); assert.match(bad.json.error, /v18/);
+    const c = await a.req('/admin/api/alert-clear', { body: { key: 'stall' } });
+    assert.deepEqual([c.status, c.json.cleared], [200, 1]);
+    assert.deepEqual(set, [['dock', 'sleep'], ['live', 'tiny'], ['live', null], ['theme', 'day'], ['clear', 'stall']]);
+  } finally { a.close(); }
+});

@@ -462,7 +462,7 @@ const SETTINGS = {
     const { h } = X, ds = getPath(D.work, dockPath), p = dockPath;
     if (!ds) return [h('h2', {}, 'Docked screen'), h('p', { class: 'doc muted' }, 'Off. With firmware v18 the screen can stay on while the remote sits on its dock.'), h('button', { class: 'ab primary', onclick: () => { setPath(D.work, dockPath, { enabled: true }); changed(); } }, 'Turn it on')];
     const put = (k, v) => { if (v == null || v === '') delete ds[k]; else ds[k] = v; changed({ redraw: false }); };
-    return [h('h2', {}, 'Docked screen'), check('On (firmware v18)', ds.enabled, (v) => put('enabled', v), [...p, 'enabled']),
+    return [h('h2', {}, 'Docked screen'), check('Set up (firmware v18): the remote\'s Settings > Dock offers Screen', ds.enabled, (v) => put('enabled', v), [...p, 'enabled']),
       select('Brightness', [['follow_room', 'Follows the room light'], ['fixed', 'Fixed']], ds.brightness ?? 'follow_room', (v) => { put('brightness', v); drawEdit(); }, [...p, 'brightness']),
       ...((ds.brightness ?? 'follow_room') === 'fixed' ? [num('Level (%)', ds.level ?? 40, (v) => put('level', v), [...p, 'level'], 0, 100)]
         : [num('In a dark room (%)', ds.min ?? 15, (v) => put('min', v), [...p, 'min'], 0, 100), num('In a bright room (%)', ds.max ?? 70, (v) => put('max', v), [...p, 'max'], 0, 100)]),

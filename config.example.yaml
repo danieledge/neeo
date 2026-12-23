@@ -37,6 +37,8 @@ remote:
   # live:                     # (optional, firmware v15+) the live camera picture's cadence and size (docs/FIRMWARE-V16.md
   #                           #   section 7). Option words in data/brain/ui-options win, without a restart: livesmooth,
   #                           #   livebalanced, livesharp, livetiny, or one knob: livefps=1 livedetail=half livesize=full livepoke=0
+  #                           #   The remote's Settings > Camera picture (or Status) picks a preset too: it wins over this
+  #                           #   section, the option words still win over it
   #   preset: smooth           # smooth (default: 320 x 240, quarter detail, a frame every 2 s, ~13 kB a frame),
   #                            #   balanced (448 x 336, quarter, 1 fps, ~25 kB), sharp (448 x 336, half detail, as fast
   #                            #   as the remote asks, ~75 kB: 22 Dec's), tiny (224 x 168, quarter, every 2 s, ~8 kB)
@@ -45,7 +47,8 @@ remote:
   #   size: small              # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168
   #   poke_s: 10               # (optional) seconds between pokes while the picture runs; 0 = none, 2 = as other screens
   # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
-  #   enabled: true
+  #   enabled: true            # set up: the dock mode Screen can be chosen (the remote's Settings > Dock: Screen,
+  #                            #   Awake or Sleep; or Status) and is the default until another is chosen
   #   brightness: follow_room  # follow_room (the remote's light sensors, between min and max) or fixed (level)
   #   min: 15                  # 0..100 in a dark room
   #   max: 70                  # 0..100 in a bright one
