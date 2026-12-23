@@ -3337,7 +3337,7 @@ export function uiAction(id, { held = false } = {}) {
   if (head === 'zzmn') {
     // MENU: the Apple TV's Home button in the same TV contexts as BACK; nothing anywhere else
     if (SCREENS[verb]) here(verb);
-    const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
+    const tvCtx = verb === 'np' ? !!npState().tv : false; // 23 Dec, the owner: Home's keys stay on the remote (never the Apple TV)
     if (tvCtx) { if (throttle('atv.home', 300)) exec('atv:home'); }
     else if (verb === 'home' && SCREENS.atv) S.backPush = { id: 'zatv', at: Date.now(), fwd: true, from: S.cur }; // 19 Dec, the owner: MENU on Home opens the TV, not Lights
     else if (verb === 'np' && withNative() && SCREENS.queue) S.backPush = { id: 'zqueue', at: Date.now(), fwd: true, from: S.cur }; // round 15b: MENU on the music = its queue
@@ -3350,9 +3350,9 @@ export function uiAction(id, { held = false } = {}) {
   if (head === 'zzbk') {
     // the BACK key on Home and Now Playing: the Apple TV's back when the TV is what is on there, else screen back
     if (SCREENS[verb]) here(verb);
-    const tvCtx = verb === 'home' ? atvNow().on : verb === 'np' ? !!npState().tv : false;
+    const tvCtx = verb === 'np' ? !!npState().tv : false; // 23 Dec, the owner: Home's keys stay on the remote (never the Apple TV)
     if (tvCtx) { if (throttle('atv.back', 140)) exec('atv:menu'); return true; }
-    if (verb === 'home') return true; // Home with the TV off: nothing
+    if (verb === 'home') return true; // Home: BACK does nothing
     id = 'zzback';
   }
   if (head === 'zzfw' && verb === 'radio') { radioSet(!radioOn()); return true; } // Firmware screen: the radio switch

@@ -76,7 +76,9 @@ for (const h of HOUSES) {
         // 23 Dec: on the Apple TV screen with the TV off BACK leaves the screen and the arrows do nothing (nothing goes to
         // the Apple TV): newer than Phase 1
         const offNow = /^zza\.(back|up|down|left|right)$/;
-        const before = route({ config: { 'config.yaml': cfg }, src: old.src, scenario }).map((r) => (scenario === 'tv-off-ha' && offNow.test(r.input) ? { ...r, calls: [] } : r));
+        // 23 Dec, the owner: on Home BACK and MENU stay on the remote (never the Apple TV): newer than Phase 1
+        const homeKeys = /^zz(bk|mn)\.home$/;
+        const before = route({ config: { 'config.yaml': cfg }, src: old.src, scenario }).map((r) => ((scenario === 'tv-off-ha' && offNow.test(r.input)) || homeKeys.test(r.input) ? { ...r, calls: [] } : r));
         const after = route({ config: { 'config.yaml': cfg }, scenario });
         assert.ok(before.length > 60, 'too few rows');
         assert.ok(before.some((r) => r.calls.length), 'nothing was called at all');
@@ -106,8 +108,9 @@ test('routing samsung/tv-on: every key goes where tv.routes sends it', () => {
   const tv = (cmd) => [ha('remote.send_command', { command: cmd }, 'remote.den_samsung')];
   // arrows, OK, BACK, MENU, transport: the Apple TV through Home Assistant (no bridge), apple_tv command names
   for (const [k, c] of [['zza.up', 'up'], ['zza.down', 'down'], ['zza.left', 'left'], ['zza.right', 'right'], ['zza.ok', 'select'], ['zza.back', 'menu'],
-    ['zza.home', 'home'], ['zza.play', 'play_pause'], ['zza.fwd', 'skip_forward'], ['zza.rew', 'skip_backward'], ['zzmn.home', 'home'], ['zzbk.home', 'menu'],
+    ['zza.home', 'home'], ['zza.play', 'play_pause'], ['zza.fwd', 'skip_forward'], ['zza.rew', 'skip_backward'],
     ['zzh.chu', 'skip_forward'], ['zzh.chd', 'skip_backward']]) assert.deepEqual(calls(k), atv(c), k);
+  for (const k of ['zzmn.home', 'zzbk.home']) assert.deepEqual(calls(k), [], `${k}: Home's keys stay on the remote`);
   assert.deepEqual(calls('zza.cc'), atv('home_hold'));
   assert.deepEqual(calls('zzah.up'), atv('up', { hold_secs: 1 }));
   assert.deepEqual(calls('zzah.back'), atv('menu', { hold_secs: 1 }));
@@ -178,7 +181,8 @@ test('routing two-rooms/tv-on: the TV alone takes the keys; VOL and the music go
   const tv = (cmd, extra = {}) => [ha('remote.send_command', { command: cmd, ...extra }, 'remote.lounge_tv')];
   // arrows, OK, BACK, MENU, transport: the TV's own remote (androidtv names); CH while the TV is on: its fast forward
   for (const [k, c] of [['zza.up', 'DPAD_UP'], ['zza.ok', 'DPAD_CENTER'], ['zza.back', 'BACK'], ['zza.home', 'HOME'], ['zza.play', 'MEDIA_PLAY_PAUSE'],
-    ['zzmn.home', 'HOME'], ['zzbk.home', 'BACK'], ['zzh.chu', 'MEDIA_FAST_FORWARD'], ['zzh.chd', 'MEDIA_REWIND']]) assert.deepEqual(calls(k), tv(c), k);
+    ['zzh.chu', 'MEDIA_FAST_FORWARD'], ['zzh.chd', 'MEDIA_REWIND']]) assert.deepEqual(calls(k), tv(c), k);
+  for (const k of ['zzmn.home', 'zzbk.home']) assert.deepEqual(calls(k), [], `${k}: Home's keys stay on the remote`);
   assert.deepEqual(calls('zzah.up'), tv('DPAD_UP', { hold_secs: 1 }));
   assert.deepEqual(calls('zzpower'), [ha('remote.turn_off', {}, 'remote.lounge_tv')]);
   // VOL (tv.routes.volume defaults to music): the Lounge's speaker through Home Assistant

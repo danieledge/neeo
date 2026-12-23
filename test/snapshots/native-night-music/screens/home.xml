@@ -47,5 +47,5 @@
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="282" y="634" height="4" width="32" value="0"/>
 <button x="361" y="556" height="72" width="103" onClick="TriggerAction('zzh.sc.3')" frameColor="#00000000" backgroundColor="#FF292829" activeBackgroundColor="#FF3A3227" edgeRadius="14" icoFont="ico28" icoChar="#e128" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC" alignment="Center" verticalPadding="6" font="geist18" text="Evening" textColor="#FFF5F1E8" activeTextColor="#FFF5F1E8"/>
 <progressBar progressBarColor="#FFF4B860" backgroundColor="#FF101010" frameColor="#FF101010" x="397" y="634" height="4" width="32" value="0"/>
-<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Menu: TV"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Menu: Apple TV"/>
 </screenContent>

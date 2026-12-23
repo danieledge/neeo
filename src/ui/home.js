@@ -325,7 +325,7 @@ export function homeScreen(k) {
           else
           els.push(nb(r.x, r.y, r.w, r.h, sc ? sc.name : 'All off', TA(`zzh.sc.${i}`)), mark(r.x + r.w / 2, SCENE_MARK_Y, on));
         });
-        els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : tv.on ? (withNative() ? `Back and Menu: ${TV_NAME}` : `Back = ${TV_NAME} back`) : withNative() && HAS.tv ? 'Menu: TV' : ''));
+        els.push(foot(S.stale ? 'New layout: open Settings and press Reload' : !ha.connected ? 'Home Assistant is offline' : withNative() && HAS.tv ? `Menu: ${TV_NAME}` : ''));
         return els;
       }
   };
