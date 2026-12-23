@@ -2,6 +2,8 @@
 
 Everything learned so far about bringing Daniel's original NEEO remote and brain back as a living room controller for Home Assistant and Music Assistant. The README covers how to run the project; this file covers why it is built this way and the facts it depends on.
 
+> **For newcomers:** this is the author's log. Addresses, SSIDs, VLANs, users and file paths in it (for example sections 11 and 14) are his house, not defaults: use [SETUP.md](SETUP.md) to set up your own. (Owner decision pending: move the house specifics to a private file before the repo is made public.)
+
 Confidence labels:
 - **Verified:** tested here against Daniel's own systems.
 - **Documented:** taken from a primary source, such as code or a datasheet.

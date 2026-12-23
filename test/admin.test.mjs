@@ -236,6 +236,51 @@ test('admin: the pairing button builds the brain\'s overrideBrainHost URL (sent 
   } finally { a.close(); }
 });
 
+test('admin: the pairing page saves the brain\'s address as brain.ip (round 2, item 5)', async () => {
+  const a = await start();
+  try {
+    await a.login();
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: 'brain.example' } })).status, 400);
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: '127.0.0.1' } })).status, 400, 'this machine is no brain');
+    const r = await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+    assert.match(readFileSync(a.file, 'utf8'), /ip: ['"]?192\.0\.2\.31/);
+    assert.equal((await a.req('/admin/api/status')).json.pendingApply, true, 'a restart applies it');
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' }, origin: 'http://evil.example' })).status, 403, 'the page\'s Origin is needed');
+  } finally { a.close(); }
+});
+
+test('admin: warnings follow the words the process loaded, name a restart pending, and see a room\'s scene row (round 2, items 8, 9)', async () => {
+  const mk = (loaded, words) => start({ uiOptions: () => words, uiLoaded: () => loaded });
+  const body = { config: { room: { name: 'Lounge' }, house_scenes: [{ key: 'night', name: 'Night', icon: 'tv', event: 'night' }], home_scene_row: ['night'] } };
+  let a = await mk({ native: true, scenes: false, doorbell: false, smartkeys: false }, 'native scenes');
+  try {
+    await a.login();
+    const w = (await a.req('/admin/api/check', { body })).json.warnings;
+    assert.ok(w.some((x) => /restart the server/.test(x) && /scenes/.test(x)), `restart pending: ${w}`);
+  } finally { a.close(); }
+  a = await mk({ native: false, scenes: false, doorbell: false, smartkeys: false }, '');
+  try {
+    await a.login();
+    const w = (await a.req('/admin/api/check', { body: { config: { rooms: [{ name: 'Lounge', home_scene_row: ['night'] }], house_scenes: body.config.house_scenes } } })).json;
+    assert.deepEqual(w.problems, []);
+    assert.ok(w.warnings.some((x) => /native scenes/.test(x)), `a room's own scene row counts: ${JSON.stringify(w)}`);
+  } finally { a.close(); }
+});
+
+test('admin: a doorbell entity Home Assistant does not have is warned about; the designer carries the MQTT state (round 2, items 7, 22)', async () => {
+  const a = await start({ mqtt: () => ({ on: true, connected: false, error: 'not authorised' }) });
+  try {
+    await a.login();
+    const cfg = { room: { name: 'Lounge' }, doorbell: { ring: 'sensor.nope_ring', camera: 'camera.door' } };
+    const r = (await a.req('/admin/api/check', { body: { config: cfg } })).json;
+    assert.deepEqual(r.problems, []);
+    assert.ok(r.warnings.some((w) => /doorbell\.ring: sensor\.nope_ring is not an entity/.test(w)) && !r.warnings.some((w) => /doorbell\.camera/.test(w)), r.warnings);
+    assert.equal((await a.req('/admin/api/designer')).json.mqtt.error, 'not authorised');
+  } finally { a.close(); }
+});
+
 test('admin: the log hides airkeys, tokens and auth headers, and leaves XML lines out', async () => {
   assert.equal(cleanLine('GET /projects/checkAirkey?airkey=0123abcd -> 200'), 'GET /projects/checkAirkey?airkey=… -> 200');
   assert.equal(cleanLine('req {"host":"x","authorization":"Bearer abc"}'), 'req {"host":"x","authorization":"…"}');
@@ -376,4 +421,67 @@ test('admin: the viewer is behind the same login: its API needs the cookie, a PO
   } finally { a.close(); }
   const none = await start();
   try { await none.login(); assert.equal((await none.req('/admin/api/viewer/gui')).status, 404, 'no viewer in this server'); } finally { none.close(); }
+});
+
+test('brainguard: empty, loopback and own-interface addresses are no brain (round 1, item 1)', async () => {
+  const { brainProblem } = await import('../src/brainguard.js');
+  const ifaces = { eth0: [{ address: '192.0.2.20', family: 'IPv4', internal: false }] };
+  for (const bad of ['', null, undefined, '127.0.0.1', '0.0.0.0', 'localhost', '192.0.2.20', '::ffff:192.0.2.20']) assert.ok(brainProblem(bad, ifaces), `${bad} refused`);
+  assert.equal(brainProblem('192.0.2.30', ifaces), null);
+});
+
+test('admin: the mode control goes through the switch route; a refusal is a 409 with its reason', async () => {
+  const modes = [];
+  const a = await start({ setMode: (m) => { if (m === 'standalone') throw new Error('not captured yet'); modes.push(m); } });
+  try {
+    await a.login();
+    assert.equal((await a.req('/admin/api/switch', { body: { mode: 'ours' } })).status, 200);
+    const bad = await a.req('/admin/api/switch', { body: { mode: 'standalone' } });
+    assert.equal(bad.status, 409); assert.match(bad.json.error, /not captured/);
+    assert.deepEqual(modes, ['ours']);
+  } finally { a.close(); }
+});
+
+test('admin: a save that does nothing here comes back with warnings (option words, events with MQTT off)', async () => {
+  const a = await start({ uiOptions: () => '', mqtt: () => ({ on: false, why: 'no broker: set MQTT_HOST' }) });
+  try {
+    await a.login();
+    const c = (await a.req('/admin/api/config')).json;
+    const cfg = structuredClone(c.config);
+    cfg.house_scenes = [{ key: 'movie', name: 'Movie', icon: 'tv', event: 'film_night' }];
+    cfg.home_scene_row = ['movie'];
+    const r = await a.req('/admin/api/check', { body: { config: cfg } });
+    assert.ok(r.json.warnings.some((w) => /native scenes/.test(w)), r.text);
+    assert.ok(r.json.warnings.some((w) => /film_night.*MQTT is off/.test(w)), r.text);
+    assert.equal((await a.req('/admin/api/status')).json.mqtt.on, false);
+  } finally { a.close(); }
+});
+
+test('admin: round 3 (items 5, 6, 8, 10, 13, 14): brain-ip, pair, switches', async () => {
+  const a = await start({ fwRunning: () => 0 });
+  try {
+    await a.login();
+    // 13: a string only
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: ['192.0.2.31'] } })).status, 400, 'an array is not an address');
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: 31 } })).status, 400);
+    // 5: the environment wins over the file: say so
+    process.env.NEEO_BRAIN_IP = '192.0.2.99';
+    try {
+      const r = await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' } });
+      assert.equal(r.status, 200);
+      assert.match(r.json.warning, /NEEO_BRAIN_IP is set/);
+    } finally { delete process.env.NEEO_BRAIN_IP; }
+    // 6: the status carries what the file says now
+    assert.equal((await a.req('/admin/api/status')).json.savedBrainIp, '192.0.2.31');
+    // 10: no loopback server address to the brain
+    assert.equal((await a.req('/admin/api/pair', { body: { brainIp: '192.0.2.31', serverIp: '127.0.0.1' } })).status, 400);
+    assert.equal(a.calls.fetch.length, 0, 'nothing was sent to the brain');
+    // 8: on stock firmware a switch cannot be turned on (the page greys it), off is fine
+    assert.equal((await a.req('/admin/api/switch', { body: { radio: true } })).status, 409);
+    assert.equal((await a.req('/admin/api/switch', { body: { dock: true } })).status, 409);
+    assert.equal((await a.req('/admin/api/switch', { body: { radio: false } })).status, 200);
+    assert.deepEqual(a.calls.radio, [false]);
+  } finally { a.close(); }
+  const b = await start({ fwRunning: () => 18 });
+  try { await b.login(); assert.equal((await b.req('/admin/api/switch', { body: { radio: true } })).status, 200, 'v18 has the switch'); } finally { b.close(); }
 });

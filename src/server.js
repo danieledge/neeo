@@ -12,17 +12,23 @@ import { readFileSync } from 'node:fs';
 import { flushAll, writeAtomic } from './safefile.js';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS } from './config.js';
+// Round 1, item 11: global WebSocket (Home Assistant, Music Assistant) needs Node 22
+if (Number(process.versions.node.split('.')[0]) < 22) { console.error(`[neeo] Node 22 or later is needed (this is ${process.version}): it uses the built-in WebSocket`); process.exit(1); }
+import { spawnSync } from 'node:child_process';
+import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE, APPLE_TV } from './config.js';
+import { liveMissing, fwRunning } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
-import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
+import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
-import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiCurrent } from './ui.js';
+import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiLoaded, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 import { library as maLibrary, favourites as maFavourites } from './ma.js';
-import { startHaSensors, firmwareText } from './hasensors.js';
+import { whatsOff } from './statusoff.js';
+import { MINIMAL_CONFIG } from './settings.js';
+import { startHaSensors, haSensorsStatus, haSensorsFailed, firmwareText } from './hasensors.js';
 import { createViewerSession } from './viewer/session.js';
 import { createViewerApi } from './viewer/api.js';
 
@@ -49,6 +55,8 @@ function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
     pending: offer && offered !== running ? offered : null,
     auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
 }
+let ffmpegOk = null;
+const hasFfmpeg = () => (ffmpegOk ??= spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0);
 const admin = createAdmin({
   token: process.env.NEEO_ADMIN_TOKEN ?? '',
   extraOrigins: (process.env.NEEO_ADMIN_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -62,10 +70,15 @@ const admin = createAdmin({
       switches: { radio: radioOn(), dock: dockAwake(), fwauto: fwAutoOn() },
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
       wifi: wifi.status(),
-      config: basename(configPath())
+      live: { missing: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }) },
+      config: basename(configPath()),
+      configMinimal: readText(configPath()) === MINIMAL_CONFIG.trim(),
+      off: whatsOff({ ha: { connected: ha.connected }, haConfigured: !!(process.env.HA_URL && process.env.HA_TOKEN), ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
+        atv: APPLE_TV.provider === 'none' ? 'none' : !!APPLE_TV.bridgeUrl, mqtt: haSensorsStatus(), live: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }),
+        words: uiLoaded(), dock: { enabled: !!REMOTE.dockScreen?.enabled }, fw: fwRunning() })
     };
   },
-  setRadio: radioSet, setDock: dockSet, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
+  fwRunning, setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();
@@ -78,7 +91,7 @@ const admin = createAdmin({
   maPlayers: () => [...music.players.values()].map((p) => ({ id: p.player_id, name: p.display_name ?? p.name ?? p.player_id })),
   // the designer's pickers (read only): radios, playlists, favourites as Music Assistant lists them
   maItems: HAS.ma ? (kind) => (kind === 'favourites' ? maFavourites(200) : maLibrary(kind, 200)) : null,
-  fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '),
+  fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '), uiLoaded,
   publicHost: PUBLIC_HOST, secrets: SECRETS,
   // applying a saved config is a restart: only when something starts the server again (compose: restart unless-stopped)
   supervised: process.env.NEEO_SUPERVISED === '1',
@@ -118,6 +131,6 @@ startBrain();
 startHaSensors({
   cfg: HA_SENSORS, idFile: join(BRAIN_DIR, 'ha-sensors.json'),
   state: () => { const f = fwAuto.state(); return { screen: uiCurrent(), dockAwake: dockAwake(), fwDocked: f.docked, firmware: firmwareText(readText(join(BRAIN_DIR, 'fw-running')), f.running), lastPoll: brainStatus().lastPoll }; }
-}).catch((e) => console.warn('[ha-sensors] not started:', e.message));
+}).catch((e) => { haSensorsFailed(e.message); console.warn('[ha-sensors] not started:', e.message); });
 startMusic().catch((e) => console.warn('[ma] start', e.message));
 server.listen(PORT, '0.0.0.0', () => console.log(`[neeo] listening on :${PORT}  setup: http://localhost:${PORT}/admin/  viewer: http://localhost:${PORT}/admin/viewer/${admin.auth.enabled ? '' : ' (both disabled: NEEO_ADMIN_TOKEN not set)'}`));

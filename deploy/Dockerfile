@@ -16,7 +16,8 @@ COPY sim ./sim
 COPY admin ./admin
 COPY assets ./assets
 COPY tools ./tools
-ENV NODE_ENV=production TZ=Europe/London
+# the time zone comes from compose (NEEO_TZ, default UTC)
+ENV NODE_ENV=production
 # 21 Dec: libuv threads for sharp (every resize and encode takes one), file and DNS work: Node gives 4. About the
 # cores + 2; to check on the NAS (nproc in the container) together with the card times in remote.log.
 ENV UV_THREADPOOL_SIZE=6

@@ -67,7 +67,7 @@ test('missing required parts and cross-checks', () => {
 });
 
 test('a missing file says what to do', () => {
-  assert.throws(() => loadSettings('/nonexistent/config.yaml'), /copy config\.example\.yaml to data\/config\.yaml/);
+  assert.throws(() => loadSettings('/nonexistent/config.json'), /copy config\.example\.yaml to data\/config\.yaml/); // a missing .yaml starts the minimal config (round 2, item 21)
 });
 
 test('Phase 2: providers and routes default to what the server always did', () => {

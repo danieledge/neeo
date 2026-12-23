@@ -5,7 +5,8 @@
 //
 // Where it is read from: NEEO_CONFIG (a path), else data/config.yaml, else data/config.json (the same, as JSON).
 // A missing file or a bad value stops the server with a message that names the field.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { GLYPHS } from '../tools/fw/glyphs.mjs';
@@ -420,9 +421,9 @@ export const SCHEMA = obj('the config', {
     modes: optional(list('the modes OK steps through, of those an entity supports (default heat, auto, off)', oneOf('a mode', CLIMATE_MODES)), null)
   }), null),
   // 23 Dec: the remote as a device in Home Assistant (src/hasensors.js): MQTT discovery on the broker of MQTT_HOST /
-  // MQTT_PORT with the login Z2M_USERNAME / Z2M_PASSWORD from the environment; without that login it stays off
-  ha_sensors: optional(obj('the remote as a device in Home Assistant, over MQTT (broker MQTT_HOST, login Z2M_USERNAME / Z2M_PASSWORD from the environment)', {
-    enabled: optional(bool('publish the remote\'s sensors (only when the broker login is in the environment)'), true),
+  // MQTT_PORT; MQTT_HOST is required (no default), the login is MQTT_USERNAME / MQTT_PASSWORD (or Z2M_*), an anonymous broker is allowed
+  ha_sensors: optional(obj('the remote as a device in Home Assistant, over MQTT (needs MQTT_HOST in the environment; the login is MQTT_USERNAME / MQTT_PASSWORD, or Z2M_*, and an anonymous broker is allowed)', {
+    enabled: optional(bool('publish the remote\'s sensors (only when MQTT_HOST is set in the environment; false turns it off)'), true),
     prefix: optional(str('the topic prefix of its state topics', { pattern: /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, hint: 'letters, digits, _ and -, parts split by /' }), 'neeo'),
     discovery_prefix: optional(str('Home Assistant\'s discovery prefix', { pattern: /^[A-Za-z0-9_-]+$/, hint: 'letters, digits, _ and -' }), 'homeassistant')
   }), {}),
@@ -572,10 +573,19 @@ export function configPath() {
   return existsSync(j) ? j : y;
 }
 
+/** Round 2, item 21: a missing config is not a restart loop: the server starts with this one-room config (written to the
+ *  config file when it can be, so the setup page has a file to edit) and the Status page says so. */
+export const MINIMAL_CONFIG = '# Started without a config: this is the smallest one that works. Edit it on the setup page (Config or Designer).\nroom: { name: Lounge }\n';
 export function loadSettings(file = configPath()) {
   let text;
   try { text = readFileSync(file, 'utf8'); }
-  catch (e) { throw new Error(`no config at ${file} (${e.code ?? e.message}): copy config.example.yaml to data/config.yaml and fill it in`); }
+  catch (e) {
+    if (e.code === 'ENOENT' && /\.ya?ml$/.test(file)) {
+      console.error(`[neeo] no config at ${file}: starting with a minimal one (room Lounge); change it on the setup page`);
+      try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, MINIMAL_CONFIG, { mode: 0o600, flag: 'wx' }); } catch { /* not writable: the data folder check at start says who needs access */ }
+      return validate(parseConfig(MINIMAL_CONFIG), file);
+    }
+    throw new Error(`no config at ${file} (${e.code ?? e.message}): copy config.example.yaml to data/config.yaml and fill it in`); }
   let raw;
   try { raw = file.endsWith('.json') ? JSON.parse(text) : parseConfig(text); }
   catch (e) { throw new Error(`${file}: not valid ${file.endsWith('.json') ? 'JSON' : 'YAML'}: ${e.message}`); }

@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createRemoteSensors, createRemoteFeed, createEventSink, startHaSensors, lastBrightness, serialId, firmwareText, ENTITIES, AWAKE_GAP_MS } from '../src/hasensors.js';
+import { createRemoteSensors, createRemoteFeed, createEventSink, startHaSensors, haSensorsStatus, haSensorsFailed, lastBrightness, serialId, firmwareText, ENTITIES, AWAKE_GAP_MS } from '../src/hasensors.js';
 
 /** A fake mqtt.js client: records publishes; the test fires connect / close. */
 function fakeBroker() {
@@ -186,10 +186,10 @@ test('off without the login, when switched off, and on the dev box unless asked;
   const b = fakeBroker(), mqttConnect = (url, opts) => Object.assign(b.connect(opts), { url, login: [opts.username, opts.password] });
   const feed = createRemoteFeed();
   assert.equal(await startHaSensors({ cfg, env: { NODE_ENV: 'production' }, log, feed, mqttConnect }), null);
-  assert.match(logs.at(-1), /no MQTT login/);
+  assert.match(logs.at(-1), /no broker: set MQTT_HOST/);
   assert.equal(await startHaSensors({ cfg: { ...cfg, enabled: false }, env: { NODE_ENV: 'production', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
   assert.equal(await startHaSensors({ cfg, env: { Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
-  assert.match(logs.at(-1), /NEEO_HA_SENSORS=1/);
+  assert.match(logs.at(-1), /set MQTT_HOST to the broker/);
   assert.equal(await startHaSensors({ cfg, env: { NODE_ENV: 'production', NEEO_HA_SENSORS: '0', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }, log, feed, mqttConnect }), null);
   assert.equal(b.clients.length, 0, 'no connection was tried');
   const pub = await startHaSensors({ cfg, env: { NEEO_HA_SENSORS: '1', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'pw-example-31415', MQTT_HOST: 'broker.example', MQTT_PORT: '1884' }, log, feed, mqttConnect, state: () => ({ screen: 'np' }) });
@@ -200,6 +200,45 @@ test('off without the login, when switched off, and on the dev box unless asked;
   assert.ok(logs.every((l) => !l.includes('pw-example-31415')), 'the password is never logged');
   assert.ok(b.clients[0].sent.every((m) => !m.payload.includes('pw-example-31415')), 'nor published');
   pub.stop();
+});
+
+test('MQTT: MQTT_USERNAME / MQTT_PASSWORD, Z2M_* as the fallback, anonymous allowed, MQTT_HOST required, on by itself with a host (round 1, item 6)', async () => {
+  const logs = [], log = (l) => logs.push(l), cfg = { enabled: true, prefix: 'neeo', discoveryPrefix: 'homeassistant' };
+  const b = fakeBroker(), mqttConnect = (url, opts) => Object.assign(b.connect(opts), { url, login: [opts.username, opts.password] });
+  const run = (env) => startHaSensors({ cfg, env, log, feed: createRemoteFeed(), mqttConnect });
+  // no host: off, whatever else is set, with no default address
+  assert.equal(await run({ NODE_ENV: 'production', Z2M_USERNAME: 'u', Z2M_PASSWORD: 'p' }), null);
+  assert.equal(await run({ NEEO_HA_SENSORS: '1', MQTT_USERNAME: 'u', MQTT_PASSWORD: 'p' }), null);
+  assert.match(logs.at(-1), /MQTT_HOST/);
+  assert.equal(b.clients.length, 0);
+  // a host on a plain machine switches it on; the MQTT_* login beats Z2M_*
+  let p = await run({ MQTT_HOST: 'broker.example', MQTT_USERNAME: 'm', MQTT_PASSWORD: 'mp', Z2M_USERNAME: 'z', Z2M_PASSWORD: 'zp' });
+  assert.ok(p); assert.deepEqual(b.clients[0].login, ['m', 'mp']); p.stop();
+  p = await run({ NODE_ENV: 'production', MQTT_HOST: 'broker.example', Z2M_USERNAME: 'z', Z2M_PASSWORD: 'zp' });
+  assert.deepEqual(b.clients[1].login, ['z', 'zp']); p.stop();
+  // an anonymous broker
+  p = await run({ MQTT_HOST: 'broker.example' });
+  assert.ok(p); assert.deepEqual(b.clients[2].login, [undefined, undefined]); p.stop();
+  // half a login is refused, NEEO_HA_SENSORS=0 wins over a host
+  assert.equal(await run({ MQTT_HOST: 'broker.example', MQTT_USERNAME: 'only' }), null);
+  assert.match(logs.at(-1), /half there/);
+  assert.equal(await run({ MQTT_HOST: 'broker.example', NEEO_HA_SENSORS: '0' }), null);
+  assert.equal(haSensorsStatus().on, false);
+});
+
+test('MQTT status: publishing is not connected until the broker answers; its last error is kept; a failed start says so (round 2, item 6)', async () => {
+  const b = fakeBroker(), logs = [];
+  const p = await startHaSensors({ cfg: { enabled: true, prefix: 'neeo', discoveryPrefix: 'homeassistant' }, env: { MQTT_HOST: 'broker.example' }, log: (l) => logs.push(l), feed: createRemoteFeed(), mqttConnect: (u, o) => b.connect(o) });
+  assert.equal(haSensorsStatus().on, true);
+  assert.equal(haSensorsStatus().connected, false, 'not connected yet');
+  b.clients.at(-1).emit('error', new Error('Connection refused: Not authorized'));
+  assert.match(haSensorsStatus().error, /Not authorized/);
+  b.clients.at(-1).emit('connect');
+  assert.equal(haSensorsStatus().connected, true);
+  assert.equal(haSensorsStatus().error, null);
+  p.stop();
+  haSensorsFailed('Cannot find package mqtt');
+  assert.deepEqual([haSensorsStatus().on, haSensorsStatus().why], [false, 'did not start: Cannot find package mqtt']);
 });
 
 test('events: one retained device trigger per name on the NEEO Remote device; a press is not retained; dropped names removed', () => {

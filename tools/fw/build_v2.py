@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 FW = os.path.join(ROOT, 'data', 'firmware')
 POC = os.path.join(FW, 'v2')
 TTF = os.path.expanduser('~/.local/share/fonts/neeo/')
+if not os.path.isdir(TTF): TTF = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'deploy', 'fonts') + os.sep  # the repo's own copies (same files)
 STOCK_SHA = '41b3c82015990096f9c47997107ee6a111867b730b15b9af0cca514f49ae6c78'  # /opt/tr2/neeo_release.bin on the brain
 TEXT = [('geist15', 'Geist-Medium.ttf', 15), ('geist18', 'Geist-SemiBold.ttf', 18), ('geist22', 'Geist-SemiBold.ttf', 22), ('brico28', 'BricolageGrotesque-Bold.ttf', 28)]
 ICO_BASE, DISC_BASE, DISCS, ICO40 = 0xE100, 0xE200, [72, 104], 12

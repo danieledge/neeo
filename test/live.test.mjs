@@ -8,7 +8,7 @@ import net from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fwLive, fwRunning, fwLivez, halfDetail, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
+import { liveMissing, fwLive, fwRunning, fwLivez, halfDetail, liveUrl as liveUrlAny, liveKeep as liveKeepAny, liveFrame, liveAs, setLiveRemote, pinnedTunnel, liveReset, liveState, liveReady, setLiveDeps, setLiveLog, matchCamera, compose, ffmpegArgs, LIVE_RE, LIVE_W, LIVE_H } from '../src/live.js';
 import { jpegInfo, from4zl, picKind } from '../src/fourzl.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'live-'));
@@ -257,4 +257,19 @@ test('compose: the overlay blended over the frame, the corners in the page colou
   assert.deepEqual(p(0, 0), [16, 32, 48]); assert.deepEqual(p(LIVE_W - 1, LIVE_H - 1), [16, 32, 48]);
   assert.deepEqual(p(224, 168), [200, 200, 200]);
   assert.deepEqual(p(20, 0), [200, 200, 200], 'only the corners');
+});
+
+test('liveMissing names what the live picture lacks (round 1, item 10)', () => {
+  const keep = { ...process.env };
+  try {
+    for (const k of ['UNIFI_PROTECT_URL', 'UNIFI_PROTECT_USERNAME', 'UNIFI_PROTECT_PASSWORD', 'UNIFI_PROTECT_FINGERPRINT']) delete process.env[k];
+    assert.equal(liveMissing({ cameras: 0 }), null, 'no camera asks for it');
+    writeFileSync(fw, 'stock\n'); setLiveDeps({ fw });
+    assert.equal(liveMissing({ cameras: 1, address: '', ffmpeg: false }), 'needs firmware v15 (the remote runs stock)', 'stock firmware: that alone (round 2, item 12)');
+    writeFileSync(fw, 'v15\n'); setLiveDeps({ fw });
+    const why = liveMissing({ cameras: 1, address: '', ffmpeg: false });
+    assert.match(why, /UNIFI_PROTECT_FINGERPRINT/); assert.match(why, /remote\.address/); assert.match(why, /ffmpeg/);
+    Object.assign(process.env, { UNIFI_PROTECT_URL: 'https://console.example', UNIFI_PROTECT_USERNAME: 'u', UNIFI_PROTECT_PASSWORD: 'p', UNIFI_PROTECT_FINGERPRINT: FP });
+    assert.doesNotMatch(liveMissing({ cameras: 1, address: REMOTE, ffmpeg: true }) ?? '', /not set|remote\.address|ffmpeg/);
+  } finally { for (const k of Object.keys(process.env)) if (!(k in keep)) delete process.env[k]; Object.assign(process.env, keep); }
 });

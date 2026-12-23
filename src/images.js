@@ -4,7 +4,8 @@
 // instead: camera snapshots are never served to anyone who doesn't have it.
 import sharp from 'sharp';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { ensureDataDir } from './safefile.js';
 import { ha } from './ha.js';
 import { cameraStill } from './providers/ha.js';
 import { maUrl } from './ma.js';
@@ -13,10 +14,10 @@ import { themeByName } from './theme.js';
 import { PORT, PUBLIC_HOST, CAMERAS, DOORBELL } from './config.js';
 
 const DATA = new URL('../data/', import.meta.url);
-mkdirSync(DATA, { recursive: true });
+ensureDataDir(DATA);
 let key;
 try { key = readFileSync(new URL('img-key', DATA), 'utf8').trim(); } catch { /* first run */ }
-if (!key) { key = randomBytes(12).toString('hex'); writeFileSync(new URL('img-key', DATA), key, { mode: 0o600 }); }
+if (!key) { key = randomBytes(12).toString('hex'); try { writeFileSync(new URL('img-key', DATA), key, { mode: 0o600 }); } catch (e) { ensureDataDir(DATA, () => { throw e; }); } }
 
 const base = `http://${PUBLIC_HOST}:${PORT}/img/${key}`;
 const q = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');

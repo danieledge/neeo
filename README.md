@@ -13,7 +13,7 @@ Turns the end-of-life NEEO remote (TR2) into a fast, good-looking living room co
 
 This repo is the server that replaces the NEEO brain's software, plus everything learnt on the way about the remote, its protocol and its firmware.
 
-> **Status (2026-12-16):** in daily use. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell) and a patched firmware with modern icons, fonts and app logos stored on the remote itself.
+> **Status:** in daily use in the author's house. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating) and, optionally, a patched firmware (v1 to v18: icons, fonts, speed, a live camera picture, a docked screen). A designer on the setup page edits Home, scenes, keys and more without touching YAML. New here? Start with [docs/SETUP.md](docs/SETUP.md).
 
 ## How it works
 
@@ -46,13 +46,27 @@ The brain's software is fully replaced: screens, images, key presses, live updat
 
 ## Firmware patches
 
-The remote's firmware image has a checksum but no signature, and its read-only filesystem (ROMFS) holds the fonts and icons. We build patched app images at the same version (0.53.8), so nothing about the update path changes:
+The remote's firmware image has a checksum but no signature, and its read-only filesystem (ROMFS) holds the fonts and icons. We build patched app images from your own brain's stock one. Builds v1 to v9 keep the stock version string (0.53.8); **from v10 each build has its own** (`0.54.N`), which is what lets the remote install a new build by itself while it sits on its dock. Details per build in `docs/FIRMWARE-V<n>.md`.
 
-| Build | What it changes |
+| Build | What it adds |
 |---|---|
-| v1 | Stock icons redrawn as [Lucide](https://lucide.dev) at the same code points; new fonts (Geist, Bricolage Grotesque) and icon fonts; no new code |
-| v2 | Plus app logos (Netflix, YouTube, Disney+, BBC iPlayer, ITVX, Channel 4, Channel 5, Prime Video) and round-button discs as glyphs, so they never need downloading |
-| v3 | Plus five tiny code changes for speed: no 300 ms pause between picture downloads, faster first poll after a key, faster reconnect after sleep. Details: [docs/FIRMWARE-V3.md](docs/FIRMWARE-V3.md) |
+| v1 | Stock icons redrawn as [Lucide](https://lucide.dev) at the same code points; new fonts (Geist, Bricolage Grotesque) and icon fonts. The option word `native` needs v2 or later |
+| v2 | App logos (Netflix, YouTube, ...) and round-button discs as glyphs, so they never need downloading |
+| v3 | Five small code changes for speed: no 300 ms pause between picture downloads, faster first poll, faster reconnect ([docs/FIRMWARE-V3.md](docs/FIRMWARE-V3.md)) |
+| v4 | See-through native widgets (`heroart`, `onepic`, `npart`) |
+| v5 | Wi-Fi power policy LOW_LATENCY |
+| v6 | Three more icons |
+| v7 | The JN radio keepalive resets only while the radio is on: the **Brain radio** switch matters from here (without the hardware brain, switch it off) |
+| v8 | Reachable on the dock (about one poll a second): the **Stay awake on the dock** switch |
+| v9 | The NEEO Reborn logo at start-up |
+| v10 | Its own version string: **installs itself on the dock** (`data/brain/fw-patch` names the build, `fw-auto` not `off`) |
+| v11 to v13 | A 200 ms tick, quicker pictures, no RSSI redraws, a smaller start-up logo |
+| v14 | An update that does not need the picture slots (the normal dock route works for the next builds) |
+| v15, v16 | The **live camera picture** (needs `UNIFI_PROTECT_*`, `remote.address`, ffmpeg) and its redraw alone |
+| v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
+| v18 | The **docked screen** (`remote.dock_screen`): the LCD stays on, brightness follows the room |
+
+**Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **Self-install is on by default** (`Install firmware by itself` on Status, or `data/brain/fw-auto` = `off`): once a build is named in `fw-patch` the remote installs it without asking, so switch it off if you want to confirm each one. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
 **Safety:** the bootloader and recovery images are never changed or served from anywhere but the brain. Every request re-checks the version, checksums and recovery/bootloader bytes against the brain, and on any mismatch the server refuses and relays stock firmware instead (`src/fwpatch.js`, tested in `test/`). Installing is the bootloader menu's OK (hold POWER 15 s, then POWER + MUTE, then OK), which runs before the app, so stock can always be put back the same way.
 
@@ -62,43 +76,58 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 
 | Doc | What |
 |---|---|
-| [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md) | The project log: hardware, pairing, protocol, every finding and decision, round by round |
+| [docs/SETUP.md](docs/SETUP.md) | Start here: install, pair, mode, firmware, Wi-Fi, designer, in order |
+| [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md) | The author's project log: hardware, pairing, protocol, every finding and decision, round by round (it names his own network: yours differs) |
+| [docs/DESIGNER.md](docs/DESIGNER.md) | The designer on the setup page and the config fields behind it |
+| [docs/FIRMWARE-V10.md](docs/FIRMWARE-V10.md) ... [V18](docs/FIRMWARE-V18.md) | One page per patched build (V4 to V9 likewise); [V3](docs/FIRMWARE-V3.md) has the decompile findings |
+| [docs/GENERIC-RELEASE-PLAN.md](docs/GENERIC-RELEASE-PLAN.md) | What making this usable in other houses took, and what is left |
 | [docs/REMOTE-ASSETS.md](docs/REMOTE-ASSETS.md) | The remote's fonts, icons, image formats (4ZL, JPEG, PNG), gui_xml attributes, ROMFS, firmware install path |
-| [docs/FIRMWARE-V3.md](docs/FIRMWARE-V3.md) | Decompile findings (picture fetch, polling, reconnect, cache, round-button drawing) and the v3 patches |
 | [docs/STYLE.md](docs/STYLE.md) | The Moonlit design system on the remote: type, colour, components, layout, key map |
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/config.js` | Every entity and id: music player, Apple TV, lights, scenes, cameras, doorbell, TV power thresholds |
-| `src/brain.js` | Brain emulation on :3000 and UDP :3201 (`data/brain/mode`: `relay`, `test` or `ours`), firmware serving |
+| `src/settings.js`, `src/config.js` | The house config: the schema for `data/config.yaml` (every field, checked at start) and what the rest of the code reads from it |
+| `src/brain.js`, `src/brainguard.js` | Brain emulation on :3000 and UDP :3201 (modes `relay`, `ours`, standalone), firmware serving, the relay loop guard |
 | `src/ui.js`, `src/cards.js`, `src/fourzl.js` | Our interface on the remote: gui_xml screens, live guidata, pre-rendered cards in 4ZL |
-| `src/fwpatch.js`, `src/fwfont.js` | Firmware patch gate; native font and glyph styles |
+| `src/ui/`, `src/providers/` | Screen parts; the Home Assistant, Music Assistant and Apple TV roles |
+| `src/fwpatch.js`, `src/fwauto.js`, `src/fwfont.js` | Firmware patch gate, self-install on the dock, native font and glyph styles |
+| `src/live.js`, `src/wifimove.js`, `src/dock.js`, `src/hasensors.js` | Live camera picture (v15), Wi-Fi move (v17), docked screen (v18), the remote as a Home Assistant device (MQTT) |
 | `src/controller.js` | Live state and every action |
 | `src/ha.js`, `src/ma.js`, `src/atv.js` | Home Assistant, Music Assistant and Apple TV (pyatv bridge) clients |
-| `src/screens.js`, `sim/` | Browser simulator of the remote (480×800 plus the hardware keys) |
-| `tools/fw/` | Firmware tools: ROMFS and font packers, glyph redraw, disassembly helpers, builds and verifiers |
+| `src/admin/`, `admin/`, `src/viewer/` | The setup page (server side, browser side) and the viewer |
+| `tools/fw/` | Firmware tools: ROMFS and font packers, glyph redraw, builds and verifiers ([README](tools/fw/README.md)) |
+| `tools/deploy-nas`, `tools/brain-switch` | **The author's own** dev box + Synology NAS scripts (promote HEAD to a container on the NAS; switch the remote between dev and prod). Optional: everything is an environment variable, see the header of each |
+| `deploy/` | Dockerfile, `compose.yml`, `neeo.env.example`, the fonts the cards use |
 | `test/` | `npm test` |
 
 ## Run
 
-Credentials come from the environment, never from the repo:
+Needs **Node 22 or later** (the built-in WebSocket). Credentials come from the environment, never from the repo:
 
 | Variable | For |
 |---|---|
-| `HA_URL`, `HA_TOKEN` | Home Assistant |
-| `MA_URL`, `MA_TOKEN` | Music Assistant |
-| `ATV_BRIDGE_URL` | optional, the pyatv bridge |
-| `MQTT_HOST`, `MQTT_PORT`, `Z2M_USERNAME`, `Z2M_PASSWORD` | optional: the remote as a Home Assistant device (MQTT discovery), and its events as device triggers |
+| `HA_URL`, `HA_TOKEN` | Home Assistant: its address (`http://192.168.1.10:8123`: an IP, because Alpine and Docker cannot always resolve `.local`) and a long-lived access token (your HA profile > Security) |
+| `MA_URL`, `MA_TOKEN` | optional, Music Assistant: the server (`http://host:8095`) and a token (Music Assistant settings > your user) |
+| `ATV_BRIDGE_URL` | optional, the author's pyatv bridge for the Apple TV (`ha-dash/tools/appletv/atv_bridge.py`, not in this repo: without it the Apple TV goes through Home Assistant) |
+| `NEEO_BRAIN_IP` | the hardware brain's address (or `brain.ip` in the config). Required unless standalone: it must not be this server's own address |
+| `NEEO_PUBLIC_HOST`, `NEEO_PORT`, `NEEO_REMOTE_IP` | this server's address for picture URLs, the setup page's port (3210), the remote's fixed address (or the same in the config) |
+| `MQTT_HOST`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD` | optional: the remote as a Home Assistant device (MQTT discovery) and its events as device triggers. `MQTT_HOST` has no default; no login = an anonymous broker (`Z2M_USERNAME` / `Z2M_PASSWORD` are still read). It publishes wherever `MQTT_HOST` is set (and in the container); `NEEO_HA_SENSORS=0` turns it off. Two machines must not publish at once |
+| `UNIFI_PROTECT_URL`, `UNIFI_PROTECT_USERNAME`, `UNIFI_PROTECT_PASSWORD`, `UNIFI_PROTECT_FINGERPRINT` | optional, the live camera picture (firmware v15+, `cameras[].live`, `remote.address`, `ffmpeg` installed). The fingerprint pins the console's certificate: `openssl s_client -connect <console>:443 </dev/null 2>/dev/null \| openssl x509 -noout -fingerprint -sha256`. Without it no login is tried (fail closed); Status says what is missing |
+| `WIFI_*_SSID`, `WIFI_*_PASSWORD` | optional, the networks `remote.wifi` names (firmware v17) |
+| `NEEO_STANDALONE=1` | standalone from the environment (cannot be switched off from the setup page) |
 
-The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`: copy
-`config.example.yaml`, which documents every field. The server checks it at start and names any field that is wrong.
+The house itself (entities, players, lights, cameras, scenes, addresses) goes in `data/config.yaml`. Without the file the
+server starts with a one-room config (`room: { name: Lounge }`, written to `data/config.yaml`) and Status says so; fill it in on the
+setup page, or copy `config.example.yaml`, which documents every field. The server checks the file at start and names any
+field that is wrong. The `data/` folder must be writable by the user running the server (the start says who when it is not).
 
 Flows are Home Assistant's: a scene button or a key can call one of a short list of Home Assistant actions
 (`scene.turn_on`, `script.turn_on`, `automation.trigger`, `button.press`, `input_button.press`, lights, switches), or
 press an **event**, which Home Assistant offers as a device trigger ("NEEO Remote film_night pressed") in its automation
-editor. See `config.example.yaml` (house scenes, `tv.keys.map`) and KNOWLEDGE §15.
+editor (needs MQTT above; the setup page warns when you save an event with MQTT off). See `config.example.yaml` (house
+scenes, `tv.keys.map`) and KNOWLEDGE §15.
 
 ```bash
 npm install
@@ -106,13 +135,51 @@ npm start          # brain on :3000 + UDP 3201, setup page and viewer on :3210/a
 npm test
 ```
 
-Then point the remote at this server through the brain (`curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<this server>`, then re-pair; see KNOWLEDGE §8e) and set `data/brain/mode` to `ours`. `data/` is git-ignored: runtime state, the brain's captured files (which can contain your Wi-Fi password), firmware images and your house config (`data/config.yaml`).
+Without Docker you also need: the fonts in `deploy/fonts/` installed for fontconfig (`mkdir -p ~/.local/share/fonts/neeo && cp deploy/fonts/*.ttf ~/.local/share/fonts/neeo/ && fc-cache -f`; otherwise the cards fall back to DejaVu), `ffmpeg` for the live camera picture (optional), and `ping` with raw-socket rights for the Firmware screen's Wi-Fi ping (optional).
+
+### Docker
+
+```bash
+mkdir -p data && chown 1000:1000 data            # the folder must be writable by NEEO_UID:NEEO_GID (default 1000:1000)
+# data/config.yaml is optional: without it the server writes a one-room one (or copy config.example.yaml there and edit it)
+cp deploy/neeo.env.example neeo.env && chmod 600 neeo.env   # HA_URL, HA_TOKEN, NEEO_BRAIN_IP, NEEO_ADMIN_TOKEN, ...
+docker compose -f deploy/compose.yml up -d --build
+```
+
+`neeo.env` must exist (`touch neeo.env` if you have nothing to put in it): Compose refuses to start without it. Host networking (the remote talks to the host's :3000 and UDP :3201). `NEEO_UID`, `NEEO_GID`, `NEEO_TZ` (default UTC), `NEEO_DATA` (default `./data`) and `NEEO_ENV_FILE` (default `./neeo.env`) are read from the shell or from `deploy/.env`. Set `NEEO_PUBLIC_HOST` in `neeo.env` (or `server.public_host` in the config) to the host's address as the remote reaches it.
+
+### Modes
+
+Where the remote's screens come from (Status > Mode, or the files `data/brain/mode` and `data/brain/standalone`):
+
+| Mode | The remote gets | Needs |
+|---|---|---|
+| Relay | the hardware brain's own screens, through this server | `brain.ip` |
+| Our screens (`mode` = `ours`) | our screens, built on the brain's interface, still through the brain | `brain.ip` |
+| Standalone (`standalone` = `on`, or `NEEO_STANDALONE=1`) | our screens, no brain at all | the brain's interface captured first |
+
+The order: **pair** (setup page > Pair a remote), run once in "Our screens" so the server keeps the brain's interface (`data/brain/last-brain-gui.xml`, `last-brain-guidata.xml`), then, if you want, standalone. Standalone without those two files answers 404, and Status says so. Pairing again always needs the brain.
+
+### Option words
+
+The newer screens are switched on by words in `data/brain/ui-options` (space or newline separated; create the file). Each is read only together with **`native`**, which needs patched firmware **v2 or later** (fonts and icons on the remote). `native scenes smartkeys doorbell` gives the scene row on Home and the Lights screen, house scenes, MUTE held and POWER held (Night / turn off), and the doorbell's quick replies; add `instant volbar heroart upnext neutral` for the rest of the author's set (`docs/KNOWLEDGE.md` lists each word; `heroart` and `onepic` need v4+, `overdisc` / `applogos` need v2). `native`, `doorbell`, `scenes`, `smartkeys`, `instant`, `volbar` and `neutral` are read when the server starts: restart, then Reload on the remote. The designer saves scenes and doorbell replies happily without the words; the setup page warns, because they then show nothing. A fresh data dir has no words (the older layout).
+
+### Security, backups, updating
+
+- The setup page is plain HTTP on 0.0.0.0:3210: the admin token and session cookie cross the LAN in the clear. Put a TLS reverse proxy in front and set `NEEO_ADMIN_ORIGIN`. The remote's own port :3000 (`/shorturl`) and UDP 3201 accept house actions from any host on the LAN without a login (the remote cannot send one): keep this server off untrusted networks.
+- `data/` holds the brain's captured files, which contain your Wi-Fi password: back it up privately. To keep across an upgrade: `config.yaml`, `brain/` (`last-brain-*.xml`, `ui-options`, `mode`, `standalone`, `fw-*`), `firmware/`, `img-key`, `atv-*.json`. The setup page keeps the last ten config backups.
+- Updating: `git pull`, `npm install`, restart (Docker: `docker compose -f deploy/compose.yml up -d --build`). Snapshot tests (`SNAP_UPDATE=1`) may need re-recording if the layout changed.
+
+### Other settings the remote needs
+
+- **Brain radio** (Status): firmware v7 and later only; it defaults to off (the author runs v7+ with no brain). Stock firmware has no such switch (its radio is always on) and the page greys it: it cannot be turned on there, and the server refuses that too. On v7+, turning it off may cost the radio doorbell push and the airkey path, so switch it on while the hardware brain is in use.
+- **Install firmware by itself:** on by default; see the firmware section.
 
 ### The setup page
 
-`http://<server>:3210/admin/`: status (brain mode, the remote's last poll, firmware, Home Assistant and Music
-Assistant, the radio and dock switches, reload the remote), the config as forms with entity pickers (plus a raw YAML
-tab), the Home screen editor with a live preview, the pairing steps, and the log. It is off until you give it a token:
+`http://<server>:3210/admin/`: status (the mode control, the remote's last poll, firmware, Home Assistant, Music
+Assistant, MQTT and the live camera, and why any of them is off; the radio and dock switches; reload the remote), the config as forms with entity pickers (plus a raw YAML
+tab), the **Designer** for Home, scenes and keys, the pairing steps, and the log. It is off until you give it a token:
 
 | Variable | For |
 |---|---|

@@ -99,7 +99,7 @@ function gate() {
 }
 
 const VIEWS = [
-  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['home', 'Home screen', 'house', 'Home'], ['designer', 'Designer', 'layout-grid', 'Design'],
+  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['designer', 'Designer', 'layout-grid', 'Design'],
   ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log']
 ];
 function shell() {
@@ -120,6 +120,7 @@ function shell() {
 }
 function stopTimers() { for (const t of S.timers) clearInterval(t); S.timers = []; }
 async function go(view) {
+  if (view === 'home') view = 'designer'; // the old Home screen page is the Designer's now (round 2, item 19)
   if (!VIEWS.some(([id]) => id === view)) view = 'status';
   S.view = view; history.replaceState(null, '', `#${view}`);
   stopTimers();
@@ -127,7 +128,7 @@ async function go(view) {
   const main = document.getElementById('main');
   main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   scrollTo(0, 0);
-  try { await ({ status: viewStatus, config: viewConfig, home: viewHome, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
+  try { await ({ status: viewStatus, config: viewConfig, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
   catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
 }
 const head = (title, text, ...actions) => h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), text ? h('p', {}, text) : null), actions.length ? h('div', { class: 'actions' }, ...actions) : null);
@@ -143,17 +144,25 @@ async function viewStatus(main) {
     const b = s.brain, f = s.firmware;
     const mode = b.standalone ? 'Standalone' : b.mode === 'ours' ? 'Relay, our screens' : b.mode === 'test' ? 'Relay, test screens' : 'Relay';
     const pollFresh = b.lastPoll && Date.now() - b.lastPoll < 120_000;
-    const sw = (label, sub, key, on) => h('label', { class: 'switch' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, sub)),
-      h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: async (ev) => {
+    const runN = Number(/^v(\d+)/.exec(f.running ?? '')?.[1] ?? 0); // 0: stock or not known
+    const sw = (label, sub, key, on, need = 0) => h('label', { class: 'switch', style: need && runN < need ? 'opacity:.5' : '' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, need && runN < need ? `${sub} Needs firmware v${need}; running ${f.running ?? 'stock / not known'}.` : sub)),
+      h('input', { type: 'checkbox', role: 'switch', checked: on, disabled: !!need && runN < need && !on, onchange: async (ev) => {
         const r = await api('/admin/api/switch', { [key]: ev.target.checked });
         toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}.${key === 'fwauto' ? '' : ' The remote reloads at its next poll.'}` : r.error, !r.ok); draw();
       } }));
-    body.replaceChildren(
+    body.replaceChildren(...[
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Brain'), h('p', { class: 'big' }, mode),
         h('dl', { class: 'kv' },
           h('dt', {}, 'Hardware brain'), h('dd', {}, b.standalone ? 'not used (no brain needed after pairing)' : b.brainIp || 'not set (brain.ip)'),
+          b.brainProblem ? [h('dt', {}, 'Problem'), h('dd', { style: 'color:#ff6b6b;font-weight:600' }, `Hardware brain: ${b.brainProblem}: the remote cannot be served. Set brain.ip (Config) to the hardware brain, not this server, or switch to Standalone below.`)] : null,
+          b.standaloneProblem ? [h('dt', {}, 'Problem'), h('dd', { style: 'color:#ff6b6b;font-weight:600' }, `Standalone is on but ${b.standaloneProblem}.`)] : null,
           b.upstream ? [h('dt', {}, 'Passing on to'), h('dd', {}, b.upstream)] : null,
           h('dt', {}, 'Config file'), h('dd', { class: 'mono' }, s.config ?? ''))),
+      h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Mode'),
+        h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px' }, 'Relay: the brain\'s own screens. Our screens: ours, still through the brain. Standalone: ours, no brain at all (needs the brain\'s interface captured first: pair, run once in "our screens", then standalone).'),
+        h('div', { class: 'row wrap' }, ...[['relay', 'Relay'], ['ours', 'Our screens'], ['standalone', 'Standalone']].map(([m, label]) =>
+          h('button', { class: (b.standalone ? 'standalone' : b.mode === 'ours' ? 'ours' : b.mode) === m ? 'ab primary' : 'ab', disabled: (b.standalone ? 'standalone' : b.mode) === m,
+            onclick: async () => { const r = await api('/admin/api/switch', { mode: m }); toast(r.ok ? `Mode: ${label}. The remote reloads at its next poll.` : (!b.brainIp && s.savedBrainIp ? `brain.ip is saved (${s.savedBrainIp}) but the server has not restarted: restart it to use it` : r.error), !r.ok); draw(); } }, label)))),
       h('section', { class: pollFresh ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote'),
         h('p', { class: pollFresh ? 'big amber' : 'big' }, b.lastPoll ? `Polled ${ago(b.lastPoll)}` : 'Not seen yet'),
         h('dl', { class: 'kv' },
@@ -174,37 +183,43 @@ async function viewStatus(main) {
           h('p', {}, h('strong', {}, `${f.pending} is not installed yet.`), ' It reports the same version as the running build, so it cannot install by itself. With the remote on its dock: restart it (it downloads the new one), hold POWER for 15 seconds until it turns off, press POWER and MUTE together, then OK (never MENU). It is back in about a minute.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null,
         f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
+      s.configMinimal ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'No config yet'), h('p', {}, 'The server started without a config and wrote the smallest one that works (one room, Lounge). Fill it in on the Config or Designer page, then restart.')) : null,
+      s.off?.length ? h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'What is off, and why'),
+        ...s.off.map((o) => h('div', { class: 'row wrap' }, h('span', {}, o.what), h('span', { class: 'muted', style: 'font-size:13px;max-width:60ch' }, o.why)))) : null,
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
-        h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used'))),
+        h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used')),
+        s.live?.missing ? h('div', { class: 'row wrap' }, h('span', {}, 'Live camera'), h('span', { class: 'pill wrap plain' }, `Off: ${s.live.missing}`)) : null,
+        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill wrap ${s.mqtt.on && s.mqtt.connected ? 'good' : 'plain'}`, title: s.mqtt.why }, !s.mqtt.on ? `Off: ${s.mqtt.why}` : s.mqtt.connected ? 'Publishing' : `Not connected to the broker${s.mqtt.error ? `: ${s.mqtt.error}` : ' (yet)'}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
-        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
-        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
-        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true),
+        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7 and later). Stock firmware has no such switch: its radio is always on, and this cannot be turned on there.', 'radio', s.switches.radio, 7),
+        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),
+        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
-      ...(s.wifi?.available ? [wifiCard(s.wifi, draw)] : []),
+      ...(s.wifi ? [wifiCard(s.wifi, draw, f)] : []),
       ...(s.pendingApply ? [applyCard(s)] : [])
-    );
+    ].filter((x) => x != null && x !== false)); // a null child showed as the text "null" (round 3, item 1)
   };
   await draw();
   S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
 }
 // ── Remote Wi-Fi (firmware v17): preview, then confirm in a dialog; the password is never shown or sent back ──
-function wifiCard(w, draw) {
-  const o = w.offer, l = w.last;
-  return h('section', { class: o ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'),
+function wifiCard(w, draw, f = {}) {
+  const o = w.offer, l = w.last, off = !w.available; // round 2, item 21: below v17 it is shown, greyed, with the build it needs
+  return h('section', { class: o ? 'card lit' : 'card', style: off ? 'opacity:.5' : '' }, h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'),
+    off ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Needs firmware v${w.needs ?? 17}; running ${f.running ?? 'stock / not known'}.`) : null,
     o ? h('p', { class: 'big amber' }, o.served ? `Trying ${o.ssid}` : `Moving to ${o.ssid}`) : null,
     o ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, o.served
       ? `The remote fetched the network ${ago(o.servedAt)}. It keeps it only if it reaches this server there, otherwise it goes back by itself (up to about 4 minutes).`
       : `Armed ${ago(o.at)}: the remote picks it up at its next reload.`) : null,
     o && !o.served ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/wifi-cancel', {}); toast(r.ok ? 'Move cancelled' : r.error, !r.ok); draw(); } }, ico('x', 18), 'Cancel the move') : null,
     l ? h('p', { style: 'font-size:13px;margin:0' }, h('strong', {}, `${l.ssid}: `), `${l.result} (${ago(l.at)})`, l.newIp ? ` Its new address is ${l.newIp}: set remote.address to it (Config) so the live picture keeps working.` : '') : null,
-    w.blocked ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Not now: ${w.blocked}.`) : null,
+    w.blocked && !off ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Not now: ${w.blocked}.`) : null,
     w.networks.length ? w.networks.map((n) => h('div', { class: 'row wrap' },
       h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, n.name), h('br'),
         h('span', { class: 'muted', style: 'font-size:13px' }, `${n.ssid || `(${n.ssidFrom} not set)`} · ${n.password === 'open' ? 'open' : n.password === 'env' ? `password from ${n.passwordEnv}${n.envSet ? '' : ' (not set)'}` : 'password asked once'}`)),
-      h('button', { class: 'ab', disabled: !!o || !!w.blocked, onclick: () => wifiDialog(n.name, draw) }, ico('wifi', 18), 'Move the remote…')))
+      h('button', { class: 'ab', disabled: off || !!o || !!w.blocked, onclick: () => wifiDialog(n.name, draw) }, ico('wifi', 18), 'Move the remote…')))
       : h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, 'No networks yet: add them under remote.wifi in the config (the password stays in the environment).'));
 }
 async function wifiDialog(name, draw) {
@@ -254,6 +269,12 @@ async function loadConfig() {
   const c = await api('/admin/api/config');
   if (!c.ok) throw new Error(c.error ?? 'no config');
   S.cfg = c; S.work = structuredClone(c.config ?? {}); S.savedJson = JSON.stringify(S.work); S.problems = c.problems ?? []; S.effective = c.effective; S.raw = null;
+  // round 2, item 7: what the saved config does not do here stays in the save bar (not only in a toast)
+  S.warnings = c.config && !S.problems.length ? ((await api('/admin/api/check', { config: c.config })).warnings ?? []) : [];
+}
+function drawWarnings() {
+  const box = document.getElementById('warnbox');
+  if (box) box.replaceChildren(...(S.warnings ?? []).map((w) => h('p', { class: 'result bad' }, w)));
 }
 const dirty = () => JSON.stringify(S.work) !== S.savedJson;
 let checkT;
@@ -262,8 +283,8 @@ function changed() {
   checkT = setTimeout(async () => {
     const r = await api('/admin/api/check', { config: S.work });
     S.problems = r.problems ?? []; if (r.effective) S.effective = r.effective;
-    showProblems();
-    if (S.view === 'home') previewSoon();
+    S.warnings = r.warnings ?? [];
+    showProblems(); drawWarnings();
   }, 350);
   const st = document.getElementById('savestate');
   if (st) { st.textContent = dirty() ? 'Unsaved changes' : 'No changes'; st.classList.toggle('dirty', dirty()); }
@@ -303,12 +324,14 @@ async function save(body) {
     return toast(r.error ?? 'Not saved', true);
   }
   await loadConfig();
-  toast(`Saved. The old file is kept as ${r.backup}`);
+  toast(`Saved. The old file is kept as ${r.backup}${r.warnings?.length ? `. Note: ${r.warnings.join(' ')}` : ''}`);
   return r;
 }
 function saveBar() {
   const supervised = S.cfg.supervised;
+  setTimeout(drawWarnings, 0);
   return h('div', { class: 'savebar' },
+    h('div', { class: 'warnbox', id: 'warnbox', 'aria-live': 'polite' }),
     h('span', { class: `state${dirty() ? ' dirty' : ''}`, id: 'savestate' }, dirty() ? 'Unsaved changes' : S.cfg.pendingApply ? 'Saved; not applied until the server restarts' : 'No changes'),
     h('button', { class: 'ab', onclick: async () => { await loadConfig(); go(S.view); } }, 'Discard'),
     h('button', { class: 'ab primary', onclick: async () => {
@@ -496,127 +519,36 @@ function dictBody(node, p, obj = {}) {
     } }, ico('plus', 16), 'Add')));
 }
 
-// ── Home screen editor with the live preview ─────────────────────────
-const ROWS = { tv: ['TV', 'tv'], music: ['Music', 'music'], library: ['Library', 'layout-grid'], lights: ['Lights', 'lightbulb'], cameras: ['Cameras', 'video'], rooms: ['Rooms', 'house'], heating: ['Heating', 'thermometer'] };
-const GLYPHS = () => S.cfg.schema.fields.home.fields.rows.of.b.fields.icon.values;
-async function viewHome(main) {
-  await loadConfig();
-  const ed = h('div', { class: 'form', id: 'homeform' });
-  const scr = h('div', { class: 'screen', 'data-theme': S.theme }), wrap = h('div', { class: 'pwrap' }, scr);
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(S.theme === t), onclick: (ev) => { S.theme = t; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(); } }, t === 'night' ? 'Night' : 'Day')));
-  const roomSel = h('select', { id: 'proom', 'aria-label': 'Room shown', onchange: (ev) => { S.room = Number(ev.target.value); previewSoon(); } });
-  const look = S.cfg.look;
-  const jump = h('button', { class: 'ab phone-only', onclick: () => document.getElementById('pvbox')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, ico('eye', 18), 'Preview');
-  main.replaceChildren(head('Home screen', 'The rows below Home\'s hero and the scene buttons, in the order the remote shows them. The preview is drawn by the simulator from the unsaved config; nothing reaches the remote until you save and the server restarts.', jump),
-    h('div', { class: 'problems', id: 'problems', hidden: true }),
-    h('div', { class: 'homeed' }, ed,
-      h('aside', { class: 'preview', id: 'pvbox', 'aria-label': 'Preview' }, h('div', { class: 'pvctl' }, seg, roomSel),
-        h('div', { class: 'frame' }, wrap), h('p', { class: 'note', id: 'pnote' }, `Layout as this server draws it: ${look.native ? 'rows (native)' : 'tiles'}${look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`))),
-    saveBar());
-  S.previewEl = scr;
-  fitPreview(wrap, scr);
-  drawHomeForm();
-  previewSoon(0);
-}
-/** The remote's 480×800 screen scaled to the width the frame has (336 px on a wide screen, less on a narrow phone). */
-let fitObs;
-function fitPreview(wrap, scr) {
-  fitObs?.disconnect();
-  fitObs = new ResizeObserver(() => { const k = wrap.clientWidth / 480; if (k > 0) scr.style.transform = `scale(${k})`; });
-  fitObs.observe(wrap);
-}
-/** home.rows as objects, the config's or (none set) the default rows. */
-function currentRows() {
-  const rows = S.work.home?.rows ?? S.effective?.rows?.map((r) => r.row) ?? [];
-  return rows.map((r) => (typeof r === 'string' ? { row: r, label: null, icon: null } : { row: r.row, label: r.label ?? null, icon: r.icon ?? null }));
-}
-function setRows(rows) {
-  S.work.home ??= {};
-  S.work.home.rows = rows.map((r) => (r.label || r.icon ? { row: r.row, ...(r.label ? { label: r.label } : {}), ...(r.icon ? { icon: r.icon } : {}) } : r.row));
-  changed();
-}
-function drawHomeForm() {
-  const ed = document.getElementById('homeform');
-  const shown = currentRows(), hidden = Object.keys(ROWS).filter((k) => !shown.some((r) => r.row === k));
-  const list = [...shown.map((r) => ({ ...r, on: true })), ...hidden.map((k) => ({ row: k, label: null, icon: null, on: false }))];
-  const rowEl = (r, i) => h('div', { class: `hrow${r.on ? '' : ' off'}`, 'data-path': r.on ? `home.rows[${i}]` : null },
-    h('button', { class: 'ab small icon ghost', 'aria-label': r.on ? `Hide ${ROWS[r.row][0]}` : `Show ${ROWS[r.row][0]}`, 'aria-pressed': String(r.on), onclick: () => {
-      const rows = currentRows();
-      if (r.on) rows.splice(i, 1); else rows.push({ row: r.row, label: null, icon: null });
-      setRows(rows); drawHomeForm();
-    } }, ico(r.on ? 'eye' : 'eye-off', 18)),
-    Object.assign(ico(ROWS[r.row][1], 20), { className: 'gl' }), h('span', { class: 'name' }, ROWS[r.row][0]),
-    h('input', { class: 'lbl', type: 'text', value: r.label ?? '', placeholder: 'Its name on Home', 'aria-label': `${ROWS[r.row][0]}: name on Home`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].label = ev.target.value.trim() || null; setRows(rows); } }),
-    h('select', { class: 'ico', 'aria-label': `${ROWS[r.row][0]}: glyph`, disabled: !r.on, onchange: (ev) => { const rows = currentRows(); rows[i].icon = ev.target.value || null; setRows(rows); } },
-      h('option', { value: '' }, 'Its own glyph'), ...GLYPHS().map((g) => h('option', { value: g, selected: r.icon === g }, g))),
-    h('div', { class: 'moves' },
-      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} up`, disabled: !r.on || i === 0, onclick: () => { const rows = currentRows(); [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-up', 16)),
-      h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${ROWS[r.row][0]} down`, disabled: !r.on || i >= shown.length - 1, onclick: () => { const rows = currentRows(); [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; setRows(rows); drawHomeForm(); } }, ico('arrow-down', 16))));
-  // the scene row: the top-level one, or a room's own
-  const rooms = S.work.rooms ?? null;
-  const sp = rooms?.[S.room]?.home_scene_row ? ['rooms', S.room, 'home_scene_row'] : ['home_scene_row']; // a room's own row, else the shared one
-  const row = getIn(S.work, sp) ?? [];
-  const eff = S.effective?.rooms?.[S.room] ?? S.effective?.rooms?.[0];
-  const choices = [...(S.effective?.house_scenes ?? []).map((x) => ({ k: x.key, name: `${x.name} (house scene)` })), ...(eff?.scenes ?? []).map((x) => ({ k: x.id, name: `${x.name} (lighting scene)` }))];
-  const nameOf = (k) => choices.find((c) => c.k === k)?.name ?? k;
-  const add = h('select', { 'aria-label': 'Add a scene to the row', disabled: row.length >= 4 || !choices.length, onchange: (ev) => { if (!ev.target.value) return; const a = getIn(S.work, sp) ?? []; a.push(ev.target.value); setIn(sp, a); drawHomeForm(); } },
-    h('option', { value: '' }, row.length >= 4 ? 'The row is full (4)' : choices.length ? 'Add a scene…' : 'No scenes in the config'), ...choices.filter((c) => !row.includes(c.k)).map((c) => h('option', { value: c.k }, c.name)));
-  const roomSel = document.getElementById('proom');
-  if (roomSel) roomSel.replaceChildren(...(S.effective?.rooms ?? []).map((r, i) => h('option', { value: i, selected: i === S.room }, r.name)));
-  if (roomSel) roomSel.hidden = (S.effective?.rooms?.length ?? 1) < 2;
-  ed.replaceChildren(
-    h('section', { class: 'group', 'data-path': 'home.rows' }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, 'Rows'), h('p', {}, 'Up to five, below the hero. A row the house has nothing for is refused when you save (the problems say which).'))),
-      h('div', { class: 'rowlist' }, list.map(rowEl)),
-      S.work.home?.rows ? h('div', {}, h('button', { class: 'ab small ghost', onclick: () => { delete S.work.home.rows; changed(); drawHomeForm(); } }, ico('rotate-ccw', 16), 'Back to the default rows')) : h('p', { class: 'doc muted' }, 'Default rows: every part this house has, in the usual order.')),
-    h('section', { class: 'group', 'data-path': pathStr(sp) }, h('div', { class: 'ghead' }, h('div', {}, h('h3', {}, `Scene row${sp[0] === 'rooms' ? ` · ${rooms[S.room].name}` : ''}`),
-      h('p', {}, S.cfg.look.scenes ? 'The four buttons under the rows: house scenes or lighting scenes, in this order. Empty = no scene row.' : 'This server draws Home without the `scenes` option word: the scene places are the room\'s lighting scenes and All off. The list below is used once `native` and `scenes` are on.'))),
-      h('div', { class: 'items' }, row.length ? row.map((k, i) => h('div', { class: 'hrow srow' },
-        h('span', { class: 'num muted' }, String(i + 1)), Object.assign(ico('sparkles', 18), { className: 'gl' }), h('span', { class: 'name' }, nameOf(k)),
-        h('div', { class: 'moves' },
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} left`, disabled: i === 0, onclick: () => { const a = getIn(S.work, sp); [a[i - 1], a[i]] = [a[i], a[i - 1]]; changed(); drawHomeForm(); } }, ico('arrow-up', 16)),
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Move ${nameOf(k)} right`, disabled: i === row.length - 1, onclick: () => { const a = getIn(S.work, sp); [a[i + 1], a[i]] = [a[i], a[i + 1]]; changed(); drawHomeForm(); } }, ico('arrow-down', 16)),
-          h('button', { class: 'ab small icon ghost', 'aria-label': `Remove ${nameOf(k)}`, onclick: () => { const a = getIn(S.work, sp); a.splice(i, 1); changed(); drawHomeForm(); } }, ico('trash-2', 16))))) : h('p', { class: 'empty' }, 'No scene row.'),
-      h('label', { class: 'f' }, add))));
-  showProblems();
-}
-let previewT, previewSeq = 0;
-function previewSoon(ms = 300) {
-  clearTimeout(previewT);
-  previewT = setTimeout(async () => {
-    const scr = S.previewEl; if (!scr) return;
-    const my = ++previewSeq;
-    scr.classList.add('wait');
-    const r = await api('/admin/api/preview', { config: S.work, theme: S.theme, room: S.room }).catch((e) => ({ ok: false, problems: [{ path: '', message: e.message }] }));
-    if (my !== previewSeq) return;
-    scr.classList.remove('wait');
-    const note = document.getElementById('pnote');
-    if (!r.ok) { if (note) note.textContent = `No preview while the config has problems (${(r.problems ?? []).length}).`; return; }
-    if (note) note.textContent = `Layout as this server draws it: ${r.model.plan.look === 'native' ? 'rows (native)' : 'tiles'}${S.cfg.look.scenes ? ', house scene row' : ''}. The live parts (cover, state lines) need the house and are left plain.`;
-    drawPreview(scr, r.model);
-  }, ms);
-}
-function drawPreview(scr, m) {
-  scr.dataset.theme = m.theme;
-  scr.style.background = m.bg;
-  const layer = h('div', { class: 'layer' });
-  // the simulator's renderer; nothing in the plan can be pressed or loads a picture
-  renderEls(m.els, layer, { svg: (n, c, z) => iconSvg(S.simIcons, n, c, z), setImg: () => {}, wirePress: (el) => { el.style.pointerEvents = 'none'; el.tabIndex = -1; } });
-  scr.replaceChildren(h('div', { class: 'bar0' }, h('span', {}, 'NEEO'), h('span', { class: 'num' }, '100%')), layer);
-}
-
 // ── Pairing ──────────────────────────────────────────────────────────
 async function viewPair(main) {
   const st = await api('/admin/api/status');
-  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
-  const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp || st.savedBrainIp || '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
   const result = h('p', { class: 'result', role: 'status' });
   const send = h('button', { class: 'ab primary', onclick: async () => {
     send.disabled = true; result.className = 'result'; result.textContent = 'Asking the brain…';
     const r = await api('/admin/api/pair', { brainIp: brain.value.trim(), serverIp: server.value.trim() });
     send.disabled = false;
-    if (r.ok) { result.className = 'result good'; result.textContent = `The brain took it (${r.answer}). It now gives this server's address to the remote when the remote pairs.`; }
+    if (r.ok) { result.className = 'result good'; result.textContent = `The brain took it (${r.answer}). It now gives this server's address to the remote when the remote pairs.`; showSave(); }
     else { result.className = 'result bad'; result.textContent = r.error ?? `The brain did not take it (${r.status || 'no answer'}: ${r.answer}). Just after the brain starts it answers 502 for about 45 s: wait and send again.`; }
   } }, ico('radio-tower', 18), 'Send to the brain');
+  // review round 2, item 5: this server reads brain.ip at start; without it (or with another address) the remote gets 503
+  const saveRow = h('div', { class: 'saverow', 'aria-live': 'polite' });
+  const showSave = () => {
+    const typed = brain.value.trim();
+    if (!typed || typed === (st.brain?.brainIp ?? '')) { saveRow.replaceChildren(); return; }
+    if (typed === st.savedBrainIp) { saveRow.replaceChildren(h('p', { class: 'result good' }, 'Saved as brain.ip. Restart the server to use it.'), st.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : null); return; }
+    saveRow.replaceChildren(h('p', { class: 'result bad' }, st.brain?.brainIp ? `This server's config says the brain is ${st.brain.brainIp}, not ${typed}.` : 'This server does not know the brain\'s address yet (config brain.ip): until it does, the remote gets 503 from it.'),
+      h('button', { class: 'ab primary', onclick: async () => {
+        const r = await api('/admin/api/brain-ip', { ip: typed });
+        if (!r.ok) { toast(r.error ?? 'not saved', true); return; }
+        st.savedBrainIp = typed;
+        saveRow.replaceChildren(h('p', { class: 'result good' }, r.supervised ? 'Saved as brain.ip. The server must restart to use it.' : 'Saved as brain.ip. Restart the server to use it.'), r.warning ? h('p', { class: 'result bad' }, r.warning) : null,
+          r.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : null);
+      } }, 'Save as brain.ip'));
+  };
+  brain.addEventListener('input', showSave);
+  setTimeout(showSave, 0);
   const seen = h('div', { class: 'seen', 'aria-live': 'polite' });
   const step = (title, ...body) => h('section', { class: 'card step' }, h('h3', {}, title), ...body);
   main.replaceChildren(head('Pair a remote', 'The remote learns its server\'s address only when it pairs with a brain over the radio. These steps point it at this server. The button in step 2 is the only thing on this page that contacts a brain, and only when you press it.'),
@@ -629,23 +561,24 @@ async function viewPair(main) {
         h('div', { class: 'inline' },
           h('label', { class: 'f', for: 'brainip' }, h('span', {}, 'The brain\'s IP address'), brain),
           h('label', { class: 'f', for: 'serverip' }, h('span', {}, 'This server\'s IP address'), server), send),
-        result,
+        result, saveRow,
         h('p', { class: 'muted', style: 'font-size:13px' }, 'It sends overrideBrainHost to the brain; the brain answers WITH_GREAT_POWER_COMES_GREAT_RESPONSIBILITY. To undo it later, send the brain its own address.')),
       step('Make the remote pair again', h('ol', {},
-        h('li', {}, 'Unplug the brain. Press keys on the remote until it says it is reconnecting. (If the remote already talks to a server like this one, stop that server too, or it keeps answering over Wi-Fi.)'),
+        h('li', {}, 'Stop any other server that answers this remote, or unplug the brain, and press keys on the remote until it says it is reconnecting.'),
         h('li', {}, 'Plug the brain back in and wait about a minute, until it answers again.'),
-        h('li', {}, 'Send the address again with the button above: the brain forgets it when it restarts.'),
-        h('li', {}, 'On the remote, open the "can\'t communicate with brain" screen (tap a tile on the cached home screen), choose Change brain, then Pair, holding the remote next to the brain.'))),
+        h('li', {}, 'Send the address again with the button above: the brain forgets it when it restarts (and after every brain restart).'),
+        h('li', {}, 'On the remote, open the "can\'t communicate with brain" screen (tap a tile on the cached home screen) and choose CHANGE BRAIN.'),
+        h('li', {}, 'Press the brain\'s top button for about a second, then choose PAIR on the remote, holding it next to the brain.'))),
       step('Watch for the remote', h('p', { class: 'muted' }, 'Requests from anything but this machine, newest first. The remote is pointed here once it asks for gui_xml.'), seen),
       step('After pairing', h('ul', {},
         h('li', {}, 'On its first start against the brain this server keeps the brain\'s interface files; after that the brain is only needed to pair again.'),
-        h('li', {}, `Now: ${st.brain?.standalone ? 'standalone (no brain needed)' : 'relaying through the brain'}. Standalone is data/brain/standalone = on (see the README).`)))));
+        h('li', {}, `Now: ${st.brain?.standalone ? 'standalone (no brain needed)' : 'relaying through the brain'}. To show our screens or go standalone, use the Mode card on Status.`)))));
   const draw = async () => {
     const s = await api('/admin/api/status');
     const list = s.brain?.seen ?? [];
     const hit = list.find((x) => x.what === 'gui_xml' || x.what === 'guidata');
     seen.replaceChildren(
-      hit ? h('p', { class: 'okline' }, ico('circle-check', 18), `Remote seen at ${clock(hit.at)} from ${hit.ip}`) : h('p', { class: 'muted' }, 'Nothing has asked for this server\'s screens yet.'),
+      hit ? h('p', { class: 'okline' }, ico('circle-check', 18), `Remote seen at ${clock(hit.at)} from ${hit.ip}. Next: choose "Our screens" on the Status page's Mode card.`) : h('p', { class: 'muted' }, 'Nothing has asked for this server\'s screens yet.'),
       ...list.slice(0, 8).map((x) => h('div', { class: 'line' }, h('span', { class: 'num muted' }, clock(x.at)), h('span', { class: 'num' }, x.ip), h('span', {}, `${x.what}${x.n > 1 ? ` ×${x.n}` : ''}`))));
   };
   await draw();

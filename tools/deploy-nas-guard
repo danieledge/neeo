@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# deploy-nas's config guard (review rounds 1 and 2): may the local config replace prod's?
+#   deploy-nas-guard LOCAL_FILE PROD_SHA256 DEPLOYED_SHA256 PROD_MTIME_EPOCH
+# PROD_SHA256: the hash of prod's data/config.yaml (empty: prod has none). DEPLOYED_SHA256: the hash deploy-nas recorded
+# on prod when it last copied a config (empty: none recorded yet, as before the first deploy with this guard).
+# exit 0: yes (prod has none, they are the same, or prod's still is what the last deploy put there)
+# exit 3: no: prod's changed since the last deploy (a save made on prod's setup page would be wiped)
+# exit 5: no, and nothing is lost: prod's changed, but the local file is the one the last deploy copied (round 3, item 7)
+# With no record the old rule applies once: prod's differs AND is newer than the local file = no.
+set -euo pipefail
+local_file=$1 prod_hash=${2:-} deployed_hash=${3:-} prod_mtime=${4:-0}
+[ -n "$prod_hash" ] || exit 0                                   # prod has no config yet
+local_hash=$(sha256sum "$local_file" | cut -d' ' -f1)
+[ "$local_hash" != "$prod_hash" ] || exit 0                     # the same
+if [ -n "$deployed_hash" ]; then
+  [ "$prod_hash" = "$deployed_hash" ] && exit 0                 # prod's is untouched since the last deploy
+  [ "$local_hash" = "$deployed_hash" ] && exit 5                # the local config has not changed since: nothing to copy, nothing lost
+  exit 3                                                        # prod's changed (whatever the clocks say)
+fi
+local_mtime=$(stat -c %Y "$local_file")
+[ "$prod_mtime" -gt "$local_mtime" ] && exit 3
+exit 0

@@ -72,6 +72,20 @@ export function fwRunning(file = fwFile ?? FW_FILE) {
   fwSeen = { at: t, n, file: String(file) };
   return n;
 }
+/** Round 1, item 10: why the live picture is off (a sentence), or null when nothing is missing. */
+export function liveMissing({ cameras = 0, address = '', ffmpeg = true } = {}) {
+  const e = env(), why = [];
+  if (!cameras) return null; // nothing asks for it
+  // round 2, item 12: on stock firmware nothing else matters yet (the Protect names are noise to someone who has no v15)
+  if (fwRunning() < 15) return fwRunning() ? `needs firmware v15 (the remote runs v${fwRunning()})` : 'needs firmware v15 (the remote runs stock)';
+  if (!e.url) why.push('UNIFI_PROTECT_URL'); if (!e.user) why.push('UNIFI_PROTECT_USERNAME'); if (!e.pass) why.push('UNIFI_PROTECT_PASSWORD');
+  if (fpWant().length !== 64) why.push('UNIFI_PROTECT_FINGERPRINT (the console\'s SHA-256, openssl s_client ... | openssl x509 -noout -fingerprint -sha256)');
+  const out = [];
+  if (why.length) out.push(`not set: ${why.join(', ')}`);
+  if (!address) out.push('remote.address is not set');
+  if (!ffmpeg) out.push('ffmpeg is not installed');
+  return out.length ? out.join('; ') : null;
+}
 /** Does the remote run a build with the live picture (v15 or later)? */
 export const fwLive = (file) => fwRunning(file) >= 15;
 /** Does it draw the live picture alone, so frames go as livez (v16 or later)? */

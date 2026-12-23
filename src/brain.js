@@ -11,6 +11,7 @@
 import http from 'node:http';
 import dgram from 'node:dgram';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { ensureDataDir } from './safefile.js';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { writeAtomic, writeAtomicAsync } from './safefile.js';
@@ -28,6 +29,7 @@ import { createFwAuto, withTr2version } from './fwauto.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
 import { dockAttrs, withDockAttrs, dockScreenOn, watchDock } from './dock.js';
 import { fwRunning } from './live.js';
+import { brainProblem, BRAIN_FIX, HOP_HEADER, warnOncePerMinute } from './brainguard.js';
 import { setSinkLog } from './providers/sink.js';
 import { createCloseLag } from './closelag.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
@@ -35,8 +37,10 @@ import { remoteFeed, lastBrightness } from './hasensors.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
 export const REAL_BRAIN = BRAIN.ip; // config brain.ip, or NEEO_BRAIN_IP
+/** Why the hardware brain cannot be relayed to (empty, this machine): null when it can. Round 1: it looped on itself. */
+export const brainUnusable = () => brainProblem(REAL_BRAIN);
 const LOG = new URL('../data/brain/remote.log', import.meta.url);
-mkdirSync(new URL('../data/brain/', import.meta.url), { recursive: true });
+ensureDataDir(new URL('../data/brain/', import.meta.url));
 
 // the airkey proves the remote belongs to this brain: keep it out of the log
 const redact = (s) => s.replace(/(airkey=)[0-9a-fA-F]+/g, '$1…');
@@ -96,10 +100,29 @@ function keepGuilog(req) {
   });
 }
 
+/** Round 3, item 4: the brain's guidata answer with one ReloadGUI() added, or the same buffer (object) when the brain
+ *  answered other than 200 or the body does not end in </update>: that answer goes to the remote unchanged. */
+export function injectReload(buf, status, now = Date.now()) {
+  if (status !== 200) return buf;
+  const x = buf.toString('utf8');
+  if (!/<\/update>\s*$/.test(x)) return buf;
+  return Buffer.from(x.replace(/<\/update>\s*$/, `<pushAction actionID="${now}" callback="ReloadGUI()" /></update>`));
+}
 // The remote's HTTP client is minimal: each reply is buffered and sent with the brain's own headers and framing.
 const seenHeaders = new Set();
 function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback = null) {
   const t0 = Date.now();
+  if (host === REAL_BRAIN) {
+    // never to an empty or own address, and never a request this server sent itself: both are a loop (round 1, item 1)
+    const bad = brainUnusable() ?? (req.headers[HOP_HEADER] ? 'the request came from this server itself' : null);
+    if (bad) {
+      if (warnOncePerMinute()) log(`http ${req.socket.remoteAddress} ${req.method} ${req.url} -> 503, not relayed: ${bad}; ${BRAIN_FIX}`);
+      if (!res.headersSent) res.writeHead(503, 'Service Unavailable', ['Content-Length', '0', 'Retry-After', '60']).end();
+      req.resume();
+      return;
+    }
+    extra = { ...extra, [HOP_HEADER]: '1' };
+  }
   if (host === REAL_BRAIN) keepGuilog(req);
   const sig = `${req.httpVersion} ${JSON.stringify(req.headers)}`;
   // (capped: a Range or a Content-Length makes each request's set of headers a new one)
@@ -149,6 +172,26 @@ function relayHttp(req, res, transform, host = REAL_BRAIN, extra = {}, fallback 
 // ── our own screens ─────────────────────────────────────────────────────────────────────────────────────────
 const MODE = new URL('../data/brain/mode', import.meta.url);
 const mode = () => { if (standalone()) return 'ours'; const t = switchText(MODE); return t == null ? 'relay' : t.trim(); };
+/** The setup page's mode control (round 1, item 3): relay (the brain's screens), ours (our screens through the brain),
+ *  standalone (our screens, no brain). The same files as by hand: data/brain/mode and data/brain/standalone.
+ *  NEEO_STANDALONE=1 in the environment cannot be switched off from here. */
+export function setMode(m) {
+  if (!['relay', 'ours', 'standalone'].includes(m)) throw new Error('mode is relay, ours or standalone');
+  if (m === 'standalone') {
+    const miss = (lastBrainGui ?? readLast(LAST_GUI)) && (brainData ?? readLast(LAST_DATA)) ? null : 'the brain\'s interface has not been captured yet (data/brain/last-brain-*.xml): run once in mode ours with brain.ip set, then switch standalone on';
+    if (miss) throw new Error(miss);
+    switchWrite(STANDALONE, 'on\n'); switchWrite(MODE, 'ours\n');
+  } else {
+    if (process.env.NEEO_STANDALONE === '1') throw new Error('NEEO_STANDALONE=1 is set in the environment: unset it first');
+    if (m === 'ours' && brainUnusable()) throw new Error(`${brainUnusable()}: set it first, our screens are built from the brain's`);
+    switchWrite(STANDALONE, 'off\n'); switchWrite(MODE, `${m}\n`);
+  }
+  // round 2, item 4: the remote has the other mode's interface loaded: ask it to reload (served by the next guidata answer,
+  // in relay mode as in ours), and a crash-guard recovery that was waiting must not put our screens back over this choice
+  try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`admin: reload-now not written (${e.message})`); }
+  reloadPending = true; guardTrip = 0;
+  log(`admin: mode ${m}`);
+}
 const local = (req) => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? '');
 setUiLog((l) => log(`ui ${l}`));
 setCardLog((l) => log(`card ${l}`)); // round 12: the bytes `jpeg` and `rgb3` save, per picture
@@ -171,8 +214,9 @@ const notFound = (res) => res.writeHead(404, 'Not Found', ['Date', new Date().to
 
 function fetchBrain(path, timeout = 20_000) {
   if (standalone()) return Promise.reject(new Error('standalone: no brain'));
+  { const bad = brainUnusable(); if (bad) return Promise.reject(new Error(`no brain to ask: ${bad}`)); }
   return new Promise((ok, fail) => {
-    const r = http.get({ host: REAL_BRAIN, port: 3000, path, headers: { 'accept-encoding': 'gzip' }, timeout }, (u) => {
+    const r = http.get({ host: REAL_BRAIN, port: 3000, path, headers: { 'accept-encoding': 'gzip', [HOP_HEADER]: '1' }, timeout }, (u) => {
       const parts = [];
       u.on('data', (c) => parts.push(c));
       u.on('end', () => {
@@ -587,6 +631,12 @@ export function dropStalePush(x, now = Date.now()) {
 }
 
 let lastBrainGui = readLast(LAST_GUI), pokes = 0;
+/** Round 1, item 4: standalone with none of the brain's captured screens can only answer 404. Why, or null. */
+export function standaloneProblem() {
+  if (!standalone()) return null;
+  const miss = [lastBrainGui ?? readLast(LAST_GUI) ? null : 'last-brain-gui.xml', brainData ?? readLast(LAST_DATA) ? null : 'last-brain-guidata.xml'].filter(Boolean);
+  return miss.length ? `data/brain/${miss.join(' and data/brain/')} ${miss.length > 1 ? 'are' : 'is'} missing, so the remote gets 404. Run once with the brain (mode ours, brain.ip set) to capture its interface, then switch standalone on` : null;
+}
 // 21 Dec (firmware review): a gzipped answer costs the remote a 102 419-byte buffer plus the unpacked copy and the
 // inflate time, for a few ms of air at most for answers under ~16 kB: only bigger ones go gzipped (gui_xml always)
 export const GZIP_MIN = 16_000;
@@ -657,6 +707,8 @@ export function guidataBody(brain, reload, ours) {
 }
 
 async function serveOurs(req, res, url) {
+  // round 2, item 17: a request this server sent itself (fetchBrain carries the header) is never answered with our screens
+  if (req.headers[HOP_HEADER]) throw new Error('the request came from this server itself');
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
     // the brain's file is fetched live (its projectId changes when it re-pairs); if the brain is away, its last one
@@ -970,6 +1022,7 @@ function noteSeen(ip, path) {
 export function brainStatus() {
   return {
     standalone: standalone(), mode: mode(), upstream: upstream(), brainIp: REAL_BRAIN ?? null,
+    brainProblem: standalone() ? null : brainUnusable(), standaloneProblem: standaloneProblem(),
     lastPoll: lastPoll || null, lastPollIp, oursLoaded, layoutStale: oursLoaded && uiStaleNow(),
     seen: SEEN.map((x) => ({ ...x }))
   };
@@ -1033,6 +1086,19 @@ export async function handle(req, res, noUpstream = false) {
     if (!preview && url.pathname.endsWith('/neeo.xml') && !local(req)) { relayHttp(req, res, (buf, r) => { if (r.statusCode !== 200) throw new FwRefused(`manifest: brain answered ${r.statusCode}`); return manifestNow(buf, '0.53.8', req.socket.remoteAddress); }); return; }
   }
   let m = mode();
+  // round 2, item 4: reload-now (a mode switch on the setup page, the Status button) also works while relaying: one
+  // ReloadGUI() goes into the brain's own guidata answer (asked for uncompressed, so it can be changed)
+  if (m !== 'ours' && m !== 'test' && !standalone() && !local(req) && req.method === 'GET' && url.pathname === '/projects/home/tr2/guidata_xml' && existsSync(RELOAD_NOW)) {
+    relayHttp(req, res, (buf, r) => {
+      const out = injectReload(buf, r.statusCode);
+      if (out === buf) { if (warnOncePerMinute(Date.now(), 'reload-relay')) log(`reload-now: the brain's guidata_xml answer (${r.statusCode}) is not one ReloadGUI() can be added to: relayed unchanged, reload-now kept for the next poll`); return buf; }
+      try { unlinkSync(RELOAD_NOW); } catch { /* gone */ }
+      reloadPending = false;
+      log('reload-now: ReloadGUI() sent to the remote (relay)');
+      return out;
+    }, REAL_BRAIN, { 'accept-encoding': 'identity' });
+    return;
+  }
   // auto-recovery: a boot while relaying after a trip restarts the 3 quiet minutes
   if (guardTrip && req.method === 'GET' && url.pathname === '/projects/home/tr2/gui_xml' && !url.search && !local(req)) lastBoot = Date.now();
   // from this machine only: ?zzmode=relay|test|ours answers one request in that mode, to check a mode before the
@@ -1045,13 +1111,13 @@ export async function handle(req, res, noUpstream = false) {
   if (m === 'ours' || m === 'test') {
     // anything that goes wrong building our answer: the brain's own, so the remote always gets a working interface
     try { if (await (m === 'ours' ? serveOurs : serveTest)(req, res, url)) return; }
-    catch (e) { log(`ours ${req.url} failed ${e.message}; relaying instead`); }
+    catch (e) { if (warnOncePerMinute(Date.now(), `ours ${e.message}`)) log(`ours ${req.url} failed ${e.message}; ${standalone() ? 'standalone: there is no brain to relay to, so it is answered 404' : 'relaying instead'}`); }
     if (res.headersSent) return;
   }
   // the remote is being given a gui_xml that is not ours (relay, test, or ours failed and fell back)
   if (standalone()) {
     keepGuilog(req);
-    if (!localAnswer(req, res, url)) { notFound(res); log(`local ${req.socket.remoteAddress} ${req.method} ${req.url} -> 404 (standalone)`); }
+    if (!localAnswer(req, res, url)) { notFound(res); if (warnOncePerMinute(Date.now(), `404 ${url.pathname}`)) log(`local ${req.socket.remoteAddress} ${req.method} ${req.url} -> 404 (standalone)`); }
     return;
   }
   if (!local(req) && url.pathname === '/projects/home/tr2/gui_xml' && m !== 'test') setLoaded(false, `gui_xml in mode ${m}`);
@@ -1099,6 +1165,7 @@ export function onUdp(msg, from, out) {
     const up = upstream();
     if (up && !upstreamDown()) { out.send(msg, 3201, up, (e) => { if (e) log(`udp to ${up}:3201 failed: ${e.message}`); }); return; }
     if (/^zz/.test(id) && (m === 'ours' || m === 'test')) { if (m === 'ours') oursAction(id); else npAction(id); return; }
+    if (!standalone() && brainUnusable()) { if (warnOncePerMinute()) log(`udp not passed on: ${brainUnusable()}; ${BRAIN_FIX}`); return; }
     if (!standalone()) out.send(msg, 3201, REAL_BRAIN, (e) => { if (e) log(`udp to ${REAL_BRAIN}:3201 failed: ${e.message}`); });
   } catch (e) { log(`udp ${from?.address} failed: ${e.message}`); }
 }
@@ -1132,7 +1199,11 @@ export function startBrain() {
     clearInterval(snap);
   }, 30_000); snap.unref();
   srv.on('error', (e) => console.warn('[brain] :3000', e.message));
-  srv.listen(3000, '0.0.0.0', () => console.log(`[brain] :3000 -> ${standalone() ? 'no brain (standalone)' : `${REAL_BRAIN}:3000`} (mode ${mode()})`));
+  srv.listen(3000, '0.0.0.0', () => {
+    console.log(`[brain] :3000 -> ${standalone() ? 'no brain (standalone)' : `${REAL_BRAIN}:3000`} (mode ${mode()})`);
+    if (!standalone() && brainUnusable()) console.error(`[brain] ERROR: ${brainUnusable()}: ${BRAIN_FIX}`);
+    const miss = standaloneProblem(); if (miss) console.error(`[brain] WARNING: standalone is on but ${miss}`);
+  });
   bus.on('popup', onDoorbell);
 
   const udp = dgram.createSocket('udp4');

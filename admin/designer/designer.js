@@ -135,7 +135,7 @@ function sections() {
     return [{ title: 'Cameras', doc: 'The Cameras screen, in this order (the first is the large one).', items: cams.map((c, i) => ({ id: `cam:${i}`, name: c.name, sub: `${c.id}${c.live === false ? ' · stills only' : ''}${c.home === false ? ' · not on Home' : ''}${c.refresh_s ? ` · every ${c.refresh_s} s` : ''}`, icon: 'camera', move: true, remove: removeAt(['cameras'], i) })),
       move: moveIn(['cameras']), opts: [['new', 'A camera']], add: () => { (D.work.cameras ??= []).push({ id: 'camera.new_camera', name: 'Camera' }); D.sel = `cam:${D.work.cameras.length - 1}`; } },
     { title: 'Doorbell', items: D.work.doorbell ? [{ id: 'door', name: 'Doorbell', sub: `${D.work.doorbell.camera} · ${D.work.doorbell.popup === false ? 'no popup' : `popup ${D.work.doorbell.popup_seconds ?? 60} s`}`, icon: 'bell' }] : [],
-      opts: D.work.doorbell ? [] : [['door', 'A doorbell']], add: () => { D.work.doorbell = { ring: 'event.doorbell_ring', camera: (D.work.cameras ?? [])[0]?.id ?? 'camera.doorbell' }; D.sel = 'door'; } }];
+      opts: D.work.doorbell ? [] : [['door', 'A doorbell']], add: () => { D.work.doorbell = {}; const cam = (D.work.cameras ?? [])[0]?.id; if (cam) D.work.doorbell.camera = cam; /* no made-up entity ids: the empty fields are flagged by the check */ D.sel = 'door'; } }];
   }
   if (D.screen === 'speakers') {
     if (!D.work.music) return [];
@@ -184,7 +184,7 @@ function drawList() {
 const SCREEN_DOC = {
   home: () => `Home's rows under the hero, in order (at most five). ${homeRows(D.work, D.cfg.effective).implicit ? 'Now: the house\'s default rows.' : ''}`,
   scenes: () => `The buttons under the rows (at most four). Each runs a house scene or a lighting scene${D.cfg.look?.scenes ? '' : ' (this server draws them once the option words native and scenes are on)'}.`,
-  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row, keys and POWER held (Night).',
+  house: () => 'One press, several things: steps in order, with waits between. Used by the scene row (option words `native scenes`), keys and POWER held (Night; needs the word `smartkeys` too).',
   keys: () => 'What Home\'s keys do. Arrows and OK move the focus on Home, so only their long press can be mapped; the Apple TV screen keeps its own keys.',
   dock: () => (getPath(D.work, dockPath) ? 'What the remote shows on its dock (firmware v18). It updates with the dock polls, about every 31 s.' : 'The docked screen is off in this config (firmware v18 keeps the screen on while the remote sits on its dock).'),
   cameras: () => 'Which cameras, their order and names, which Home names, live picture and refresh per camera; the doorbell.',
@@ -293,6 +293,13 @@ function drawEdit() {
         : h('p', { class: 'muted' }, `${press === 'short' ? 'Short' : 'Long'} press: kept by Home (${press === 'short' ? 'it moves the focus' : 'the power-off question'}).`))));
   }
 }
+/** Round 2, item 7: under every event field, whether the event can reach Home Assistant now (MQTT). */
+const mqttHelp = (base = '') => {
+  const m = D.cfg?.mqtt;
+  const now = !m ? '' : !m.on ? `MQTT is off (${m.why}): this event goes nowhere.` : !m.connected ? `MQTT is on but not connected to the broker${m.error ? ` (${m.error})` : ''}: a press is lost until it is.` : 'MQTT is connected: a press reaches Home Assistant.';
+  return [base, now].filter(Boolean).join(' ');
+};
+
 /** A house scene's editor: name, key, glyph, event, screen after, failure policy, steps, entities used. */
 function sceneEditor(i) {
   const { h } = X;
@@ -307,7 +314,7 @@ function sceneEditor(i) {
     text('Name', sc.name, (v) => set('name', v), [...p, 'name']),
     text('Key (its id)', sc.key, (v) => { const to = v.trim(); if (!to || to === sc.key) return; if ((D.work.house_scenes ?? []).some((s) => s.key === to)) { X.toast(`${to} is taken`, true); drawEdit(); return; } renameSceneKey(D.work, sc.key, to); changed(); }, [...p, 'key']),
     glyphField(sc.icon ?? null, (v) => { set('icon', v); drawEdit(); }, [...p, 'icon']),
-    text('Event first (optional)', sc.event ?? '', (v) => set('event', v.trim()), [...p, 'event'], 'film_night', 'A Home Assistant device trigger, "NEEO Remote <name> pressed": lower case, digits, _.'),
+    text('Event first (optional)', sc.event ?? '', (v) => set('event', v.trim()), [...p, 'event'], 'film_night', mqttHelp('A Home Assistant device trigger, "NEEO Remote <name> pressed": lower case, digits, _.')),
     select('Then open', [['', 'Stay where it was'], ...Object.entries(d.screens)], sc.screen ?? '', (v) => set('screen', v), [...p, 'screen']),
     select('When a step fails', [['', 'Go on with the rest (default)'], ['stop', 'Stop at the next wait']], sc.on_error === 'stop' ? 'stop' : '', (v) => set('on_error', v || null), [...p, 'on_error']),
     h('section', { class: 'group' }, h('h3', {}, 'Steps'), h('p', { class: 'doc muted' }, 'In order. Steps between two waits run side by side where they do not touch the same thing (the TV before its app, one speaker\'s steps in turn).'),
@@ -330,7 +337,7 @@ function stepFields(st, p) {
   const d = D.cfg.designer, put = (k, v) => { if (v === '' || v == null) delete st[k]; else st[k] = v; changed({ redraw: false }); };
   switch (st.do) {
     case 'delay': return [num('Wait (ms)', st.ms, (v) => put('ms', v), [...p, 'ms'], 0, 60000)];
-    case 'event': return [text('Event name', st.name ?? '', (v) => put('name', v.trim()), [...p, 'name'], 'film_night')];
+    case 'event': return [text('Event name', st.name ?? '', (v) => put('name', v.trim()), [...p, 'name'], 'film_night', mqttHelp())];
     case 'builtin': return [select('Built-in', Object.entries(d.builtins), st.name, (v) => put('name', v), [...p, 'name'])];
     case 'ha': return [select('Action', d.haActions.map((a) => [a, a]), st.service, (v) => { put('service', v); drawEdit(); }, [...p, 'service']), entityField('Entity', st.entity, st.service?.split('.')[0], (v) => put('entity', v), [...p, 'entity'])];
     case 'tv': return [select('The TV', [['1', 'On'], ['0', 'Off']], st.on ? '1' : '0', (v) => put('on', v === '1'), [...p, 'on'])];
@@ -362,7 +369,7 @@ function pressEditor(a, put, p) {
   if (kind === 'builtin') box.append(select('Built-in', Object.entries(d.builtins), a.builtin, (v) => upd('builtin', v), [...p, 'builtin']));
   if (kind === 'screen') box.append(select('Screen', Object.entries(d.screens), a.screen, (v) => upd('screen', v), [...p, 'screen']));
   if (kind === 'scene') box.append(select('House scene', (D.work.house_scenes ?? []).map((s) => [s.key, s.name]), a.scene, (v) => upd('scene', v), [...p, 'scene']));
-  if (kind === 'event') box.append(text('Event name', a.event ?? '', (v) => upd('event', v.trim()), [...p, 'event'], 'menu_held', 'Home Assistant shows "NEEO Remote <name> pressed" as a device trigger.'));
+  if (kind === 'event') box.append(text('Event name', a.event ?? '', (v) => upd('event', v.trim()), [...p, 'event'], 'menu_held', mqttHelp('Home Assistant shows "NEEO Remote <name> pressed" as a device trigger.')));
   if (kind === 'action') {
     box.append(select('Action', d.haActions.map((x) => [x, x]), a.action, (v) => put({ action: v, entity: '' }), [...p, 'action']),
       entityField('Entity', a.entity ?? '', a.action?.split('.')[0], (v) => upd('entity', v), [...p, 'entity']));
@@ -463,7 +470,7 @@ function glyphEl(name, size = 28) {
   const g = D.cfg.designer.glyphs.find((x) => x.name === name);
   const f = fontReady('ico28');
   if (g && f) paint(cv.getContext('2d'), [{ k: 'glyph', font: 'ico28', cp: g.cp, c: '#f5f1e8', x: (size - 29) / 2, y: (size - 29) / 2, w: 29, h: 29 }], new Map());
-  else if (name) { const ctx = cv.getContext('2d'); ctx.fillStyle = '#c9c5bc'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name.slice(0, 6), size / 2, size / 2 + 3); }
+  else if (name) { const ctx = cv.getContext('2d'); ctx.strokeStyle = '#8a867d'; ctx.strokeRect(3.5, 3.5, size - 7, size - 7); ctx.fillStyle = '#c9c5bc'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name[0].toUpperCase(), size / 2, size / 2 + 5); } // no font: a box with the initial; the full name is the tooltip (round 3, item 11)
   cv.title = name ?? 'its own glyph';
   return cv;
 }
@@ -474,7 +481,7 @@ function glyphField(value, set, path) {
     ...D.cfg.designer.glyphs.map((g) => h('button', { class: `gbtn${value === g.name ? ' on' : ''}`, role: 'option', 'aria-selected': String(value === g.name), 'aria-label': g.name, onclick: () => set(g.name) }, glyphEl(g.name))));
   draw();
   D.picker = draw;
-  return fieldWrap('Glyph', grid, path, 'Glyphs of the remote\'s own icon font. Colours follow the theme (a colour per widget is a later phase).');
+  return fieldWrap('Glyph', grid, path, `Glyphs of the remote's own icon font${fontReady('ico28') ? '' : ' (the pictures appear once a firmware image is in data/firmware: until then each shows its initial, and its name when you point at it)'}. Colours follow the theme (a colour per widget is a later phase).`);
 }
 
 // ── problems at their field ─────────────────────────────────────────
@@ -503,7 +510,7 @@ async function save() {
   D.saved = JSON.stringify(D.work); D.hash = r.hash ?? D.hash;
   drawSave();
   X.toast(`Saved. The old config is kept as ${r.backup}.`);
-  saidBox([X.h('p', {}, r.supervised ? 'Saved. Restart the server to apply it; the remote then reloads by itself.' : 'Saved. Restart the server by hand to apply it.'), r.supervised ? X.h('button', { class: 'ab primary', onclick: X.restart }, 'Restart now') : null]);
+  saidBox([...(r.warnings ?? []).map((w) => X.h('p', { class: 'result bad' }, `Saved, but: ${w}`)), X.h('p', {}, r.supervised ? 'Saved. Restart the server to apply it; the remote then reloads by itself.' : 'Saved. Restart the server by hand to apply it.'), r.supervised ? X.h('button', { class: 'ab primary', onclick: X.restart }, 'Restart now') : null]);
 }
 async function undo() {
   if (dirty() && !confirm('Unsaved changes here are lost. Put back the config before the last save?')) return;

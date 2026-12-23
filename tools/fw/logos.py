@@ -7,6 +7,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 TTF = os.path.expanduser('~/.local/share/fonts/neeo/')
+if not os.path.isdir(TTF): TTF = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'deploy', 'fonts') + os.sep  # the repo's own copies (same files)
 LOGO_BASE = 0xE300
 # name, the colour the interface should give it (brand colour, lightened where the brand's own is too dark on our dark surfaces)
 LOGOS = [('netflix', '#E50914'), ('youtube', '#FF0000'), ('disney', '#3D9BFF'), ('iplayer', '#FF4C98'),

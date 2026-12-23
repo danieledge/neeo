@@ -10,9 +10,10 @@ import { execFileSync } from 'node:child_process';
 import { at, scratch } from './snapshot/scratch.mjs';
 
 /** Run one case of the harness in a fresh scratch tree; its JSON answer. */
-export function relCase(name, { options = '', extra = {} } = {}) {
+export function relCase(name, { options = '', extra = {}, configText } = {}) {
   const root = scratch({ config: { 'config.yaml': at('config.example.yaml') }, options });
   try {
+    if (configText) writeFileSync(path.join(root, 'data', 'config.yaml'), configText);
     const env = { PATH: process.env.PATH, HOME: root, TZ: 'Europe/London', LANG: 'C.UTF-8', NEEO_DRYRUN: '1', NEEO_THEME: 'night',
       MA_URL: 'http://ma.example', MA_TOKEN: 'reliability', ATV_BRIDGE_URL: 'http://atv.example', SNAP_ROOT: root, SNAP_SCENARIO: 'music',
       SNAP_TIME: String(Date.parse('2026-12-20T20:30:00Z')), REL_CASE: name, ...extra };
@@ -28,6 +29,24 @@ test('a request target new URL() cannot read is answered 400, and the server liv
   const health = r.answers.pop();
   for (const a of r.answers) assert.match(a, /^HTTP\/1\.1 400/);
   assert.match(health, /^HTTP\/1\.1 200/, 'the health check answers on :3000');
+});
+
+test('no usable brain address: gui_xml is answered 503 at once, never relayed to itself (round 1, item 1)', () => {
+  for (const ip of ['', '127.0.0.1']) {
+    // the config names no brain: an empty NEEO_BRAIN_IP no longer beats a brain.ip the file has (round 3, item 5)
+    const r = relCase('no-brain-loop', { extra: { NEEO_BRAIN_IP: ip }, configText: 'room: { name: Lounge }\n' });
+    assert.equal(r.crashed, undefined, r.crashed);
+    assert.ok(r.unusable, `brain.ip "${ip}" is refused`);
+    assert.match(r.first, /^HTTP\/1\.1 503/);
+    assert.match(r.second, /^HTTP\/1\.1 503/);
+  }
+});
+
+test('a request that carries the brain-hop header is refused, not relayed again', () => {
+  const r = relCase('no-brain-loop', { extra: { NEEO_BRAIN_IP: '192.0.2.77' } });
+  assert.equal(r.crashed, undefined, r.crashed);
+  assert.equal(r.unusable, null);
+  assert.match(r.hop, /^HTTP\/1\.1 503/);
 });
 
 test('UDP: a send that fails (upstream name does not resolve) is logged, not a crash', () => {

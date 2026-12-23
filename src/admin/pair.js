@@ -7,7 +7,7 @@ export const IPV4 = new RegExp(`^${OCTET}(\\.${OCTET}){3}$`);
 
 /** The brain's overrideBrainHost URL; throws on an address that is not a plain IPv4. */
 export function overrideUrl(brainIp, serverIp) {
-  if (!IPV4.test(String(brainIp ?? ''))) throw new Error('the brain\'s address must be an IPv4 address, e.g. 192.168.1.20');
+  if (!IPV4.test(String(brainIp ?? ''))) throw new Error('the brain\'s address must be an IPv4 address, e.g. 192.168.1.30');
   if (!IPV4.test(String(serverIp ?? ''))) throw new Error('this server\'s address must be an IPv4 address');
   return `http://${brainIp}:3000/projects/home/tr2/overrideBrainHost/${serverIp}`;
 }

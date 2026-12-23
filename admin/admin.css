@@ -67,6 +67,7 @@ code { font-size: 13px; color: var(--ink0); background: var(--surface2); padding
 .ab.icon { padding: 0; width: 34px; min-height: 34px; }
 .ab[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); background: var(--surface2); color: var(--ink1); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pill.wrap { height: auto; min-height: 26px; padding: 4px 10px; white-space: normal; max-width: 100%; }
 .pill::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink2); }
 .pill.good { color: var(--good); } .pill.good::before { background: var(--good); }
 .pill.bad { color: var(--bad); } .pill.bad::before { background: var(--bad); }
@@ -118,6 +119,10 @@ textarea.raw { min-height: 62vh; tab-size: 2; }
 .problems .path { font-family: var(--f-num); color: var(--bad); margin-right: 8px; }
 .okline { display: flex; gap: 8px; align-items: center; color: var(--good); font-weight: 600; font-size: 14px; }
 .savebar { position: sticky; bottom: 0; margin-top: 24px; padding: 14px 0; display: flex; gap: 12px; align-items: center; justify-content: flex-end; background: linear-gradient(transparent, var(--page) 30%); }
+.savebar { flex-wrap: wrap; }
+.savebar .warnbox { flex: 1 1 100%; }
+.savebar .warnbox:empty { display: none; }
+.savebar .warnbox .result { margin: 0 0 6px; text-align: left; font-size: 13px; }
 .savebar .state { margin-right: auto; color: var(--ink2); font-size: 14px; }
 .savebar .state.dirty { color: var(--amber); }
 
