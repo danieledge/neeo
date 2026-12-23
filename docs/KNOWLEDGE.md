@@ -2002,7 +2002,9 @@ see-through element redraws the whole screen, so see-through is kept to text tha
     the number's place shows the card's colour (its native background), not the plain screen colour.
   - Not proven on the device. What to look for: holding + shows the number counting with no flicker of the ring;
     the dot moves about a second after letting go. If the screen still flickers on each step, it is the full redraw
-    itself, and the fix is firmware (a variable change invalidating only the widgets bound to it). No Reload: gui_xml
+    itself, and the fix is firmware (a variable change invalidating only the widgets bound to it). Design (v20,
+    not built): FIRMWARE-V19.md section 7: on layer 1 every widget is drawn every frame anyway, so a variable change
+    needs no full redraw there (`varLocal`), and the dial can then be one picture swapped per step. No Reload: gui_xml
     is unchanged (snapshots); the screen's live area is sent again once, with the number's element in it.
 - **The heating icon is a thermometer everywhere** (Home's row, the cards, the list; the owner: no sun): natively the
   stock `smallsymbol` glyph `#e032` (Lucide's thermometer in the patched firmware's redraw; ico28 has none, so `gb`

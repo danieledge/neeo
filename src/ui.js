@@ -66,6 +66,7 @@ const ago = (t) => {
 // ── options, log, dry run ─────────────────────────────────────────────
 // data/brain/ui-options, read when used (no restart): dryrun, focusmem (focus memory, see focusMemory), noquick (no half-detail first pictures, see quickPic), livecam (round 8: the old near-live camera instead of stills, see liveOn), flat (cards carry their own background), nofocus (no
 // arrow-key variants), nodoorpush (no Wi-Fi jump to the doorbell screen), noradio (no radio jump either),
+// dmagap=<0..255> (firmware v19's DMA2D gap, src/live.js dmaGap; a change reloads the remote);
 // livesmooth / livebalanced / livesharp / livetiny and livefps= / livedetail= / livesize= / livepoke= (the v15+ live
 // picture's preset and knobs, src/live.js livePrefs; docs/FIRMWARE-V16.md section 7). data/brain/np-options: nopoke (and the Now Playing words of test mode).
 // Round 12, each off unless written there, none changes gui_xml (no Reload): icons (the firmware's own icon font

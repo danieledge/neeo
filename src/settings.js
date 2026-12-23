@@ -278,7 +278,9 @@ export const SCHEMA = obj('the config', {
       fps: optional(num('frames a second at most, over the preset (0: as fast as the remote asks)', { min: 0, max: 10 }), null),
       detail: optional(oneOf('the camera\'s detail, over the preset: full, half (2 x 2 blocks) or quarter (4 x 4)', ['full', 'half', 'quarter']), null),
       size: optional(oneOf('the picture\'s size, over the preset: full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168 (centred in its place)', ['full', 'medium', 'small', 'tiny']), null),
-      poke_s: optional(num('seconds between pokes (polls) while the picture runs, over the preset (0: none; 2: as other screens)', { min: 0, max: 10 }), null)
+      poke_s: optional(num('seconds between pokes (polls) while the picture runs, over the preset (0: none; 2: as other screens)', { min: 0, max: 10 }), null),
+      // firmware v19 (docs/FIRMWARE-V19.md): option word dmagap=<n> wins
+      dma2d_gap: optional(num('firmware v19: AHB cycles the DMA2D waits between its memory accesses, so the panel\'s scan-out gets the SDRAM it needs (0: off, as stock; try 4 to 16 if the screen jolts)', { min: 0, max: 255, int: true }), null)
     }), null),
     // firmware v18 (docs/FIRMWARE-V18.md): on the dock the screen stays on, its brightness from the room light
     dock_screen: optional(obj('the docked screen (firmware v18): the LCD stays on while the remote sits on its dock', {

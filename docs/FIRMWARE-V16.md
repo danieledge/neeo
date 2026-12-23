@@ -263,6 +263,10 @@ After each one, note what the screen did, and the end-of-session line from the p
 If the wobble stays the same with **tiny** (75 kB copied every 2 s), the hypothesis is wrong. Look at the GUI's
 own redraw instead: the layer-1 path, and the full-redraw global being set by something else.
 
+**Later on 23 Dec: the cause and v19.** The smooth preset still jolts, so size is not it. The firmware redraws our
+whole interface (it is on the top layer) every frame, and each live frame's decode and copy tips the SDRAM over: an
+LTDC FIFO underrun. v19 uploads each underrun and adds a DMA2D gap: FIRMWARE-V19.md.
+
 **Firmware options for a later build (design notes only, nothing built).**
 
 - **A chunked copy.** P33 copies the frame in one CopyTo while it holds the ContentManager mutex. It could copy in

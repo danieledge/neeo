@@ -46,6 +46,8 @@ remote:
   #   detail: quarter          # (optional) full, half (2 x 2 blocks) or quarter (4 x 4)
   #   size: small              # (optional) full 448 x 336, medium 384 x 288, small 320 x 240, tiny 224 x 168
   #   poke_s: 10               # (optional) seconds between pokes while the picture runs; 0 = none, 2 = as other screens
+  #   dma2d_gap: 8             # (optional, firmware v19) AHB cycles the DMA2D waits between accesses, so the panel's
+  #                            #   scan-out is not starved (the jolt); 0 = off (stock). Option word dmagap=8 wins
   # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
   #   enabled: true            # set up: the dock mode Screen can be chosen (the remote's Settings > Dock: Screen,
   #                            #   Awake or Sleep; or Status) and is the default until another is chosen

@@ -65,6 +65,7 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v15, v16 | The **live camera picture** (needs `UNIFI_PROTECT_*`, `remote.address`, ffmpeg) and its redraw alone |
 | v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
 | v18 | The **docked screen** (`remote.dock_screen`, the dock mode **Screen**): the LCD stays on, brightness follows the room |
+| v19 | The screen **jolt** made visible (each LTDC underrun uploaded) and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`) so the panel's scan-out is not starved. Built, not yet installed |
 
 **Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
@@ -79,7 +80,7 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | [docs/SETUP.md](docs/SETUP.md) | Start here: install, pair, mode, firmware, Wi-Fi, designer, in order |
 | [docs/KNOWLEDGE.md](docs/KNOWLEDGE.md) | The author's project log: hardware, pairing, protocol, every finding and decision, round by round (it names his own network: yours differs) |
 | [docs/DESIGNER.md](docs/DESIGNER.md) | The designer on the setup page and the config fields behind it |
-| [docs/FIRMWARE-V10.md](docs/FIRMWARE-V10.md) ... [V18](docs/FIRMWARE-V18.md) | One page per patched build (V4 to V9 likewise); [V3](docs/FIRMWARE-V3.md) has the decompile findings |
+| [docs/FIRMWARE-V10.md](docs/FIRMWARE-V10.md) ... [V19](docs/FIRMWARE-V19.md) | One page per patched build (V4 to V9 likewise); [V3](docs/FIRMWARE-V3.md) has the decompile findings |
 | [docs/GENERIC-RELEASE-PLAN.md](docs/GENERIC-RELEASE-PLAN.md) | What making this usable in other houses took, and what is left |
 | [docs/REMOTE-ASSETS.md](docs/REMOTE-ASSETS.md) | The remote's fonts, icons, image formats (4ZL, JPEG, PNG), gui_xml attributes, ROMFS, firmware install path |
 | [docs/STYLE.md](docs/STYLE.md) | The Moonlit design system on the remote: type, colour, components, layout, key map |

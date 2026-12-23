@@ -111,6 +111,21 @@ export function livePrefs(words = liveWords(), cfg = liveCfg, stored = liveStore
   return { name, ...p, w, h, n: LIVE_DETAILS[p.detail], from };
 }
 const prefsLine = (p) => `${p.name} (${p.w}x${p.h}, ${p.detail} detail, ${p.fps ? `${p.fps} fps at most` : 'as fast as the remote asks'}, poke ${p.poke ? `every ${p.poke} s` : 'off'}; from ${p.from})`;
+// 23 Dec, firmware v19 (docs/FIRMWARE-V19.md): the jolt on each live frame is the LTDC starving for SDRAM (a FIFO
+// underrun shifts whole lines sideways). v19 uploads each underrun as an error, and takes appConfig dma2dGap: a dead
+// time of that many AHB cycles between the DMA2D's accesses (DMA2D_AMTCR), so the panel's scan-out gets its share
+// while the top layer is redrawn. Option word dmagap=<0..255> in ui-options wins over remote.live.dma2d_gap; 0 (the
+// default) = off, as stock. Only read by the remote with a gui_xml: brain.js asks for a reload when it changes.
+const okGap = (v) => Number.isInteger(v) && v >= 0 && v <= 255;
+/** The DMA2D gap to send (0..255): the option word dmagap=, else remote.live.dma2d_gap, else 0. */
+export function dmaGap(words = liveWords(), cfg = liveCfg) {
+  const w = [...(words ?? [])].map((x) => /^dmagap=(\d{1,3})$/.exec(x)?.[1]).filter((x) => x != null).map(Number).filter(okGap).pop();
+  if (w != null) return w;
+  return okGap(cfg?.dma2d_gap) ? cfg.dma2d_gap : 0;
+}
+/** appConfig attributes for firmware `fw` (a number): { dma2dGap } on v19 and later (always sent, so 0 turns a gap
+ *  off again: absent leaves the remote's register as it was), else null. */
+export const gapAttrs = (fw, gap = dmaGap()) => (fw >= 19 ? { dma2dGap: String(gap) } : null);
 /** The picture's size for a camera's screen: the running session's, else the one a new session would have. */
 export function liveShape(entity) {
   const s = L.sess, p = livePrefs();

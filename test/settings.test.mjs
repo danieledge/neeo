@@ -1,263 +1,271 @@
-// npm test     The remote's Settings screen (src/ui/settings.js) and the choices behind it (src/remoteprefs.js): the dock
-// mode's three modes, its default and the migration from the old dock-awake switch, firmware below v18, the stall hold,
-// appConfig per mode (src/dock.js dockAppConfig), the camera picture and theme choices, the Firmware (status only) and Problems
-// rows, the setup page's routes and Home Assistant's Dock mode sensor, and the Settings screen in our gui_xml.
+// npm test     The config loader (src/settings.js): the example config loads, defaults are filled, and bad
+// values stop it with a message that names the field.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { createDockMode, dockModeDefault, dockModesFor, nextDockMode, dockModeText, nextLive, nextTheme, livePresetChosen, livePresetSet, themeChoice, themeChoiceSet } from '../src/remoteprefs.js';
-import { dockAppConfig, dockHeld, dockHold, dockRelease } from '../src/dock.js';
-import { livePrefs } from '../src/live.js';
-import { settingsScreen, settingsState, setSettingsDeps, SETTINGS_ROWS, SETTINGS_START } from '../src/ui/settings.js';
-import { ENTITIES } from '../src/hasensors.js';
-import { whatsOff } from '../src/statusoff.js';
-import { execFileSync } from 'node:child_process';
-import { at, scratch } from './snapshot/scratch.mjs';
+import { readFileSync } from 'node:fs';
 
-/** One case of the reliability harness (test/snapshot/reliability.mjs) in a scratch tree: its JSON answer. */
-function relCase(name) {
-  const root = scratch({ config: { 'config.yaml': at('config.example.yaml') }, options: '' });
-  try {
-    const env = { PATH: process.env.PATH, HOME: root, TZ: 'Europe/London', LANG: 'C.UTF-8', NEEO_DRYRUN: '1', NEEO_THEME: 'night', MA_URL: 'http://ma.example', MA_TOKEN: 'settings',
-      ATV_BRIDGE_URL: 'http://atv.example', SNAP_ROOT: root, SNAP_SCENARIO: 'music', SNAP_TIME: String(Date.parse('2026-12-20T20:30:00Z')), REL_CASE: name };
-    return JSON.parse(execFileSync(process.execPath, [at('test', 'snapshot', 'reliability.mjs')], { env, cwd: root, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop());
-  } finally { rmSync(root, { recursive: true, force: true }); }
-}
+process.env.NEEO_CONFIG = new URL('../config.example.yaml', import.meta.url).pathname; // settings.js loads at import
+const { validate, parseConfig, loadSettings } = await import('../src/settings.js');
+const example = () => parseConfig(readFileSync(new URL('../config.example.yaml', import.meta.url), 'utf8'));
+const problems = (raw) => { try { validate(raw); return []; } catch (e) { return e.problems ?? [e.message]; } };
 
-const tmp = () => mkdtempSync(path.join(tmpdir(), 'neeo-settings-'));
-const CFG = { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: false, night_start: '23:00', night_end: '06:30' };
-/** A dock mode on files of its own: { dm, dir, state: { fw, cfg, held } } */
-function mk({ fw = 18, cfg = CFG, old } = {}) {
-  const dir = tmp(), st = { fw, cfg, held: false }, lines = [];
-  if (old !== undefined) writeFileSync(path.join(dir, 'dock-awake'), old);
-  const dm = createDockMode({ file: path.join(dir, 'dock-mode'), oldFile: path.join(dir, 'dock-awake'), cfg: () => st.cfg, fw: () => st.fw,
-    held: () => st.held, release: () => { st.held = false; }, log: (l) => lines.push(l) });
-  return { dm, dir, st, lines, done: () => rmSync(dir, { recursive: true, force: true }) };
-}
-
-test('dock mode: the default from the config (Screen when set up and v18, else Awake, else Sleep by the old switch)', () => {
-  assert.equal(dockModeDefault({ enabled: true, fw: 18 }), 'screen');
-  assert.equal(dockModeDefault({ enabled: true, fw: 17 }), 'awake');
-  assert.equal(dockModeDefault({ enabled: false, fw: 18 }), 'awake');
-  assert.equal(dockModeDefault({ enabled: false, fw: 18, awake: false }), 'sleep');
-  assert.equal(dockModeDefault({ enabled: true, fw: 18, awake: false }), 'screen', 'the docked screen set up wins over the old switch');
-  assert.deepEqual(dockModesFor({ enabled: true, fw: 18 }), ['screen', 'awake', 'sleep']);
-  assert.deepEqual(dockModesFor({ enabled: true, fw: 17 }), ['awake', 'sleep']);
-  assert.deepEqual(dockModesFor({ enabled: false, fw: 19 }), ['awake', 'sleep']);
+test('the example config loads', () => {
+  const s = loadSettings(process.env.NEEO_CONFIG);
+  assert.equal(s.room.name, 'Lounge');
+  assert.equal(s.music.player, 'lounge_speaker');
+  assert.equal(s.lights.length, 4);
 });
 
-test('dock mode: migration reads the old dock-awake file once; nothing stored until a choice', () => {
-  const m = mk({ cfg: null, old: 'off\n' });
-  try {
-    assert.equal(m.dm.chosen(), 'sleep');
-    writeFileSync(path.join(m.dir, 'dock-awake'), 'on\n');
-    assert.equal(m.dm.chosen(), 'sleep', 'read once');
-    assert.equal(m.dm.stored(), null);
-    assert.equal(existsSync(path.join(m.dir, 'dock-mode')), false, 'reading writes nothing');
-    m.dm.set('awake');
-    assert.equal(readFileSync(path.join(m.dir, 'dock-mode'), 'utf8'), 'awake\n');
-    assert.equal(m.dm.chosen(), 'awake');
-  } finally { m.done(); }
-  const n = mk({ cfg: null }); // no old file: Awake
-  try { assert.equal(n.dm.chosen(), 'awake'); } finally { n.done(); }
+test('defaults are filled for what is left out', () => {
+  const raw = example();
+  for (const k of ['server', 'brain', 'remote', 'theme', 'lights', 'light_levels', 'scenes', 'all_off', 'cameras', 'house_scenes', 'home_scene_row', 'ir', 'scene_light']) delete raw[k];
+  delete raw.tv.on_watts; delete raw.music.volume_step; delete raw.doorbell.replies; delete raw.room.lights_group;
+  const s = validate(raw);
+  assert.equal(s.server.port, 3210);
+  assert.equal(s.server.public_host, null);
+  assert.equal(s.theme.sun, 'sun.sun');
+  assert.equal(s.tv.on_watts, 95);
+  assert.equal(s.music.volume_step, 3);
+  assert.deepEqual(s.light_levels, [0, 25, 50, 100]);
+  assert.deepEqual(s.lights, []);
+  assert.deepEqual(s.doorbell.replies, []);
+  assert.equal(s.room.lights_group, 'all the');
 });
 
-test('dock mode: a press cycles Screen -> Awake -> Sleep -> Screen; a bad word is refused', () => {
-  const m = mk();
-  try {
-    assert.equal(m.dm.mode(), 'screen');
-    assert.deepEqual([m.dm.cycle().mode, m.dm.cycle().mode, m.dm.cycle().mode, m.dm.cycle().mode], ['awake', 'sleep', 'screen', 'awake']);
-    assert.throws(() => m.dm.set('dim'), /screen, awake or sleep/);
-    assert.equal(nextDockMode('sleep', ['screen', 'awake', 'sleep']), 'screen');
-    assert.equal(nextDockMode('screen', ['awake', 'sleep']), 'awake', 'a mode not offered: the first offered');
-  } finally { m.done(); }
+test('bad values are named by their path', () => {
+  const raw = example();
+  raw.music.player = '';
+  raw.lights[1].id = 'switch.lamp';
+  raw.tv.on_watts = 'lots';
+  raw.apple_tv.quick_apps.push({ key: 'x', label: 'X', name: 'X', id: 'x' });
+  raw.doorbell.replies[0] = { label: 'Both', text: 'A', option: 'B' };
+  raw.room.colour = 'blue';
+  const p = problems(raw);
+  assert.ok(p.some((x) => x.startsWith('music.player: expected')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('lights[1].id: "switch.lamp" is not an entity id of light.')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('tv.on_watts: expected a number')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('apple_tv.quick_apps: at most 2 entries')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('doorbell.replies[0]: give either text or option')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('room.colour: unknown key')), p.join('\n'));
 });
 
-test('dock mode: below v18 Screen is not offered: Awake <-> Sleep, a stored Screen gives Awake, setting it is refused', () => {
-  const m = mk({ fw: 17 });
-  try {
-    assert.equal(m.dm.mode(), 'awake');
-    assert.deepEqual([m.dm.cycle().mode, m.dm.cycle().mode, m.dm.cycle().mode], ['sleep', 'awake', 'sleep']);
-    assert.throws(() => m.dm.set('screen'), /needs firmware v18; the remote runs v17/);
-    writeFileSync(path.join(m.dir, 'dock-mode'), 'screen\n'); // stored while it ran v18
-    assert.deepEqual([m.dm.chosen(), m.dm.mode()], ['screen', 'awake']);
-    assert.equal(m.dm.cycle().mode, 'sleep', 'the next of what it gets');
-    m.st.fw = 18; m.st.cfg = { ...CFG, enabled: false };
-    assert.throws(() => m.dm.set('screen'), /docked screen set up/);
-  } finally { m.done(); }
+test('missing required parts and cross-checks', () => {
+  const raw = example();
+  delete raw.apple_tv.media;
+  delete raw.doorbell.camera; // (light_pause and the doorbell are optional since Phase 3; a part that is there is checked)
+  raw.tv.art_watts = 200;
+  raw.home_scene_row = ['movie', 'nope'];
+  const bad = raw.house_scenes[0].steps.push({ do: 'explode' }) - 1;
+  const p = problems(raw);
+  assert.ok(p.some((x) => x.startsWith('apple_tv.media: missing')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('doorbell.camera: missing')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith('tv.art_watts (200) must not be above on_watts')), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[0].steps[${bad}].do: "explode" is not one of`)), p.join('\n'));
+  // the scene-row check runs only once the rest is valid
+  const ok = example(); ok.home_scene_row = ['movie', 'nope'];
+  assert.ok(problems(ok).some((x) => x.startsWith('home_scene_row[1]: "nope" is neither')));
 });
 
-test('dock mode: the stall hold forces Screen down to Awake; the row says so and a press clears the hold', () => {
-  const m = mk();
-  try {
-    m.st.held = true;
-    const st = m.dm.state();
-    assert.deepEqual([st.chosen, st.mode, st.held], ['screen', 'awake', true]);
-    assert.equal(dockModeText(st), 'Screen (held after a freeze)');
-    const after = m.dm.cycle();
-    assert.equal(m.st.held, false, 'the press cleared the hold');
-    assert.deepEqual([after.chosen, after.mode, after.held], ['screen', 'screen', false], 'and did not move on');
-    // Awake chosen: the hold does not show (it changes nothing)
-    m.dm.set('awake'); m.st.held = true;
-    assert.equal(m.dm.state().held, false);
-    // Screen chosen on purpose (the setup page) also ends it
-    m.dm.set('screen');
-    assert.equal(m.st.held, false);
-  } finally { m.done(); }
-  // the real hold file: dockRelease deletes it
-  const dir = tmp(), f = path.join(dir, 'hold');
-  try { dockHold('test', f); assert.equal(dockHeld(f), true); dockRelease(f); assert.equal(dockHeld(f), false); dockRelease(f); } finally { rmSync(dir, { recursive: true, force: true }); }
+test('a missing file says what to do', () => {
+  assert.throws(() => loadSettings('/nonexistent/config.json'), /copy config\.example\.yaml to data\/config\.yaml/); // a missing .yaml starts the minimal config (round 2, item 21)
 });
 
-test('dock mode: a choice waits for the next gui_xml (pending), which marks it applied', () => {
-  const m = mk();
-  try {
-    assert.equal(m.dm.state().pending, false, 'nothing built yet');
-    m.dm.markApplied();
-    assert.equal(m.dm.applied(), 'screen');
-    m.dm.cycle();
-    assert.deepEqual([m.dm.state().mode, m.dm.state().pending], ['awake', true]);
-    assert.equal(dockModeText(m.dm.state()), 'Awake');
-    m.dm.markApplied();
-    assert.equal(m.dm.state().pending, false);
-    assert.deepEqual(m.dm.cfgFor('screen'), { ...CFG, enabled: true });
-    assert.deepEqual(m.dm.cfgFor('awake'), { ...CFG, enabled: false });
-  } finally { m.done(); }
+test('Phase 2: providers and routes default to what the server always did', () => {
+  const raw = example();
+  delete raw.providers; delete raw.tv.keys; delete raw.tv.routes; delete raw.ir;
+  raw.house_scenes = raw.house_scenes.map((s) => ({ ...s, steps: s.steps.filter((x) => x.do !== 'ir') }));
+  const s = validate(raw);
+  assert.deepEqual(s.tv.routes, { nav: 'apple_tv', transport: 'apple_tv', volume: 'music', power: 'apple_tv' });
+  assert.equal(s.tv.keys, null);
+  assert.equal(s.providers.music, 'music_assistant');
+  assert.equal(s.providers.apple_tv, null); // config.js: appletv with a bridge_url, else ha
+  assert.deepEqual(s.ir.devices, {});
+  // the Phase 2 house: no power sensor, a Samsung for power and volume, IR
+  const sam = loadSettings(new URL('./configs/samsung-ha-only.yaml', import.meta.url).pathname);
+  assert.equal(sam.tv.power_sensor, null);
+  assert.equal(sam.tv.keys.style, 'samsung');
+  assert.equal(sam.ir.devices.projector.provider, 'neeo_brain');
 });
 
-test('dock mode: appConfig per mode (dockLcdOff and the v18 attributes, powerSaveTimeout parity, neeolink)', () => {
-  const app = '<appConfig powerSaveTimeout="30" neeolink="true" projectId="1"/>';
-  const at = (mode, fw = 18, radio = false) => dockAppConfig(app, { mode, radio, cfg: CFG, fw, tz: 'UTC', t: new Date('2026-12-23T12:00:00Z') });
-  const attr = (x, k) => new RegExp(`\\s${k}="([^"]*)"`).exec(x)?.[1];
-  const screen = at('screen'), awake = at('awake'), sleep = at('sleep');
-  assert.deepEqual([attr(screen, 'dockLcdOff'), attr(screen, 'dockMin'), attr(screen, 'dockMax'), attr(screen, 'powerSaveTimeout')], ['0', '15', '70', '30'], 'Screen: lit, v8 wake off');
-  assert.deepEqual([attr(awake, 'dockLcdOff'), attr(awake, 'dockMax'), attr(awake, 'powerSaveTimeout')], ['1', '', '31'], 'Awake: stock dark, odd');
-  assert.deepEqual([attr(sleep, 'dockLcdOff'), attr(sleep, 'dockMax'), attr(sleep, 'powerSaveTimeout')], ['1', '', '30'], 'Sleep: stock dark, even');
-  assert.equal(attr(at('awake', 18, true), 'neeolink'), 'true');
-  assert.equal(attr(sleep, 'neeolink'), 'false');
-  // an odd value to start with: Sleep makes it even
-  assert.equal(attr(dockAppConfig('<appConfig powerSaveTimeout="31"/>', { mode: 'sleep', radio: true, cfg: CFG, fw: 18 }), 'powerSaveTimeout'), '30');
-  // below v18: nothing of v18's
-  const v17 = at('awake', 17);
-  assert.equal(attr(v17, 'dockLcdOff'), undefined);
-  assert.equal(attr(v17, 'powerSaveTimeout'), '31');
-  // Screen with no dock_screen section: the attributes' own defaults are not invented; lit with what the config has
-  assert.equal(attr(dockAppConfig(app, { mode: 'awake', radio: true, cfg: null, fw: 18 }), 'dockLcdOff'), '1');
+test('Phase 2: bad keys, routes and IR devices are named by their path', () => {
+  const raw = example();
+  raw.tv.keys = { style: 'sony', remote: 'media_player.tv', map: { jump: 'X' } };
+  raw.tv.routes = { nav: 'kitchen', volume: 'ir:nothing', power: 'light.tv' };
+  raw.ir.devices.amp.target = null;
+  raw.ir.devices.projector.room = null;
+  raw.ir.devices.Bad = {};
+  raw.ir.devices.amp.commands.both = { action: 'remote.send_command', macro: 'POWER ON' };
+  const p = problems(raw);
+  for (const want of ['tv.keys.style: "sony" is not one of', 'tv.keys.remote: "media_player.tv" is not an entity id of remote.', 'tv.keys.map.jump: not a key',
+    'tv.routes.nav: "kitchen" is not apple_tv, tv, music', 'tv.routes.power: "light.tv" is not', 'ir.devices.Bad: not a device name',
+    'ir.devices.amp.commands.both: give either action (ha) or macro / recipe']) assert.ok(p.some((x) => x.startsWith(want)), `${want}\n${p.join('\n')}`);
+  // cross-checks run once the rest is valid
+  const r1 = example();
+  r1.tv.routes = { nav: 'tv', transport: 'music' };
+  delete r1.tv.keys;
+  const p1 = problems(r1);
+  for (const want of ['tv.routes.nav: "tv" needs tv.keys', 'tv.routes.transport: "music" is only for volume']) assert.ok(p1.some((x) => x.startsWith(want)), `${want}\n${p1.join('\n')}`);
+  const r2 = example();
+  r2.tv.routes = { volume: 'ir:nothing' };
+  r2.ir.devices.amp.target = null;
+  r2.ir.devices.projector.room = null;
+  const bad = r2.house_scenes[0].steps.push({ do: 'ir', device: 'toaster', command: 'on' }) - 1;
+  const p2 = problems(r2);
+  for (const want of ['ir.devices.amp.target: missing', 'ir.devices.projector: provider neeo_brain needs room and device', 'tv.routes.volume: no IR device "nothing"',
+    `house_scenes[0].steps[${bad}].device: "toaster" is not in ir.devices`])
+    assert.ok(p2.some((x) => x.startsWith(want)), `${want}\n${p2.join('\n')}`);
+  const r3 = example(); r3.tv.keys = { style: 'custom', remote: 'remote.x' };
+  assert.ok(problems(r3).some((x) => x.startsWith('tv.keys.map: style custom needs a map')));
 });
 
-test('camera picture: a stored preset wins over the config, the option words over it; the cycle order', () => {
-  assert.deepEqual([livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').name, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').from, livePrefs([], { preset: 'sharp', fps: 2 }, 'tiny').fps], ['tiny', 'settings', 0.5]);
-  assert.deepEqual([livePrefs(['livesharp'], null, 'tiny').name, livePrefs(['livesharp'], null, 'tiny').from], ['sharp', 'ui-options']);
-  assert.equal(livePrefs(['livefps=1'], null, 'tiny').fps, 1, 'a knob word over the stored preset');
-  assert.equal(livePrefs([], { preset: 'balanced' }, null).name, 'balanced', 'nothing stored: the config');
-  assert.equal(livePrefs([], null, 'bogus').name, 'smooth', 'a bad file: the default');
-  assert.deepEqual(['tiny', 'smooth', 'balanced', 'sharp'].map(nextLive), ['smooth', 'balanced', 'sharp', 'tiny']);
-  const dir = tmp(), f = path.join(dir, 'live-preset');
-  try {
-    assert.equal(livePresetChosen(f), null);
-    livePresetSet('balanced', f); assert.equal(livePresetChosen(f), 'balanced');
-    assert.throws(() => livePresetSet('huge', f));
-    livePresetSet(null, f); assert.equal(livePresetChosen(f), null, 'null: back to the config');
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+// ── Phase 3: rooms, Home's rows, optional parts, providers.music ha ──
+const yaml = (f) => parseConfig(readFileSync(new URL(`./configs/${f}`, import.meta.url), 'utf8'));
+
+test('Phase 3: one room behaves as before; Home lists every row the house has', () => {
+  const s = validate(example());
+  assert.deepEqual(s.rooms.map((r) => r.name), ['Lounge']);
+  assert.deepEqual(s.home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'cameras']);
+  assert.equal(s.home.ch, 'tracks');
+  assert.equal(s.apple_tv.name, 'Apple TV');
 });
 
-test('theme: Auto -> Day -> Night, stored; a bad file is Auto', () => {
-  assert.deepEqual(['auto', 'day', 'night'].map(nextTheme), ['day', 'night', 'auto']);
-  const dir = tmp(), f = path.join(dir, 'theme-choice');
-  try {
-    assert.equal(themeChoice(f), 'auto');
-    themeChoiceSet('night', f); assert.equal(themeChoice(f), 'night');
-    writeFileSync(f, 'purple'); assert.equal(themeChoice(f), 'auto');
-    assert.throws(() => themeChoiceSet('purple', f));
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+test('Phase 3: the made-up houses load, with rows and routes from what they have', () => {
+  const two = validate(yaml('two-rooms-ha-music.yaml'));
+  assert.deepEqual(two.rooms.map((r) => [r.name, r.music.entity, r.lights.length]), [['Lounge', 'media_player.lounge_speaker', 2], ['Kitchen', 'media_player.kitchen_speaker', 3]]);
+  assert.deepEqual(two.home.rows.map((r) => r.row), ['tv', 'music', 'lights', 'rooms']);
+  assert.deepEqual(two.tv.routes, { nav: 'tv', transport: 'tv', volume: 'music', power: 'tv' });
+  assert.equal(two.apple_tv, null);
+  const min = validate(yaml('minimal-lights.yaml'));
+  assert.deepEqual(min.home.rows.map((r) => r.row), ['lights']);
+  assert.deepEqual(min.tv.routes, { nav: 'none', transport: 'none', volume: 'none', power: 'none' });
+  assert.equal(min.music, null);
+  assert.equal(min.doorbell, null);
+  assert.equal(min.light_pause, null);
 });
 
-test('Settings: the Firmware row is status only (no action of the remote confirms an install); Problems shows the last alert and OK clears it', () => {
-  const cleared = [], lines = [];
-  let alerts = [{ key: 'fatal', title: 'crashed', text: 'x', since: Date.parse('2026-12-23T18:00:00Z') }, { key: 'stall', title: 'stopped polling', text: 'y', since: Date.parse('2026-12-23T20:07:00Z') }];
-  let fw = { running: 'v18', ready: 'v19', coming: null };
-  // a confirm given here anyway (an old brain.js) must never be called
-  let confirms = 0;
-  setSettingsDeps({ fw: () => fw, fwConfirm: () => { confirms++; return fw.ready; }, alerts: () => alerts, clearAlert: (k) => { cleared.push(k); alerts = alerts.filter((a) => a.key !== k); } });
-  const grid = (n, cols, x0, y0, w, h, gx, gy) => Array.from({ length: n }, (_, i) => ({ x: x0, y: y0 + i * (h + gy), w, h }));
-  const S = { stack: [{ name: 'settings', k: SETTINGS_ROWS.indexOf('fw') }], theme: 'night' };
-  const set = settingsScreen({ P: 16, TA: (id) => `TriggerAction('${id}')`, GO: (id, d = 1) => `ChangeScreen('${id}',${d})`, S, HOME: { homeRow: (y, w, g, name, state, on) => [`${name}|${state}|${on}`] },
-    nb: () => '', foot: (t) => `foot:${t}`, withNative: () => true, VOLKEYS: {}, grid, logger: (l) => lines.push(l), radioOn: () => false, radioSet: () => {} });
-  const st = () => settingsState({ radioOn: () => false, themeLocked: 'night' });
-  assert.deepEqual([st().fw.state, st().fw.on], ['v19 ready', true]);
-  assert.match(st().fw.hint, /setup page: Status, Install v19/);
-  assert.match(st().problems.state, /^Stopped polling \d\d:\d\d$/, 'the latest alert, with its time');
-  const fwRow = SETTINGS_ROWS.indexOf('fw'), probRow = SETTINGS_ROWS.indexOf('problems');
-  // the remote's actions come over UDP (forgeable): any number of OKs, in any order, confirm nothing
-  for (let i = 0; i < 5; i++) set.action(fwRow);
-  assert.equal(confirms, 0, 'no install confirmed from the remote');
-  assert.ok(set.screen.live().includes('Firmware|v19 ready|true'));
-  assert.match(set.screen.live().at(-1), /^foot:Install it from the setup page/);
-  fw = { running: 'v18', ready: null, coming: 'v19' };
-  assert.equal(st().fw.state, 'v19 installs on the dock');
-  set.action(probRow);
-  assert.deepEqual(cleared.sort(), ['fatal', 'stall']);
-  assert.equal(st().problems.state, 'None');
-  fw = { running: 'v18', ready: null, coming: null };
-  assert.equal(st().fw.state, 'v18, up to date');
-  fw = { running: 'stock', ready: null, coming: null };
-  assert.equal(st().fw.state, 'Stock, up to date');
-  setSettingsDeps({ fw: () => ({ running: null, ready: null, coming: null }), alerts: () => [], clearAlert: () => {} });
+test('Phase 3: bad rooms, rows and music are named by their path', () => {
+  const both = example(); both.rooms = [{ name: 'Den' }];
+  assert.ok(problems(both).some((p) => /^rooms: give either room/.test(p)));
+  const none = example(); delete none.room;
+  assert.ok(problems(none).some((p) => /^room: missing/.test(p)));
+  const dup = yaml('two-rooms-ha-music.yaml'); dup.rooms[1].name = 'Lounge';
+  assert.ok(problems(dup).some((p) => /^rooms\[1\]\.name: "Lounge" is the name of another room/.test(p)));
+  const noEnt = yaml('two-rooms-ha-music.yaml'); delete noEnt.rooms[1].music;
+  assert.ok(problems(noEnt).some((p) => /^rooms\[1\]\.music\.entity: missing/.test(p)));
+  const maPlayer = yaml('two-rooms-ha-music.yaml'); maPlayer.rooms[0].music = { player: 'lounge' };
+  assert.ok(problems(maPlayer).some((p) => /^music\.player: a Music Assistant id/.test(p)));
+  const lib = yaml('two-rooms-ha-music.yaml'); lib.home.rows.push('library');
+  assert.ok(problems(lib).some((p) => /^home\.rows\[4\]: "library" needs/.test(p)));
+  const twice = yaml('two-rooms-ha-music.yaml'); twice.home.rows.push('tv');
+  assert.ok(problems(twice).some((p) => /^home\.rows\[4\]: "tv" is listed twice/.test(p)));
+  const cams = yaml('minimal-lights.yaml'); cams.home = { rows: ['lights', 'cameras'] };
+  assert.ok(problems(cams).some((p) => /^home\.rows\[1\]: "cameras" needs/.test(p)));
+  const ch = yaml('minimal-lights.yaml'); ch.home = { ch: 'rooms' };
+  assert.ok(problems(ch).some((p) => /^home\.ch: "rooms" needs two rooms/.test(p)));
+  const icon = yaml('minimal-lights.yaml'); icon.scenes[0].icon = 'rocket';
+  assert.ok(problems(icon).some((p) => /^scenes\[0\]\.icon: .*glyph/.test(p)));
+  const route = yaml('minimal-lights.yaml'); route.tv = { routes: { nav: 'apple_tv' } };
+  assert.ok(problems(route).some((p) => /^tv\.routes\.nav: "apple_tv" needs an apple_tv section/.test(p)));
+  const step = yaml('minimal-lights.yaml');
+  step.house_scenes = [{ key: 'film', name: 'Film', steps: [{ do: 'music.resume' }] }];
+  assert.ok(problems(step).some((p) => /^house_scenes\[0\]\.steps\[0\]: "music\.resume" needs/.test(p)));
 });
 
-test('Settings: the screen: id settings, eight rows, starts on Dock, Reload and About act on the remote itself', () => {
-  const grid = (n, cols, x0, y0, w, h, gx, gy) => Array.from({ length: n }, (_, i) => ({ x: x0, y: y0 + i * (h + gy), w, h }));
-  const set = settingsScreen({ P: 16, TA: (id) => `TriggerAction('${id}')`, GO: (id, d = 1) => `ChangeScreen('${id}',${d})`, S: { stack: [{ name: 'settings', k: 2 }], theme: 'day' },
-    HOME: { homeRow: (y, w, g, name, state) => [`${g}:${name}:${state}`] }, nb: () => '', foot: (t) => `foot:${t}`, withNative: () => true, VOLKEYS: {}, grid, logger: () => {}, radioOn: () => true, radioSet: () => {} });
-  const d = set.screen;
-  assert.deepEqual([d.title, d.sid, d.parent[0], d.start, d.stops.length], ['Settings', 'settings', 'home', SETTINGS_START, 8]);
-  assert.equal(SETTINGS_ROWS[SETTINGS_START], 'dock', 'a stray OK on opening never reloads');
-  assert.equal(d.stops[0].ok, 'ReloadGUI()');
-  assert.equal(d.stops[7].ok, "ChangeScreen('systeminfo',1)");
-  assert.equal(d.stops[1].ok, "TriggerAction('zzset.ok.1')");
-  const last = set.rows[7];
-  assert.ok(last.y + last.h <= 660, 'all eight rows fit above the foot');
-  const els = d.live();
-  assert.equal(els.length, 9);
-  assert.ok(els.includes('playing:Brain radio:On'));
-  assert.match(els[8], /^foot:The radio link to the old brain/, 'the foot explains the focused row');
+test('remote.wifi (firmware v17): a name and ssid or ssid_env; passwords only by a WIFI_ variable, never a value', () => {
+  const ok = example();
+  ok.remote.wifi = [{ name: 'IoT', ssid_env: 'WIFI_TEST_SSID', password_env: 'WIFI_TEST_PASSWORD', address: '192.0.2.31' }, { name: 'Open', ssid: 'Made-Up-Open', open: true, address: '192.0.2.32' }];
+  const s = validate(ok);
+  assert.equal(s.remote.wifi[0].ssid, null); assert.equal(s.remote.wifi[1].open, true); assert.equal(s.remote.wifi[1].password_env, null);
+  assert.equal(validate(example()).remote.wifi, null);
+  const bad = (w) => { const r = example(); r.remote.wifi = [w]; return problems(r).join('\n'); };
+  assert.match(bad({ name: 'X', address: '192.0.2.31' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', ssid: 'a' }), /remote.wifi\[0\].address: missing/);
+  assert.match(bad({ name: 'X', ssid_env: 'WIFI_IOT', address: '192.0.2.31' }), /WIFI_\.\.\._SSID/);
+  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'WIFI_IOT_PASS', address: '192.0.2.31' }), /WIFI_\.\.\._PASSWORD/);
+  assert.equal(problems((() => { const r = example(); r.remote.wifi = [{ name: 'X', ssid_env: 'WIFI_SSID', password_env: 'WIFI_PASSWORD', address: '192.0.2.31' }]; return r; })()).length, 0);
+  assert.match(bad({ name: 'X', ssid: 'a', ssid_env: 'WIFI_A' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', ssid: 'a', password: 'made-up-pw-123' }), /password: unknown key/);
+  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'HA_TOKEN' }), /WIFI_\.\.\._PASSWORD/);
+  assert.match(bad({ name: 'X', ssid: 'a', open: true, password_env: 'WIFI_A' }), /open network has no password_env/);
+  assert.match(bad({ name: 'X', ssid: 'S'.repeat(33) }), /1 to 32/);
+  assert.match(bad({ name: 'X', ssid: 'a', address: '300.1.1.1' }), /IPv4/);
 });
 
-test('Settings: the gui_xml has our Settings (header, focus copies, keys, no stock buttons)', () => {
-  const xml = readFileSync(new URL('./snapshots/native-night-music/gui.xml', import.meta.url), 'utf8');
-  const start = /<screen type="Custom" id="settings"[^>]*>[\s\S]*?<\/screen>/.exec(xml)?.[0];
-  assert.ok(start, 'the start copy has the id settings');
-  assert.match(start, /onLoad="TriggerAction\('zzon\.settings\.1'\)"/);
-  assert.match(start, /text="Settings"/);
-  assert.match(start, /<screen id="zsettings_live"/);
-  assert.match(start, /<key id="HOME" onPress="[^"]*ChangeScreen\('zhome',-1\)"/);
-  assert.match(start, /<key id="BACK" onPress="[^"]*ChangeScreen\('zhome',-1\)"/);
-  assert.match(start, /<key id="POWER"/);
-  for (let i = 0; i < 8; i++) if (i !== SETTINGS_START) assert.match(xml, new RegExp(`id="zsettings-${i}"`));
-  assert.doesNotMatch(xml, /UPGRADE|BRAIN RADIO|DOCK AWAKE|zzfw\.dock/);
-  assert.equal((xml.match(/id="settings"/g) ?? []).length, 1, 'one screen settings: the brain\'s is not kept');
+test('remote.dock_screen (firmware v18): defaults, ranges, times, min not above max', () => {
+  const ok = example();
+  ok.remote.dock_screen = { enabled: true };
+  const d = validate(ok).remote.dock_screen;
+  assert.deepEqual(d, { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: false, night_start: '23:00', night_end: '06:30',
+    parts: ['music', 'atv', 'clock', 'weather'], weather: null, clock: '24h', date: 'long', camera: null, camera_as: 'part', camera_refresh_s: 120 });
+  const bad = (x) => { const r = example(); r.remote.dock_screen = x; return problems(r).join('\n'); };
+  assert.match(bad({ min: 80, max: 20 }), /min is above max/);
+  assert.match(bad({ max: 101 }), /0 to 100|to 100/);
+  assert.match(bad({ night_start: '24:00' }), /a time like 23:00/);
+  assert.match(bad({ brightness: 'auto' }), /not one of follow_room, fixed/);
 });
 
-test('Settings: Home Assistant\'s Dock mode sensor, and Status\'s "what is off" names the dock mode', () => {
-  assert.equal(ENTITIES.dock_mode.fmt('screen'), 'Screen');
-  assert.equal(ENTITIES.dock_mode.fmt(null), 'None');
-  const off = (dock, fw = 18) => whatsOff({ ha: { connected: true }, haConfigured: true, ma: { used: false }, atv: 'none', mqtt: { on: true }, live: null, words: {}, dock, fw }).filter((o) => o.what === 'Docked screen');
-  assert.equal(off({ enabled: true, mode: 'screen' }).length, 0);
-  assert.match(off({ enabled: true, mode: 'sleep' })[0].why, /dock mode is Sleep/);
-  assert.match(off({ enabled: false, mode: 'awake' })[0].why, /not enabled/);
+test('remote.live (the live picture\'s presets, 23 Dec): left out = null (live.js: smooth); a preset and knobs; bad values by path', () => {
+  assert.equal(validate(example()).remote.live, null);
+  const ok = example();
+  ok.remote.live = { preset: 'balanced', fps: 0.5, size: 'small' };
+  assert.deepEqual(validate(ok).remote.live, { preset: 'balanced', fps: 0.5, detail: null, size: 'small', poke_s: null, dma2d_gap: null });
+  ok.remote.live = { dma2d_gap: 8 };
+  assert.equal(validate(ok).remote.live.dma2d_gap, 8);
+  const bad = (x) => { const r = example(); r.remote.live = x; return problems(r).join('\n'); };
+  assert.match(bad({ preset: 'fast' }), /remote\.live\.preset.*not one of smooth, balanced, sharp, tiny/);
+  assert.match(bad({ fps: 30 }), /remote\.live\.fps/);
+  assert.match(bad({ size: 'huge' }), /remote\.live\.size/);
+  assert.match(bad({ detail: 'eighth' }), /remote\.live\.detail/);
+  assert.match(bad({ poke_s: -1 }), /remote\.live\.poke_s/);
+  assert.match(bad({ dma2d_gap: 256 }), /remote\.live\.dma2d_gap/);
+  assert.match(bad({ dma2d_gap: 2.5 }), /remote\.live\.dma2d_gap/);
+  assert.match(bad({ quality: 3 }), /quality: unknown key/);
 });
 
-test('Settings: buildOursGui drops the brain\'s Settings, About goes back to its row, appConfig follows the dock mode', () => {
-  const r = relCase('settings-gui');
-  assert.equal(r.crashed, undefined, r.crashed);
-  assert.equal(r.settingsIds, 1);
-  assert.equal(r.stock, false, 'no stock RELOAD / UPGRADE buttons');
-  assert.deepEqual([...new Set(r.aboutBack)].sort(), ['zhome', 'zsettings-7'], 'HOME home, BACK and the arrow to the About row');
-  assert.equal(r.aboutLoad, "TriggerAction('zzon.sys')");
-  assert.match(r.sleepApp, /powerSaveTimeout="30"/); assert.match(r.sleepApp, /dockLcdOff="1"/);
-  assert.match(r.awakeApp, /powerSaveTimeout="31"/); assert.match(r.awakeApp, /dockLcdOff="1"/);
-  assert.deepEqual([r.pend0, r.pend1, r.pend2, r.applied], [false, true, false, 'awake'], 'a choice waits for the next gui_xml');
-  assert.equal(r.fallbackAbout, true, 'a brain file without About: ours');
+test('23 Dec: heating and ha_sensors: defaults, the Home row, and bad values by path', () => {
+  const s = validate(example());
+  assert.equal(s.heating.zones.length, 3);
+  assert.equal(s.heating.step, null);
+  assert.deepEqual(s.ha_sensors, { enabled: true, prefix: 'neeo', discovery_prefix: 'homeassistant' });
+  // the example has five rows already: heating is left out of the default, as rooms is
+  assert.deepEqual(s.home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'cameras']);
+  const few = example(); delete few.cameras; delete few.doorbell;
+  assert.deepEqual(validate(few).home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'heating']);
+  // `heating: {}`: every climate entity Home Assistant has
+  const all = example(); all.heating = {};
+  assert.equal(validate(all).heating.zones, null);
+  const none = example(); delete none.heating; delete none.ha_sensors;
+  assert.equal(validate(none).heating, null);
+  assert.equal(validate(none).ha_sensors.enabled, true);
+  const bad = example();
+  bad.heating = { zones: [{ id: 'light.lounge' }, { id: 'climate.a' }, { id: 'climate.a' }], step: 9, modes: ['warm'] };
+  bad.ha_sensors = { enabled: 'yes', prefix: 'neeo/#' };
+  const p = problems(bad).join('\n');
+  for (const want of ['heating.zones[0].id', 'heating.step', 'heating.modes[0]', 'ha_sensors.enabled', 'ha_sensors.prefix']) assert.match(p, new RegExp(want.replace(/[.[\]]/g, '\\$&')), want);
+  const twice = example(); twice.heating = { zones: [{ id: 'climate.a' }, { id: 'climate.a' }] };
+  assert.match(problems(twice).join('\n'), /heating\.zones\[1\]\.id: "climate\.a" is listed twice/);
+  const row = example(); delete row.heating; row.home = { rows: ['tv', 'heating'] };
+  assert.match(problems(row).join('\n'), /home\.rows\[1\]: "heating" needs a heating section/);
+});
+
+test('scene steps: do ha only from the allow-list (with automation.trigger, button.press, input_button.press); events by name', async () => {
+  const { eventNames } = await import('../src/config.js');
+  const r = example();
+  r.house_scenes.push({ key: 'flow', name: 'Flow', steps: [
+    { do: 'ha', service: 'automation.trigger', entity: 'automation.made_up' }, { do: 'ha', service: 'button.press', entity: 'button.made_up' },
+    { do: 'ha', service: 'input_button.press', entity: ['input_button.a', 'input_button.b'] }, { do: 'event', name: 'film_night' }] },
+  { key: 'bell', name: 'Bell', event: 'bell_pressed' });
+  r.tv.keys.map.info = { event: 'info_key' };
+  assert.deepEqual(problems(r), []);
+  assert.deepEqual(eventNames(validate(r)).sort(), ['bell_pressed', 'film_night', 'info_key']);
+  const bad = example();
+  bad.house_scenes.push({ key: 'x', name: 'X', steps: [{ do: 'ha', service: 'shell_command.run', entity: 'shell_command.x' }, { do: 'ha', service: 'scene.turn_on' }, { do: 'event', name: 'Bad Name' }] },
+    { key: 'y', name: 'Y' });
+  bad.tv.keys.map.info = { event: 'ok_name', action: 'script.turn_on' };
+  const p = problems(bad), n = bad.house_scenes.length - 2;
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[0].service: "shell_command.run" is not one a scene may call`)), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[1].entity: expected an entity id`)), p.join('\n'));
+  assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[2].name: expected an event name`)), p.join('\n'));
+  assert.ok(p.some((x) => x === `house_scenes[${n + 1}]: give steps, an event or a screen`), p.join('\n'));
+  assert.ok(p.some((x) => /^tv\.keys\.map\.info\.action: unknown key/.test(x)), p.join('\n'));
 });
