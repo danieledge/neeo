@@ -41,8 +41,9 @@ const real = {
     domain === 'remote' ? inOrder(`ha:${entityOf(target)}`, () => ha.call(domain, service, data, target)) : ha.call(domain, service, data, target)),
   ma: (command, args = {}, timeoutMs) => timed(`ma ${command}`, maCall(command, args, timeoutMs)),
   bridge: (path, body) => inOrder('bridge', () => bridgePost(path, body)),
-  http: async (method, url, { timeoutMs = 10_000 } = {}) => {
-    const r = await fetch(url, { method, signal: AbortSignal.timeout(timeoutMs) });
+  // (23 Dec: body = a JSON body, ha-dash's POST /api/frame)
+  http: async (method, url, { timeoutMs = 10_000, body } = {}) => {
+    const r = await fetch(url, { method, signal: AbortSignal.timeout(timeoutMs), ...(body !== undefined ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     const text = await r.text();
     if (!r.ok) throw new Error(`${method} ${url.split('?')[0]} -> ${r.status}`);
     return text;

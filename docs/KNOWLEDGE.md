@@ -1532,6 +1532,11 @@ byte-identical to before (checked: `identity` for off, on and the v2 word set).
   POWER held: our own popup `zNight` instead of the brain's PowerOffConfirm (same form: full screen, locked, touch):
   **Night** (the Night scene, then Home), **Turn off the remote** (`PowerOff(0)`, as before), **Cancel**. brain.js
   puts the popupStyle right after the brain's own popups.
+  23 Dec: the buttons above Turn off the remote and Cancel are config `power_menu` (1 to 3, each a house scene or
+  steps of its own; `zzpw.b.<i>` -> controller `pwbtn:<i>`); left out, Night as above, the same XML. The owner's:
+  Dashboard / Art mode (input_select.frame_home_screen On / Off, the TV off, then `frame.update`: ha-dash POST
+  /api/frame starts its Frame uploader at once, else its timer does it within 2 min). A select_option step ends its
+  phase (a 0 ms delay after it), so the TV goes off only once the mode is set.
 - Checked dry only (every action to the dry hook; HA service calls and non-GET fetches fenced, none happened); not yet
   tried on the remote. To try: Home in the evening, ring test (Protect app), a scene, MUTE held, POWER held.
 

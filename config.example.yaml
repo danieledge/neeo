@@ -264,7 +264,7 @@ heating:
 #   discovery_prefix: homeassistant   # (optional, homeassistant) Home Assistant's discovery prefix
 
 # ── house scenes: one press, several things ─────────────────────────────────────────────────────────────────────────
-# Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Option words live in the file
+# Home's scene row (option word `scenes`) and POWER held (`smartkeys`: Night, or power_menu below). Option words live in the file
 # data/brain/ui-options (space separated, e.g. `native scenes smartkeys doorbell`); `native` needs patched firmware v2 or
 # later, and each word needs `native`. See the README, "Option words". The setup page warns when a scene is saved without them. Steps run in order:
 #   { do: lights, set: { light.x: 30, light.y: 0 } }      a level per light (0 = off)
@@ -272,8 +272,16 @@ heating:
 #   { do: ha, service: scene.turn_on, entity: scene.x }   one Home Assistant action, only of these: scene.turn_on,
 #                                                         script.turn_on, automation.trigger, button.press,
 #                                                         input_button.press, light.turn_on / turn_off,
-#                                                         switch.turn_on / turn_off, media_player.media_pause
-#                                                         (entity: one id or a list)
+#                                                         switch.turn_on / turn_off, media_player.media_pause,
+#                                                         input_select / select.select_option (entity: one id or a list)
+#   { do: ha, service: input_select.select_option, entity: input_select.x, option: "On" }
+#                                                         pick an option of a select (quote On / Off / Yes / No); one
+#                                                         entity of the service's own domain. The steps after it wait for it
+#   { do: frame.update, refresh: true }                   (the author's Samsung Frame, with tv.ha_dash_url or HA_DASH_URL)
+#                                                         ha-dash puts the Frame's dashboard or art up straight away
+#                                                         (POST /api/frame); refresh: true draws the dashboard again
+#                                                         first. Without ha-dash: skipped (ha-dash's own timer switches
+#                                                         it within 2 min). A failure is logged, never stops the scene
 #   { do: event, name: film_night }                       press an event: a device trigger of the remote in Home
 #                                                         Assistant ("NEEO Remote film_night pressed"), for its own
 #                                                         automations. Needs ha_sensors (MQTT); without it the log says so
@@ -323,6 +331,26 @@ house_scenes:
   #   icon: power
   #   event: bedtime
 home_scene_row: [movie, scene.lounge_bright, scene.lounge_cosy, evening]   # (optional, at most 4) keys or scene ids
+
+# ── POWER held (option word `smartkeys`) ────────────────────────────────────────────────────────────────────────────
+# (optional) Left out: Night (the house scene `night`), Turn off the remote, Cancel. Otherwise 1 to 3 buttons, in order,
+# above Turn off the remote and Cancel (which always stay): label (at most 24 characters), icon (a glyph, default
+# power), and either scene: a house_scenes key, or steps: of its own (the house scenes' steps above). Touch only.
+# Something Home Assistant does: a script, a button, a scene (each as a step of the allow-list), e.g.
+# power_menu:
+#   - { label: Night, icon: power, scene: night }
+#   - { label: Bedtime, icon: light, steps: [ { do: ha, service: script.turn_on, entity: script.bedtime } ] }
+#   - { label: TV off, icon: tv, steps: [ { do: ha, service: button.press, entity: button.tv_off }, { do: tv, on: false } ] }
+# A Samsung Frame: the TV off showing the dashboard or the art (the author's input_select.frame_home_screen):
+# power_menu:
+#   - label: Dashboard
+#     icon: apps
+#     steps:
+#       - { do: ha, service: input_select.select_option, entity: input_select.frame_mode, option: "On" }
+#       - { do: tv, on: false }
+#       - { do: frame.update, refresh: true }
+#   - { label: Art mode, icon: scene, steps: [ { do: ha, service: input_select.select_option, entity: input_select.frame_mode, option: "Off" }, { do: tv, on: false }, { do: frame.update } ] }
+#   - { label: Lights off, icon: light, steps: [ { do: ha, service: scene.turn_on, entity: scene.lounge_off } ] }
 
 # ── Home's keys (the designer, docs/DESIGNER.md) ────────────────────────────────────────────────────────────────────
 # (optional) Left out: every key does what it always did. A press is one of { builtin: all.pause } { screen: lights }

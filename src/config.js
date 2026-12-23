@@ -154,6 +154,12 @@ export const DOORBELL = {
 // One-press house scenes (Home's scene row, POWER held = Night with `smartkeys`). Steps run in order, each one a
 // controller call (controller.js housePlan / runHouseScene); config.example.yaml lists the step kinds.
 export const HOUSE_SCENES = S.house_scenes.map(compact);
+// 23 Dec: POWER held with `smartkeys` (ui.js powerPopup): 1 to 3 buttons above Turn off the remote and Cancel, each
+// { label, icon, scene } or { label, icon, steps }. Left out: today's Night ({ night: true }: the house scene `night`,
+// else the room's lights off), drawn as it always was.
+export const POWER_MENU = S.power_menu
+  ? S.power_menu.map((b) => compact({ label: b.label, icon: b.icon ?? 'power', scene: b.scene ?? undefined, steps: b.steps ?? undefined }))
+  : [{ label: 'Night', icon: 'power', night: true, ...(S.house_scenes.some((x) => x.key === 'night') ? { scene: 'night' } : {}) }];
 // Home's scene row with `scenes`: house scenes by key, or a lighting scene of SCENES by its id.
 export const HOME_SCENE_ROW = [...SR[0].home_scene_row];
 // 23 Dec (the designer, docs/DESIGNER.md): Home's own hardware keys, { <key>: { short, long } }, each one press action

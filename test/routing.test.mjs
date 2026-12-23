@@ -51,7 +51,8 @@ function phase1Config(file, dir) {
   delete c.home; // 23 Dec: Home's rows (a layout choice, no TV or light calls)
   if (c.remote) { delete c.remote.address; delete c.remote.wifi; delete c.remote.dock_screen; } // newer than Phase 1: the live camera's address (22 Dec), the Wi-Fi move and the docked screen (23 Dec)
   if (c.tv) { delete c.tv.keys; delete c.tv.routes; delete c.tv.entity; }
-  for (const s of c.house_scenes ?? []) s.steps = s.steps.filter((x) => x.do !== 'ir');
+  delete c.power_menu; // 23 Dec: POWER held's buttons (newer than Phase 1)
+  for (const s of c.house_scenes ?? []) s.steps = s.steps.filter((x) => x.do !== 'ir' && x.do !== 'frame.update' && !(x.do === 'ha' && /select_option$/.test(x.service))); // (23 Dec: newer steps)
   const out = path.join(dir, 'config.yaml');
   writeFileSync(out, stringify(c));
   return out;

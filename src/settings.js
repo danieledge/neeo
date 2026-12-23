@@ -84,7 +84,7 @@ function run(node, v, p, e) {
 }
 
 // ── the schema ───────────────────────────────────────────────────────
-const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'music.play', 'music.group', 'ir', 'event', 'delay', 'builtin'];
+const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'music.play', 'music.group', 'ir', 'event', 'delay', 'builtin', 'frame.update'];
 // 23 Dec (the designer): the Library's tiles, the Now playing buttons, the docked screen's parts, Music Assistant's search
 export const LIB_KINDS = ['recent', 'favourites', 'playlists', 'albums', 'artists', 'radios'];
 export const NP_BUTTONS = ['queue', 'library', 'speakers'];
@@ -111,10 +111,41 @@ export const HW_KEYS = { menu: 'sl', mute: 'sl', ch_up: 'sl', ch_down: 'sl', vol
 /** The Home Assistant actions a scene step ({ do: ha }) may call: an allow-list, never any service (controller.js runs
  *  only these). 23 Dec: automation.trigger, button.press and input_button.press, so a scene can start HA's own flows. */
 export const HA_STEP_SERVICES = ['scene.turn_on', 'script.turn_on', 'automation.trigger', 'button.press', 'input_button.press',
-  'light.turn_on', 'light.turn_off', 'switch.turn_on', 'switch.turn_off', 'media_player.media_pause'];
+  'light.turn_on', 'light.turn_off', 'switch.turn_on', 'switch.turn_off', 'media_player.media_pause',
+  'input_select.select_option', 'select.select_option'];
+/** 23 Dec (POWER held, the owner's Frame): the two select actions take one entity of their own domain and an `option`
+ *  (a step's `option:`, a key action's `data: { option }`), nothing else. Returns the problems in words. */
+export const SELECT_SERVICES = ['input_select.select_option', 'select.select_option'];
+export function selectProblems(service, entity, option) {
+  const out = [], dom = service.split('.')[0];
+  if (!(typeof entity === 'string' && new RegExp(`^${dom}\\.[a-z0-9_]+$`).test(entity))) out.push(['entity', `${service} takes one ${dom}. entity, got ${show(entity)}`]);
+  if (typeof option === 'boolean') out.push(['option', `${show(option)} read as true / false: quote it (option: "${option ? 'On' : 'Off'}")`]);
+  else if (!(typeof option === 'string' && option.trim()) && typeof option !== 'number') out.push(['option', `${service} needs the option to pick (one of the entity's options, e.g. "On"), got ${show(option)}`]);
+  return out;
+}
 /** An event's name (a Home Assistant device trigger of the remote, src/hasensors.js): lower case, digits, _. */
 const EVENT_RE = /^[a-z0-9_]{1,40}$/;
 const eventName = (doc) => str(doc, { pattern: EVENT_RE, hint: 'a name in lower case (letters, digits, _), at most 40' });
+/** One step of a house scene or a POWER-held button (controller.js stepsPlan runs it; config.example.yaml lists them). */
+const STEP = obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
+  open: true, check: (s, p, e) => {
+    if (s.do && !STEP_DOS.includes(s.do)) e.push(`${p}.do: ${show(s.do)} is not one of ${STEP_DOS.join(', ')}`);
+    if (s.do === 'ha' && !HA_STEP_SERVICES.includes(s.service)) e.push(`${p}.service: ${show(s.service)} is not one a scene may call (${HA_STEP_SERVICES.join(', ')})`);
+    const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
+    if (s.do === 'ha' && !(ent(s.entity) || (Array.isArray(s.entity) && s.entity.length && s.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(s.entity)}`);
+    // 23 Dec: input_select / select.select_option with its option (the Frame's dashboard or art); option goes with those only
+    if (s.do === 'ha' && SELECT_SERVICES.includes(s.service)) for (const [k, m] of selectProblems(s.service, s.entity, s.option)) e.push(`${p}.${k}: ${m}`);
+    if (s.option != null && !(s.do === 'ha' && SELECT_SERVICES.includes(s.service))) e.push(`${p}.option: only for ${SELECT_SERVICES.join(' / ')}`);
+    if (s.do === 'event' && !(typeof s.name === 'string' && EVENT_RE.test(s.name))) e.push(`${p}.name: expected an event name in lower case (letters, digits, _), got ${show(s.name)}`);
+    if (s.do === 'builtin' && !(s.name in BUILTINS)) e.push(`${p}.name: ${show(s.name)} is not one of ${Object.keys(BUILTINS).join(', ')}`);
+    if (s.do === 'music.play' && !(typeof s.uri === 'string' && /^[a-z_]+:\/\/\S+$/.test(s.uri))) e.push(`${p}.uri: expected a Music Assistant item uri (library://..., spotify://...), got ${show(s.uri)}`);
+    if (s.do === 'music.play' && s.shuffle != null && typeof s.shuffle !== 'boolean') e.push(`${p}.shuffle: expected true or false`);
+    if (s.do === 'music.group' && !(typeof s.name === 'string' && s.name)) e.push(`${p}.name: the group's name (music.groups)`);
+    // 23 Dec: frame.update asks ha-dash (tv.ha_dash_url) to put the Frame's dashboard or art up now; refresh: re-render it
+    if (s.refresh != null && !(s.do === 'frame.update' && typeof s.refresh === 'boolean')) e.push(`${p}.refresh: ${s.do === 'frame.update' ? 'expected true or false' : 'only for frame.update'}`);
+    if (s.do === 'delay' && !(Number.isInteger(s.ms) && s.ms >= 0 && s.ms <= 60_000)) e.push(`${p}.ms: expected a whole number of milliseconds from 0 to 60000, got ${show(s.ms)}`);
+  }
+});
 /** 23 Dec (the designer): what one press does. One of: { builtin }, { screen }, { scene } (a house scene's key),
  *  { event } (a Home Assistant device trigger of the remote), { action, entity, data } (an HA action of the allow-list). */
 const pressAction = (doc) => obj(doc, {
@@ -131,6 +162,7 @@ const pressAction = (doc) => obj(doc, {
     const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
     if (!(ent(a.entity) || (Array.isArray(a.entity) && a.entity.length && a.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(a.entity)}`);
     else if ((Array.isArray(a.entity) ? a.entity : [a.entity]).some((x) => x.split('.')[0] !== a.action.split('.')[0])) e.push(`${p}.entity: ${a.action} acts on ${a.action.split('.')[0]}. entities`);
+    if (SELECT_SERVICES.includes(a.action)) for (const [k, m] of selectProblems(a.action, a.entity, a.data?.option)) e.push(`${p}.${k === 'option' ? 'data.option' : k}: ${m}`);
   } else if (a.entity != null || a.data != null) e.push(`${p}: entity and data go with action`);
 } });
 // Phase 2: roles and providers (src/providers/). The remote's keys, by name (providers/keys.js has the same list).
@@ -390,21 +422,15 @@ export const SCHEMA = obj('the config', {
     on_error: optional(oneOf('when a step fails: continue (the rest runs) or stop (nothing after the next delay runs)', ['continue', 'stop']), null),
     // 23 Dec: event: a name pressed as a Home Assistant device trigger (with no steps, that is all the scene does)
     event: optional(eventName('a Home Assistant device trigger pressed with the scene (NEEO Remote <name> pressed)'), null),
-    steps: optional(list('the steps, in order', obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
-      open: true, check: (s, p, e) => {
-        if (s.do && !STEP_DOS.includes(s.do)) e.push(`${p}.do: ${show(s.do)} is not one of ${STEP_DOS.join(', ')}`);
-        if (s.do === 'ha' && !HA_STEP_SERVICES.includes(s.service)) e.push(`${p}.service: ${show(s.service)} is not one a scene may call (${HA_STEP_SERVICES.join(', ')})`);
-        const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
-        if (s.do === 'ha' && !(ent(s.entity) || (Array.isArray(s.entity) && s.entity.length && s.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(s.entity)}`);
-        if (s.do === 'event' && !(typeof s.name === 'string' && EVENT_RE.test(s.name))) e.push(`${p}.name: expected an event name in lower case (letters, digits, _), got ${show(s.name)}`);
-        if (s.do === 'builtin' && !(s.name in BUILTINS)) e.push(`${p}.name: ${show(s.name)} is not one of ${Object.keys(BUILTINS).join(', ')}`);
-        if (s.do === 'music.play' && !(typeof s.uri === 'string' && /^[a-z_]+:\/\/\S+$/.test(s.uri))) e.push(`${p}.uri: expected a Music Assistant item uri (library://..., spotify://...), got ${show(s.uri)}`);
-        if (s.do === 'music.play' && s.shuffle != null && typeof s.shuffle !== 'boolean') e.push(`${p}.shuffle: expected true or false`);
-        if (s.do === 'music.group' && !(typeof s.name === 'string' && s.name)) e.push(`${p}.name: the group's name (music.groups)`);
-        if (s.do === 'delay' && !(Number.isInteger(s.ms) && s.ms >= 0 && s.ms <= 60_000)) e.push(`${p}.ms: expected a whole number of milliseconds from 0 to 60000, got ${show(s.ms)}`);
-      }
-    })), [])
+    steps: optional(list('the steps, in order', STEP), [])
   }, { check: (sc, p, e) => { if (!sc.steps?.length && !sc.event && !sc.screen) e.push(`${p}: give steps, an event or a screen`); } })), []),
+  // 23 Dec (the owner: "replace the night button with two power buttons, Dashboard and Art Mode"): POWER held (option
+  // word `smartkeys`) shows these 1 to 3 buttons above Turn off the remote and Cancel, which always stay. Each runs a
+  // house scene (scene: its key) or steps of its own (the house scenes' steps). Left out: Night (house scene `night`).
+  power_menu: optional(list('POWER held (option word smartkeys): 1 to 3 buttons above Turn off the remote and Cancel', obj('a button', {
+    label: str('its label', { pattern: /^.{1,24}$/, hint: 'a label of at most 24 characters' }), icon: optional(glyph('its glyph (default power)'), null),
+    scene: optional(str('a house_scenes key it runs'), null), steps: optional(list('steps of its own, as a house scene\'s', STEP), null)
+  }, { check: (b, p, e) => { if ((b.scene == null) === (b.steps == null)) e.push(`${p}: give either scene (a house_scenes key) or steps`); else if (b.steps && !b.steps.length) e.push(`${p}.steps: at least one step`); } }), { min: 1, max: 3 }), null),
   // 23 Dec (the designer, docs/DESIGNER.md): a screen's own hardware keys. Phase 1: Home only. Per key short and / or
   // long, each one press action (pressAction). Keys left out keep what the server always did there.
   keys: optional(obj('the hardware keys of a screen (Home only for now): per key short and long', {
@@ -515,14 +541,20 @@ export function validate(raw, file) {
     } else if (out.rooms?.some((r) => r.music)) errs.push('music: missing (a room names a speaker; the music section says how music is played)');
     // house scenes: each step needs what it acts on
     const steps = { 'atv.app': [atv, 'an apple_tv section'], 'music.resume': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.pause.all': [!!out.music, 'a music section'], 'music.play': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.group': [ma, 'Music Assistant (providers.music music_assistant)'], tv: [hasTv, 'a TV (apple_tv, or tv with power_sensor, entity or keys)'] };
+    const stepsNeed = (list, at) => list.forEach((st, j) => {
+      if (st.do === 'ir' && !devs[st.device]) errs.push(`${at}[${j}].device: ${show(st.device)} is not in ir.devices`);
+      if (st.do === 'ir' && !st.command) errs.push(`${at}[${j}].command: missing (the IR device's command, e.g. power_on)`);
+      if (st.do === 'music.group' && ma && !out.music.groups.some((g) => g.name === st.name)) errs.push(`${at}[${j}].name: ${show(st.name)} is not in music.groups`);
+      if (steps[st.do] && !steps[st.do][0]) errs.push(`${at}[${j}]: "${st.do}" needs ${steps[st.do][1]}`);
+    });
     (out.house_scenes ?? []).forEach((sc, i) => {
       if (['atv', 'np', 'home'].includes(sc.screen) && !{ atv: hasTv, np: !!out.music, home: true }[sc.screen]) errs.push(`house_scenes[${i}].screen: ${show(sc.screen)} is a screen this house does not have`);
-      sc.steps.forEach((st, j) => {
-        if (st.do === 'ir' && !devs[st.device]) errs.push(`house_scenes[${i}].steps[${j}].device: ${show(st.device)} is not in ir.devices`);
-        if (st.do === 'ir' && !st.command) errs.push(`house_scenes[${i}].steps[${j}].command: missing (the IR device's command, e.g. power_on)`);
-        if (st.do === 'music.group' && ma && !out.music.groups.some((g) => g.name === st.name)) errs.push(`house_scenes[${i}].steps[${j}].name: ${show(st.name)} is not in music.groups`);
-        if (steps[st.do] && !steps[st.do][0]) errs.push(`house_scenes[${i}].steps[${j}]: "${st.do}" needs ${steps[st.do][1]}`);
-      });
+      stepsNeed(sc.steps, `house_scenes[${i}].steps`);
+    });
+    // POWER held: a button's scene must exist; its own steps need what they act on, as a scene's
+    (out.power_menu ?? []).forEach((b, i) => {
+      if (b.scene != null && !(out.house_scenes ?? []).some((s) => s.key === b.scene)) errs.push(`power_menu[${i}].scene: ${show(b.scene)} is not a house_scenes key (${(out.house_scenes ?? []).map((s) => s.key).join(', ') || 'there are none'})`);
+      if (b.steps) stepsNeed(b.steps, `power_menu[${i}].steps`);
     });
     // 23 Dec (the designer): the screens a house scene or a key opens must be this house's; a key's scene must exist;
     // a key's short / long only where Home leaves that press free (HW_KEYS)

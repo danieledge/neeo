@@ -457,6 +457,9 @@ Everything else is native text (3.3a) and glyphs of our own icon font. Icons are
 - **Night popup `zNight`** (`smartkeys`): full screen on the background colour, "Good night?" (Bricolage 28) and one
   line of what it does (Geist 15, ink1); Night 360 x 132 on the amber fill, then Turn off the remote and Cancel
   (360 x 104, surface2), glyph over label. Touch only, like the remote's own power question.
+  With `power_menu` (23 Dec): "Switch off?" (Bricolage 28, no line under it); each button on the amber fill as Night;
+  one is 360 x 132 where Night is; two are 360 x 120 at y186 / 320 (gap 14) and three 360 x 100 at y176 / 288 / 400;
+  Turn off the remote and Cancel follow on surface2 (96 high at y474 / 584 for two, 88 at y532 / 632 for three).
 
 ## 7. Imagery
 
@@ -650,7 +653,7 @@ Everything else is native text (3.3a) and glyphs of our own icon font. Icons are
 | Key | Everywhere | Exceptions |
 |---|---|---|
 | VOL+ / VOL− / MUTE | Living Room Sonos (music and TV sound). Held: repeats, throttled | **With `smartkeys` (round 16):** with no TV and no living room music, the downstairs speaker that plays; MUTE acts on release and **held pauses everything** |
-| POWER | short: TV on/off (8 s lock-out). Held 2 s: the remote's own power-off question; the release after it is ignored | **With `smartkeys`:** held asks our `zNight` popup: Night (scene) / Turn off the remote / Cancel |
+| POWER | short: TV on/off (8 s lock-out). Held 2 s: the remote's own power-off question; the release after it is ignored | **With `smartkeys`:** held asks our `zNight` popup: Night (scene), or the 1 to 3 buttons of `power_menu` / Turn off the remote / Cancel |
 | HOME | Home, way back emptied | none |
 | BACK | back to the screen you came from | Home: nothing. **TV contexts** (Home while the TV is on, Apple TV screen, Now playing showing the TV): the Apple TV's back |
 | Header back arrow | always screen back, also in TV contexts | |

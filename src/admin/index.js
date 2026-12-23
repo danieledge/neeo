@@ -157,7 +157,7 @@ export function createAdmin(deps) {
     return {
       file: c.file, format: c.format, text: c.text, config: c.raw, parseError: c.parseError, problems: c.raw ? checkConfig(c.raw) : [],
       effective: c.raw ? effectiveOf(compactConfig(c.raw)) : null, schema, pendingApply, hash: hashOf(c.text), supervised: !!deps.supervised,
-      look: { native: words.has('native'), scenes: words.has('native') && words.has('scenes') }
+      look: { native: words.has('native'), scenes: words.has('native') && words.has('scenes'), smartkeys: words.has('native') && words.has('smartkeys') }
     };
   }
   /** The config a POST names: { config } (the forms) or { text } (raw YAML); { raw, text } or an HttpError. */
@@ -216,7 +216,7 @@ export function createAdmin(deps) {
   const DESIGNER = {
     builtins: Object.fromEntries(Object.entries(BUILTINS).map(([k, [words]]) => [k, words])), screens: GO_SCREENS, hwKeys: HW_KEYS,
     haActions: HA_STEP_SERVICES, glyphs: GLYPHS.map(([n], i) => ({ name: n, cp: ICO_BASE + i })),
-    steps: ['lights', 'lights.off', 'ha', 'event', 'builtin', 'tv', 'atv.app', 'music.resume', 'music.play', 'music.group', 'music.pause.all', 'ir', 'delay'],
+    steps: ['lights', 'lights.off', 'ha', 'event', 'builtin', 'tv', 'atv.app', 'music.resume', 'music.play', 'music.group', 'music.pause.all', 'ir', 'delay', 'frame.update'],
     libKinds: LIB_KINDS, npButtons: NP_BUTTONS, dockParts: DOCK_PARTS, searchTypes: SEARCH_TYPES,
     rows: ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating']
   };
