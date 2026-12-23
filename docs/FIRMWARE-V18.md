@@ -74,10 +74,22 @@ The firmware keeps the screen on; what it shows is the server's screen `dock` (b
   the night window (`night_off`: the screen is dark then).
 - **Back.** On `dock`, a poll less than 20 s after the last (a key wakes the remote, or it is lifted: it polls at
   once) sends it to what matters now, as a pick-up: Now playing, the Apple TV screen, or Home. OK or CH go Home too.
-- **What it shows.** Music playing on the living room: its cover (352 x 352), title and artist / album, the time and
-  date small at the top; OK on the cover opens Now playing. Else the Apple TV playing: the same with the programme
-  and the app. Else the clock (HH:MM), the date and the weather (the first `weather.*` entity of Home Assistant:
-  "7°, partly cloudy"). Updates come with the dock polls, so the clock is at most about 31 s behind.
+- **What it shows.** Music playing on the living room: its cover (384 x 384), title, artist and album under it, the
+  time small above (a 256 x 76 picture); OK on the cover opens Now playing. Else the Apple TV playing: the same with
+  the programme art (448 x 252), the programme and the app. Else the clock, the date and the weather (the first
+  `weather.*` entity of Home Assistant). Updates come with the dock polls, so the clock is at most about 31 s behind.
+- **The look (23 Dec, later: the owner: "make it look nicer, remove the border").** A bedside clock, dark and calm. The screen
+  is `bare`: no header (no title, no back arrow) and no stops, so no focus frame; its one live area runs from under
+  the status bar to the foot (480 x 770). OK and CH+ / CH- are keys of the screen (Home); BACK goes Home too. The time
+  is a picture, Bricolage at 150 px (the native faces stop at 28), the colon in a muted amber and fixed in the middle
+  (12h: smaller, centred, with am / pm); the date natively under it (Geist 22); the weather a small picture: a Lucide
+  icon (amber for sun and clear skies), the temperature, the word ("Partly cloudy"). No foot. Each picture's page is
+  the theme's page colour cut to 5 bits a channel (as the Heating dial), so it sits flat on the native page.
+  A camera as a part: a 448 x 252 still under the weather; as the background: the still across the top (480 x 430),
+  its foot fading into the page, the clock, date and weather under it.
+- **Traffic.** One small picture a minute: the clock (448 x 140 at 2 bytes a pixel, under the 139 000 slot). The next
+  minute's picture is sent ahead at the dock polls (ui.js, `offer` once each), so at the minute it is set at once,
+  without a preload and a switch one poll later. The weather's picture changes only with the weather; the date is text.
 - **The doorbell** needs nothing new: its alert screen is pushed as always and, with v18, is seen on the dock
   without waking the remote. (Its live camera there would need the remote to poll faster than it does on the dock:
   left for later.)

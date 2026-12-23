@@ -256,5 +256,6 @@ async function start() {
 }
 document.fonts?.load?.('600 23px Geist').then(draw, () => {}); // the stand-in face, when there is no firmware font
 start();
-// tests and the console: the frame's operations
-window.neeoViewer = { V, frame: () => V.ops };
+// tests and the console: the frame's operations; go(id) opens a screen as a ChangeScreen would (the docked screen,
+// which only the server's jump opens: neeoViewer.go('zdock'))
+window.neeoViewer = { V, frame: () => V.ops, go: (id) => run(`ChangeScreen('${String(id).replace(/'/g, '')}',1)`, 'console') };

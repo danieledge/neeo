@@ -10,7 +10,11 @@ const MAP = {
   back: 'chevron-left', plus: 'plus', light: 'lightbulb', scene: 'sparkles', camera: 'video', clear: 'list-x',
   up: 'chevron-up', down: 'chevron-down', left: 'chevron-left', right: 'chevron-right', apps: 'layout-grid',
   refresh: 'refresh-cw', bell: 'bell', home: 'house',
-  sun: 'sun', thermometer: 'thermometer', flame: 'flame', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio'
+  sun: 'sun', thermometer: 'thermometer', flame: 'flame', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio',
+  // the weather (the docked screen): Home Assistant's conditions
+  'wx-sunny': 'sun', 'wx-clear-night': 'moon', 'wx-partlycloudy': 'cloud-sun', 'wx-partlycloudy-night': 'cloud-moon', 'wx-cloudy': 'cloudy',
+  'wx-fog': 'cloud-fog', 'wx-hail': 'cloud-hail', 'wx-lightning': 'cloud-lightning', 'wx-lightning-rainy': 'cloud-lightning', 'wx-pouring': 'cloud-rain-wind',
+  'wx-rainy': 'cloud-rain', 'wx-snowy': 'cloud-snow', 'wx-snowy-rainy': 'cloud-snow', 'wx-windy': 'wind', 'wx-windy-variant': 'wind', 'wx-exceptional': 'cloud-alert'
 };
 // Filled shapes for the transport glyphs (as the Car Thing draws play/pause), outline for the rest
 const FILLED = new Set(['play', 'pause', 'next', 'prev', 'fwd', 'rew']);
