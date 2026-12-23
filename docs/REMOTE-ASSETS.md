@@ -385,14 +385,14 @@ The owner asked for the proof of concept of option C. It is built, checked offli
 
 ### 10.5 Supervised flash (the owner present; nothing here has been done)
 
-Before: `cd ~/www/neeo && python3 tools/fw/rebuild_stock.py data/firmware/stock/*.bin && python3 tools/fw/verify_poc.py && npm test`, and the `?zzfwpatch=1` preview above. (`build_poc.py` rebuilds the image; run `verify_poc.py` after it or the server refuses the file.)
+Before: in the repo: `python3 tools/fw/rebuild_stock.py data/firmware/stock/*.bin && python3 tools/fw/verify_poc.py && npm test`, and the `?zzfwpatch=1` preview above. (`build_poc.py` rebuilds the image; run `verify_poc.py` after it or the server refuses the file.)
 
 1. Remote **on the dock**, well charged, and it stays there. Brain powered and on the network (the recovery path needs it).
 2. Optional: add the word `fwfont` to `data/brain/ui-options`.
 3. `tail -f data/brain/remote.log | grep -a -i 'FW-PATCH\|neeo.xml\|_release.bin\|guilogger'` in one window.
 4. `echo on > data/brain/fw-patch`.
 5. The remote asks for the manifest when it starts or reconnects (five times in the last two days). To make it ask: restart it (hold POWER, confirm power off, switch on again).
-6. Expected lines: `FW-PATCH neeo.xml for 172.24.20.123: checks passed … manifest with crc 0xe3ab125e`; then GETs of `neeo_release.bin` (`PATCHED app image`), `recovery_release.bin` and `bootloader_release.bin` (`the brain's stock file, compared byte for byte`); then nothing while it writes `/flash`, restarts and the bootloader installs the app ("Firmware update pending" on its screen); then a new start: `gui_xml`, the manifest again, **no further downloads**. The time is not known: the earlier study says "minutes"; the three downloads are 1.7 MB.
+6. Expected lines: `FW-PATCH neeo.xml for <the remote>: checks passed … manifest with crc 0xe3ab125e`; then GETs of `neeo_release.bin` (`PATCHED app image`), `recovery_release.bin` and `bootloader_release.bin` (`the brain's stock file, compared byte for byte`); then nothing while it writes `/flash`, restarts and the bootloader installs the app ("Firmware update pending" on its screen); then a new start: `gui_xml`, the manifest again, **no further downloads**. The time is not known: the earlier study says "minutes"; the three downloads are 1.7 MB.
 7. Good: it comes back to Home; with `fwfont`, hold HOME for the test screen; the back arrow and Settings icons look new.
 8. **Stop signs.** `FW-PATCH REFUSED`: nothing patched was sent; set the switch off and read the reason. The three downloads repeating after the restart: set the switch off (it then installs stock). `Programmed Recovery` / `Programmed Bootloader` in `data/brain/guilogger.log`, or "flashing images..." on the remote: **leave it on the dock, do not touch it** until it has restarted; this must not happen with stock files and would mean §10.2 was read wrongly.
 

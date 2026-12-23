@@ -274,10 +274,9 @@ has not been checked or changed from here. `live.js` logs "RTSP is off for its L
 does not have it.
 
 **The secrets.**
-- `UNIFI_PROTECT_USERNAME` and `UNIFI_PROTECT_PASSWORD` are already in Vaultwarden.
-- `UNIFI_PROTECT_FINGERPRINT` is new. It is the SHA-256 of the UDM-Pro's certificate. Add it to Vaultwarden and to
-  sync-secrets.
-- `UNIFI_PROTECT_URL` defaults to `https://172.24.1.1` in `tools/deploy-nas`.
+- `UNIFI_PROTECT_USERNAME` and `UNIFI_PROTECT_PASSWORD`: from the environment (the house's secret store).
+- `UNIFI_PROTECT_FINGERPRINT` is new. It is the SHA-256 of the Protect console's certificate; it goes in the same store.
+- `UNIFI_PROTECT_URL` comes from the environment or `tools/house.local` (`tools/deploy-nas`).
 - `tools/deploy-nas` writes all four to `neeo.env` only when the fingerprint is set.
 - The live picture needs the remote's fixed address in `data/config.yaml`, under `remote:`, as
-  `address: 172.24.20.123` (its UniFi DHCP reservation). `NEEO_REMOTE_IP` overrides it.
+  `address: <its DHCP reservation>`. `NEEO_REMOTE_IP` overrides it.

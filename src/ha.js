@@ -1,5 +1,5 @@
 // Home Assistant WebSocket client: keeps every state in memory, emits changes, calls services.
-// HA_URL / HA_TOKEN come from ~/.secrets (Vaultwarden "Home Assistant").
+// HA_URL / HA_TOKEN come from the environment.
 import { EventEmitter } from 'node:events';
 
 const HA_URL = (process.env.HA_URL ?? '').replace(/\/$/, '');

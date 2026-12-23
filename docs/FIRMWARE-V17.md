@@ -72,7 +72,7 @@ does not tick (no sleep, no ALS); the screen may still respond, but nothing reac
 
 - **Config** `remote.wifi`: a list of `{ name, ssid | ssid_env, password_env | open, address }`. `address` (the
   remote's reservation on that network) is required. `ssid_env` must be `WIFI_..._SSID` and `password_env`
-  `WIFI_..._PASSWORD` (e.g. `WIFI_IOT_SSID` / `WIFI_IOT_PASSWORD`, already in `~/.secrets`).
+  `WIFI_..._PASSWORD` (e.g. `WIFI_IOT_SSID` / `WIFI_IOT_PASSWORD`, set in the environment).
   A password value is not a config key at all. Without `password_env` the setup page asks for it once.
 - **Setup page**, Status > **Remote Wi-Fi** (shown only when fw-running is v17 or later): each network, a preview
   dialog (from, to, where the password comes from, the steps), a password field when needed, and "Move it". Then the

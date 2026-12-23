@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { learn, swapIds, _sonosIds, followSonosIds } from '../src/ma.js';
 followSonosIds(true);
 
-const R = 'RINCON_542A1BE8219A01400', PL = 'pl08970485c27a', PL2 = 'pl0000000000aa';
+const R = 'RINCON_000000000000001400', PL = 'pl0000000000bb', PL2 = 'pl0000000000aa';
 const lr = (id) => ({ player_id: id, provider: 'sonos', protocols: [{ protocol_id: R, domain: 'sonos' }, { protocol_id: 'ap542a1be8219a', domain: 'airplay' }] });
 
 test('a Sonos room with a random MA id is reached by its Sonos id, both ways', () => {

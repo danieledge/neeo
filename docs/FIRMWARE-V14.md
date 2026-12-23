@@ -199,7 +199,7 @@ nothing at its next start, and the way back is a re-pair through the brain. **Th
 ### 5.2 The design (v15)
 
 1. **Server.** A setup-page action "Remote Wi-Fi" reads `NEEO_REMOTE_WIFI_SSID` / `NEEO_REMOTE_WIFI_PASSWORD` from the
-   environment (Vaultwarden → `sync-secrets` → `~/.secrets.env` on the NAS), optionally with a brain/server IPv4. It
+   environment (the house's secret store, never the repo), optionally with a brain/server IPv4. It
    arms a one-shot offer for 10 minutes.
    - The next gui_xml **to the remote's known address only** (`isRemote`) carries a new element
      `<wifiMove ssid="…" pass="…" ipv4="…" token="…"/>`. It is never put in appConfig, never written to

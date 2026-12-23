@@ -249,8 +249,8 @@ export async function refreshTvExtra() {
   }
   const app = atvb.usable() ? atvb.atv.state.app?.id : ha.attr(APPLE_TV.media, 'app_id');
   if (app !== 'com.netflix.Netflix' && tvExtra.netflix) { tvExtra.netflix = null; netflixAt = 0; changed('atv', 'home'); }
-  // 20 Dec (the owner): off. The scraper takes the first profile with anything watched today (dates only), so a child's
-  // Paw Patrol showed while the owner watched something else; the app alone (icon, "Netflix") is never wrong
+  // 20 Dec (the owner): off. The scraper takes the first profile with anything watched today (dates only), so another
+  // profile's programme showed while the owner watched something else; the app alone (icon, "Netflix") is never wrong
   if (NETFLIX_GUESS && tvAwake() && app === 'com.netflix.Netflix' && Date.now() - netflixAt > 2 * 60_000) {
     netflixAt = Date.now();
     try { const j = await (await fetch(`${TV.haDash}/api/netflix/now-playing`, { signal: AbortSignal.timeout(30_000) })).json(); tvExtra.netflix = j.title ? j : null; changed('atv', 'home'); }

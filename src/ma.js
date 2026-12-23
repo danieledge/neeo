@@ -1,4 +1,4 @@
-// Music Assistant client: one persistent WebSocket, authed with MA_TOKEN (Vaultwarden "Music Assistant" -> sync-secrets).
+// Music Assistant client: one persistent WebSocket, authed with MA_TOKEN (from the environment).
 // Same approach as ha-dash src/lib/server/ma.ts. MA image URLs are proxied through our own /img route,
 // so the remote never needs to reach MA directly.
 
@@ -28,7 +28,7 @@ export const maUrl = MA_URL;
 // ── Sonos ids (22 Dec) ────────────────────────────────────────────────
 // The house config names Sonos rooms by their Sonos id (RINCON_...). Music Assistant 2.11 deletes the Living Room
 // player each time the Amp joins the soundbar (Movie) and makes a new one with a random id (pl + 12 hex) when it
-// leaves, so after the first Movie switch MA no longer knew RINCON_542A1BE8219A01400 and the remote said "Music is
+// leaves, so after the first Movie switch MA no longer knew the room's RINCON_ id and the remote said "Music is
 // offline". The new player still lists the Sonos id among its `protocols`, so this client learns which player owns
 // each Sonos id and translates at the boundary: Sonos id -> current player id going out (args), and back coming in
 // (results and events). The rest of the server only ever sees the config's ids. A player whose own id is the Sonos

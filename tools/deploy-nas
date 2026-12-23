@@ -51,7 +51,7 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
   [ -n "${NEEO_HA_DASH_URL:-}" ] && printf 'HA_DASH_URL=%s\n' "$NEEO_HA_DASH_URL"
   [ -n "${ATV_BRIDGE_URL:-}" ] && printf 'ATV_BRIDGE_URL=%s\n' "$ATV_BRIDGE_URL"
   printf 'NEEO_BUILD=%s\n' "$(git log -1 --format=%h)"   # the About screen's server version
-  [ -n "${NEEO_ADMIN_TOKEN:-}" ] && printf 'NEEO_ADMIN_TOKEN=%s\n' "$NEEO_ADMIN_TOKEN"   # the setup page (Vaultwarden: NEEO admin)
+  [ -n "${NEEO_ADMIN_TOKEN:-}" ] && printf 'NEEO_ADMIN_TOKEN=%s\n' "$NEEO_ADMIN_TOKEN"   # the setup page
   # v15's live camera picture (src/live.js): Protect's login, only with the console's certificate pinned (fail closed)
   if [ -n "${UNIFI_PROTECT_URL:-}" ] && [ -n "${UNIFI_PROTECT_USERNAME:-}" ] && [ -n "${UNIFI_PROTECT_PASSWORD:-}" ] && [ -n "${UNIFI_PROTECT_FINGERPRINT:-}" ]; then
     printf 'UNIFI_PROTECT_URL=%s\nUNIFI_PROTECT_USERNAME=%s\nUNIFI_PROTECT_PASSWORD=%s\nUNIFI_PROTECT_FINGERPRINT=%s\n' \

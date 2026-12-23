@@ -17,7 +17,7 @@
 //
 // Configuration: ha_sensors in the config (enabled, prefix, discovery_prefix); the broker and its login only from the
 // environment: MQTT_HOST (required, no default), MQTT_PORT (1883), MQTT_USERNAME / MQTT_PASSWORD (Z2M_USERNAME /
-// Z2M_PASSWORD still read, as ha-dash's; none = an anonymous broker). Without MQTT_HOST: off, one line in the log.
+// Z2M_PASSWORD still read: the Zigbee2MQTT login; none = an anonymous broker). Without MQTT_HOST: off, one line in the log.
 // It runs where the remote's traffic arrives: in the container (NODE_ENV=production), or wherever MQTT_HOST is set;
 // NEEO_HA_SENSORS=0 switches it off, NEEO_HA_SENSORS=1 on (it still needs MQTT_HOST). (A second machine that sees the
 // remote only while the first passes it on must leave MQTT_HOST out or set NEEO_HA_SENSORS=0: two publishers would

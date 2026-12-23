@@ -2,7 +2,7 @@
 
 Everything learned so far about bringing the owner's original NEEO remote and brain back as a living room controller for Home Assistant and Music Assistant. The README covers how to run the project; this file covers why it is built this way and the facts it depends on.
 
-> **For newcomers:** this is the author's log. Addresses, SSIDs, VLANs, users and file paths in it (for example sections 11 and 14) are his house, not defaults: use [SETUP.md](SETUP.md) to set up your own. (Owner decision pending: move the house specifics to a private file before the repo is made public.)
+> **For newcomers:** this is the author's log of one house. Its own addresses, SSIDs, VLANs, logins, paths and entity ids are kept out of the repo, in private house notes (`data/docs/HOUSE.md`, not published); where one mattered, the text says "see the private house notes". Nothing here is a default: use [SETUP.md](SETUP.md) to set up your own.
 
 Confidence labels:
 - **Verified:** tested here against the owner's own systems.
@@ -146,15 +146,15 @@ Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet se
 
 ## 7. Music Assistant facts (Verified 2026-12-13)
 
-- **Server:** MA **2.10.16**, schema 65, HA add-on, `MA_URL` = `http://172.24.20.159:8095`. WebSocket at `/ws`; the first frame is server info, then `auth` with `MA_TOKEN`. Events are pushed to every client: `player_updated`, `queue_updated`, `queue_items_updated`, and so on.
-- **Living room player:** the Sonos `RINCON_542A1BE8219A01400`. Its queue id is the same string. Family Room is `RINCON_542A1B51264001400`. There are also `universal_player` wrappers ("Living Room+", "Family Room+"); ignore them.
+- **Server:** MA **2.10.16**, schema 65, HA add-on, `MA_URL` = the add-on's address (the house's: see the private house notes). WebSocket at `/ws`; the first frame is server info, then `auth` with `MA_TOKEN`. Events are pushed to every client: `player_updated`, `queue_updated`, `queue_items_updated`, and so on.
+- **Living room player:** a Sonos, named by its `RINCON_…` id (the house's ids: see the private house notes). Its queue id is the same string. There are also `universal_player` wrappers ("Living Room+", "Family Room+"); ignore them.
 - **The Living Room id changes after Movie mode (22 Dec, Verified).** MA 2.11 deletes the Amp's player when
   sonos-mode bonds it to the soundbar as rears, and re-creates it as a random `pl…` id when it leaves; `players/get
-  RINCON_542A1BE8219A01400` then returns null and the remote said "Music is offline". The new player still lists the
+  RINCON_…` (its old id) then returns null and the remote said "Music is offline". The new player still lists the
   Sonos id in its `protocols` (domain `sonos`). `music.sonos_ids: true` (setup page, Speakers; off by default) makes
   `src/ma.js` learn Sonos id -> player id and translate at the boundary, so the config keeps the RINCON ids.
-- **MA lost every Sonos at 20:00 on 22 Dec**; the ha-dash session set MA's Sonos provider to manual IP addresses for
-  the seven speakers and restarted the add-on (homelab side).
+- **MA lost every Sonos at 20:00 on 22 Dec**; the fix was MA's Sonos provider set to manual IP addresses for the
+  speakers and the add-on restarted (outside this project).
 - **Player fields used:** `playback_state`/`state`, `volume_level` (0–100), `volume_muted`, `elapsed_time` and `elapsed_time_last_updated` (epoch seconds), `active_source` (`tv`, `line_in`, `airplay`, `spotify`, or the player id for an MA queue), `source_list`, `group_members`, `can_group_with`, `synced_to`.
 - **`current_media` fields used:** `title`, `artist`, `album`, `image_url`, `duration`, `queue_item_id`, and **`palette`** (`background_dark` and others; used to tint the Now Playing screen).
 - **Commands confirmed:**
@@ -176,21 +176,12 @@ Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet se
 
 ## 8. Home Assistant entities for the living room (Verified 2026-12-13)
 
-| What | Entity |
-|---|---|
-| Apple TV | `media_player.living_room_appletv` (`source_list` = 37 apps), `remote.living_room_appletv` (pyatv `send_command`: up/down/left/right/select/menu/home/home_hold/top_menu/play_pause/skip_forward/skip_backward/…) |
-| Sonos (HA side) | `media_player.living_room`, with MA twin `media_player.living_room_ma` (the project talks to MA directly instead) |
-| TV | `media_player.samsung_frame_tv_2` / `remote.samsung_frame_tv_2` |
-| Lights | `light.living_room_ceiling` (Lounge, group), `light.living_room_lamps` (group), `light.lamps_and_ambience`, `light.living_room_dinning_table`, `light.living_room_cove_light` (on/off only), `light.main_skylight`, `light.kitchen`, `light.living_room_christmas_tree` |
-| Scenes | `scene.lounge_relax`, `scene.lounge_bright`, `scene.lounge_concentrate`, `scene.sofa_lights_relax`, `scene.downstairs_evening_mode` |
-| Doorbell | `event.g4_doorbell_pro_doorbell` (state is the ISO time of the last ring), `binary_sensor.g4_doorbell_pro_person_detected`, `camera.g4_doorbell_pro_high_resolution_channel` (1600×1200) |
-| Cameras | `camera.porch_medium`, `camera.front_medium`, `camera.garden_medium`, `camera.garage_medium`, `camera.bedroom_cam` |
-
-`remote.living_room` is an old Harmony hub with activities and is not used.
+The house's entity ids (Apple TV, Sonos, TV, lights, scenes, doorbell, cameras) are in the private house notes; this
+project reads them from `data/config.yaml` (`config.example.yaml` shows the shape).
 
 ## 8a. Apple TV control (2026-12-13)
 
-**Primary route: ha-dash's native bridge, not HA.** The bridge is `ha-dash/tools/appletv/atv_bridge.py`: pyatv over the Companion and AirPlay protocols, paired with the credentials from Vaultwarden "Apple TV — ha-dash". It runs as the system unit `appletv-bridge` on **prod CT 122, 172.24.1.34:5181** (moved from this dev box's 127.0.0.1:5181 on 2026-12-15; until 2026-12-16 this server still pointed at the old address, so every Apple TV key and the TV power fell back to HA, slowly, and TV power-on failed: the Frame said "wait a moment" and went back to art). Override with `ATV_BRIDGE_URL`. The Apple TV 4K is at 172.24.1.225.
+**Primary route: ha-dash's native bridge, not HA.** The bridge is `ha-dash/tools/appletv/atv_bridge.py`: pyatv over the Companion and AirPlay protocols, paired with the Apple TV's credentials (from the environment, never the repo). It runs as a system unit `appletv-bridge` on another host, port 5181 (moved off the dev box on 2026-12-15; until 2026-12-16 this server still pointed at the old address, so every Apple TV key and the TV power fell back to HA, slowly, and TV power-on failed: the Frame said "wait a moment" and went back to art). Set with `ATV_BRIDGE_URL` (the house's addresses: see the private house notes).
 
 | Endpoint | Use in the NEEO server (`src/atv.js`) |
 |---|---|
@@ -205,7 +196,7 @@ Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet se
 - **App icons:** iTunes lookup by bundle id, the same as ha-dash `/api/appicon`. Cached in `data/atv-icons.json`. Covers come from `*.mzstatic.com`, which the image route allows.
 - **Fallback when the bridge is down:** HA's `remote.living_room_appletv` `send_command` (pyatv command names; `home_hold` for Control Centre) and `media_player.select_source` by app **name** (HA's `source_list`).
 - **Bridge problem seen 2026-12-13:** `/apps` fails with `Command FetchLaunchableApplicationsEvent failed`, although the bridge is connected (connected since 2026-12-06). So launch by id is unavailable, and the Apps screen falls back to HA app names and generated tiles. The likely fix is `sudo systemctl restart appletv-bridge`; if that doesn't work, re-pair with `ha-dash/tools/appletv/pair.sh`. This belongs to ha-dash and was not changed from this project.
-- **If the NEEO server moves to prod-apps,** the bridge is only on the dev box's localhost. Either keep this server on the dev box or set `ATV_BRIDGE_URL` and expose the bridge.
+- **If the NEEO server moves to another host,** the bridge is only on the dev box's localhost. Either keep this server on the dev box or set `ATV_BRIDGE_URL` and expose the bridge.
 - **Key mapping on the Apple TV screen:**
   - d-pad and OK go to the Apple TV, and holding them sends a long press.
   - BACK sends Menu; MENU sends Home; holding Home opens Control Centre.
@@ -215,16 +206,16 @@ Documented by the custom-brain project's `docs/GUI_XML.md`. **We have not yet se
 ### Is the TV on? (researched in ha-dash, 2026-12-13)
 
 **How ha-dash does it:**
-- **Never trust the Frame's own entities.** `media_player.samsung_frame_tv(_2)` reads "on" while the Frame shows art. `$lib/ha/playing.ts` `isTvAwake()` uses the **Apple TV's** state for the living room instead: CEC ties the Frame to it. For the bedroom it uses a watt sensor at ≥ 20 W, because an Android TV box stays "on".
+- **Never trust the Frame's own entities.** The Frame's own `media_player` reads "on" while the Frame shows art. `$lib/ha/playing.ts` `isTvAwake()` uses the **Apple TV's** state for the living room instead: CEC ties the Frame to it. For the bedroom it uses a watt sensor at ≥ 20 W, because an Android TV box stays "on".
 - **Turning the TV off = sleeping the Apple TV** (`RoomTv.svelte`). CEC turns the Frame off with it, and there is no separate Frame command.
 - **AirPlay ghosts.** A Sonos whose source is AirPlay while the TV is off is ignored. It keeps the last programme and reads "playing".
 - **Unreliable apps.** In `$lib/tvApps.ts` `UNRELIABLE_NOW_PLAYING` (Netflix), the title, series and art are stale leftovers, so it shows the app name and icon instead. For Netflix it uses `/api/netflix/now-playing`, a scraper of the account's watch history (today's title only).
 - **Fallback title.** When the Apple TV has no title, the Sonos's AirPlay metadata is used.
 - **Watchdog for a stale HA integration.** `package_appletv_watchdog.yaml` reloads the Apple TV integration when the Sonos has AirPlayed for 2 minutes while the Apple TV reads off.
-- **Frame caption while off.** `input_select.frame_home_screen` (Auto = dashboard 05:00–10:00, On, Off), plus `/api/frame` for the current painting ("Showing artwork · Copper Eclipse").
+- **Frame caption while off.** An `input_select` (Auto = dashboard 05:00–10:00, On, Off), plus `/api/frame` for the current painting ("Showing artwork · Copper Eclipse").
 
 **What this project does (one step further):**
-- On/off comes from the AV socket meter `sensor.living_room_av_power_power`. It feeds the whole stack: Frame, Apple TV, Sonos Arc and Hue hub.
+- On/off comes from the AV socket's power meter (an HA sensor; the house's: private house notes). It feeds the whole stack: Frame, Apple TV, Sonos Arc and Hue hub.
 - One week of readings (06–13 Dec) falls into three clear bands:
 
   | Socket reading | Meaning | Hours that week |
@@ -328,11 +319,11 @@ The remote has a physical d-pad and OK, so no screen draws on-screen arrows. One
 
 ## 8e. The real brain, first look (2026-12-13)
 
-Plugged in on 2026-12-13. Both devices joined Wi-Fi `BTWholeHome-KF6` on the IoT VLAN 20 by themselves, so the remote's stored Wi-Fi details still work.
+Plugged in on 2026-12-13. Both devices joined the house's IoT Wi-Fi (its own VLAN) by themselves, so the remote's stored Wi-Fi details still work.
 
 | | Brain | Remote |
 |---|---|---|
-| IP | 172.24.20.103 (DHCP, no reservation yet) | 172.24.20.123 |
+| IP | DHCP on the IoT VLAN (no reservation yet) | DHCP on the IoT VLAN |
 | Hostname | `NEEO-xxxxxxxx` | `TR2-NEEO-xxxxxxxxxxx` |
 | MAC | 5c:f3:70:xx:xx:xx | 88:4a:ea:xx:xx:xx (TI CC3100) |
 
@@ -351,8 +342,8 @@ Plugged in on 2026-12-13. Both devices joined Wi-Fi `BTWholeHome-KF6` on the IoT
   - 16-byte header, little-endian: magic `4ZL\0`, width u16, height u16, raw size u32 (= w×h×4), u32 `1`.
   - Then one **LZ4 block** that decodes to w×h pixels in **B, G, R, A** order with straight (not premultiplied) alpha. The brain also adds light ordered dithering.
   - Tested by having the brain convert a red/green/half-transparent-blue PNG served from the dev box: red came back `00 00 ff ff`, the blue `ff 0a 0a 80`. This also proved the IoT VLAN can reach the dev box.
-- **Redirect done (2026-12-13).** Both devices have UniFi DHCP reservations ("Living Room - NEEO Brain" .103, "Living Room - NEEO Remote" .123). `overrideBrainHost/172.24.1.62` was sent to the brain. `src/brain.js` listens on :3000 and UDP :3201, logs every request to `data/brain/remote.log` (airkey hidden) and relays it to the real brain.
-  - **To undo:** `curl http://172.24.20.103:3000/projects/home/tr2/overrideBrainHost/172.24.20.103`, then restart the remote.
+- **Redirect done (2026-12-13).** Both devices have DHCP reservations (addresses: see the private house notes). `overrideBrainHost/<dev box>` was sent to the brain. `src/brain.js` listens on :3000 and UDP :3201, logs every request to `data/brain/remote.log` (airkey hidden) and relays it to the real brain.
+  - **To undo:** `curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<brain>`, then restart the remote.
 - **The remote's start-up over Wi-Fi (Verified 2026-12-13, through the relay):**
   1. `GET /projects/home/tr2/gui_xml`. Request headers are only `Host` and `Accept-Encoding: gzip`, over HTTP/1.1.
   2. `GET /projects/checkAirkey?airkey=…`, answered `OK`.
@@ -360,7 +351,7 @@ Plugged in on 2026-12-13. Both devices joined Wi-Fi `BTWholeHome-KF6` on the IoT
   4. `GET /projects/home/tr2/gui_xml?serial=…&appversion=0.53.8&recversion=1.1.14&blversion=0.0.1&hwversion=1`, then `guidata_xml` twice.
   5. The images on the start screens, in the 4ZL format.
   6. `POST /guilogger/tr2/info`: the remote's own log, plain text, about 900 bytes.
-- **First test screen, 2026-12-13 19:41 (failed, cause not certain).** In test mode the remote fetched our `gui_xml` (the brain's file plus a `neeotest` screen set as `startScreenId`, with `backgroundColor` on a Custom screen and a 440×180 image sent as an uncompressed literal-only LZ4 block, 318 KB). It never asked for the image. It showed the charging screen (battery was low) and rebooted. After that it made **no** request to our server at all (not even after re-sending `overrideBrainHost` and "try again"), although it was on Wi-Fi and ping works both ways between the IoT VLAN and the dev box. Recovery: undo the override (`overrideBrainHost/172.24.20.103`), then "change brain" → pair (radio, next to the brain): it loaded the old interface from the brain directly.
+- **First test screen, 2026-12-13 19:41 (failed, cause not certain).** In test mode the remote fetched our `gui_xml` (the brain's file plus a `neeotest` screen set as `startScreenId`, with `backgroundColor` on a Custom screen and a 440×180 image sent as an uncompressed literal-only LZ4 block, 318 KB). It never asked for the image. It showed the charging screen (battery was low) and rebooted. After that it made **no** request to our server at all (not even after re-sending `overrideBrainHost` and "try again"), although it was on Wi-Fi and ping works both ways between the IoT VLAN and the dev box. Recovery: undo the override (`overrideBrainHost/<brain>`), then "change brain" → pair (radio, next to the brain): it loaded the old interface from the brain directly.
   - Next attempt should: charge the remote first; leave `startScreenId` alone and reach the test screen from a button; use a small, properly LZ4-compressed image (the brain's are ≤ ~2 KB); avoid attributes the brain's own Custom screens don't use.
   - **Cause found (Fable agent, 2026-12-13):** a firmware 0.53.8 bug, not HTTP. The remote posts its crash log to `POST /guilogger/tr2/exception` on the next good boot (saved in `data/brain/guilogger.log`): `BuildGUI … EXCEPTION: 5 … pc=0x0815176e`. Disassembly of `neeo_release.bin` shows a `<button image=…>` **without a non-empty `placeholderText`** leaves its placeholder label null, then sets text on it. **Rule: every image button needs `placeholderText="…"` (non-empty) and `placeholderTextColor`.** gzip + `Content-Length` (not chunked) is fine; non-numeric screen ids are fine.
 - **First working custom screen, 2026-12-13 21:08 (Verified).** With `placeholderText` added, Settings → Reload loaded our `gui_xml`, the TEST button and `neeotest` showed, the remote fetched `/neeo/img/hello/300/120` (our LZ4 4ZL, 10 KB, 300×120) and drew it. PRESS ME, OK and MENU arrived as UDP datagrams on :3201 (`"zzpress"`, `"zzok"`, `"zzmenu"`) about a second after each press.
@@ -399,8 +390,8 @@ Screens, images, key presses and live updates now go remote ↔ our server over 
   - **Radio push without SSH (second Fable review, 2026-12-13):** the stock brain has `GET /projects/home/tr2/testpushaction?callback=…`, which sends a radio `<pushAction>` to the paired remote. The callback must contain `ChangeScreen('<digits>',1)` (or `,-1)`); the regex is not anchored. Probing with an invalid callback answers `{"success":true}` and sends nothing. **Planned use:** a doorbell screen with a numeric id whose `onLoad` sends a `TriggerAction`; that command makes the remote pull guidata at +0.5/2.5/7.5 s. Untested on the remote.
   - **The stock brain's own pushes** (`cp6.js`, public in github.com/Ton-O/MetaBrain): zlib, CoAP :5683, at most 980 B compressed, ASCII. It pushes `<element>` for live values, `pushAction ChangeScreen` when a recipe starts from the app, and `<updateGui/>` on project changes. Pushes are accepted even with `neeolink="false"`.
   - **Sleep is STM32 STOP mode,** woken only by the accelerometer (EXTI 8) or the keypad (EXTI 14). The JN5168 sits on a UART and cannot wake it, so a sleeping remote is unreachable (confirmed by a second disassembly). **Docked ≠ asleep (inferred):** on the charger only the LCD turns off, so it should keep polling and accept pushes. To test: watch for ~31 s polls while docked.
-  - **Our brain is rooted (re-flashed 2026-12-13, Verified).** DustBuilder job j6b1f140e4dc82 (image `neeo_firmware_0.53.9-20180424-02ae61b-0810-163048_emmc.img`, same version as before). **Login: `ssh -i ~/.ssh/neeo_brain neeo@172.24.20.103`**, user `neeo` in group wheel with passwordless `sudo`. Key in Vaultwarden "SSH key - NEEO Brain" (the 2020/2021 keys were lost). Settings, Wi-Fi IP .103 and pairing survived; the projectId changed again (always pass it through). The brain runs Node v8.11.2; `/` is 2 GB (622 MB used); `/steady` (488 MB) persists.
-    - **How it was flashed:** network cable plugged in; power off; hold the top button while powering on until the LED blinks red; the recovery web UI appears on the wired DHCP IP (it was 172.24.20.108). Then `GET /checkforfirmware?server=<job dir URL>`, `/downloadfirmware?server=…`, `/installfirmware?server=…` (progress: `GET /getstatus`). About 7 min in total; it reboots by itself. With the cable still in, the brain reports `ip` 172.24.20.109 (wired) and `wlanip` .103.
+  - **Our brain is rooted (re-flashed 2026-12-13, Verified).** A DustBuilder job (image `neeo_firmware_0.53.9-20180424-02ae61b-0810-163048_emmc.img`, same version as before). **Login over SSH** with the key the build was made for, as a user in group wheel with passwordless `sudo` (user, key and address: see the private house notes). Settings, the Wi-Fi address and pairing survived; the projectId changed again (always pass it through). The brain runs Node v8.11.2; `/` is 2 GB (622 MB used); `/steady` (488 MB) persists.
+    - **How it was flashed:** network cable plugged in; power off; hold the top button while powering on until the LED blinks red; the recovery web UI appears on the wired DHCP address. Then `GET /checkforfirmware?server=<job dir URL>`, `/downloadfirmware?server=…`, `/installfirmware?server=…` (progress: `GET /getstatus`). About 7 min in total; it reboots by itself. With the cable still in, the brain reports `ip` (wired) and `wlanip` (Wi-Fi) apart.
   - **Faster updates without the brain (to test):** after a Wi-Fi command the firmware pulls guidata at +0.5, +2.5 and +7.5 s. A guidata `<pushAction actionID="N" callback="TriggerAction('zzpoke')"/>` with a new `N` every ~2 s should make an awake remote poll every ~2 s instead of 31 s. The idle timer is reset only by keys and touch, so sleep should be unaffected (inferred).
   - **Possibly** wake on pick-up. Not confirmed.
 - **Could do, with work:**
@@ -1440,7 +1431,7 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 
 **v2 (2026-12-15, built and verified, not served):** `data/firmware/v2/` (crc `0xce2af7cf`): discs as two fonts (`disc` 72 rows, `disc104` 104 rows; an icon element must be at least as high as its font's rows, DrawIco `0x0811fdac`), app logo fonts `logo28` / `logo58` (`#e300`…`#e307`). `data/brain/fw-patch` = `v2` serves it (after a server restart); install is the bootloader menu OK again. Details: `REMOTE-ASSETS.md` §10.9.
 
-## 9. What was built (`/home/daniel/www/neeo`)
+## 9. What was built
 
 - **Architecture:** a Node 22 server, with no framework, plus sharp.
   - **Engine** (`controller.js`): MA and HA state, plus all actions as strings.
@@ -1468,7 +1459,7 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 2. Using the real file, map our fonts, icons, key codes and status-bar height; write `src/guixml.js`.
 3. Add the brain-emulation endpoints and mDNS. Then try `overrideBrainHost` first (keeping the brain on), and later try running with the brain unplugged, taking over its IP or hostname.
 4. Measure when the remote re-pulls. Decide whether pull-only is acceptable or whether a rooted-brain push sender is needed.
-5. Make it a systemd user service; consider moving it to prod-apps.
+5. Make it a systemd user service; consider moving it to another host.
 
 ## Sources
 - [sbaechler/neeo-custom-brain](https://github.com/sbaechler/neeo-custom-brain): `docs/HARDWARE.md`, `docs/GUI_XML.md`, `docs/BRAIN_CA_UPDATE.md`, `server.ts` (commits up to 2026-12-07).
@@ -1480,7 +1471,7 @@ Full account: `docs/REMOTE-ASSETS.md` §10. In short:
 
 **Field result, 2026-12-15 (supersedes the install steps above where they differ).** The same-version manifest path does NOT install the app: CheckIntegrity (0x081083b4) cksums the files in `/flash` (`/flash/image`, `/flash/recovery`, `/flash/bootloader`), not the running code. With `fw-patch` on, the remote downloaded the patched app to `/flash/image` at 20:06 and then stopped (recovery version and bootloader CRC matched, so no flashing, no flag, no restart). The bootloader installs `/flash/image` only on (a) the update-pending flag at backup SRAM 0x40024000, set only by the app's `Upgrade` path when the manifest VERSION differs, (b) a CRC-bad installed app, or (c) the bootloader menu's OK key. **Working install procedure (done 20:28 UTC, remote docked, 87 %):** hold POWER 15 s until off, press POWER + MUTE together, "NEEO Bootloader" menu, press OK (never MENU). It reinstalled the patched app from `/flash/image`; the Home header `#e06d` then showed the Lucide cog. **Revert:** `echo off > data/brain/fw-patch`, restart the remote (it re-downloads stock into `/flash`, nothing flashed), then the same POWER + MUTE, OK sequence installs stock. `blversion=0.0.1` in the remote's requests is an app/bootloader version-field mismatch (app reads 0x418, bootloader writes 0x41a), not meaningful. The real brain's manifest over the radio may also restore stock in `/flash/image` by itself (harmless until the next OK).
 
-**2026-12-16, v2 installed (the owner confirmed: Apps logos visible).** fw-patch `v2` (crc 0xce2af7cf). Sequence: switch to v2, restart the remote on the dock (it downloads all three files, gate passed, then "reconnecting"), bootloader menu OK ("starting upgrade process"), back up in about a minute. The two restarts within two minutes tripped the crash guard, which set `data/brain/mode` to `relay` and served the stock interface; set back to `ours` and Reload. ui-options now `warmup icons shapes jpeg rgb3 native overtext applogos`. Same day: the server still pointed at the old Apple TV bridge address (127.0.0.1:5181) after the bridge moved to prod (172.24.1.34:5181), so TV power-on failed ("wait a moment", back to art); fixed in src/atv.js.
+**2026-12-16, v2 installed (the owner confirmed: Apps logos visible).** fw-patch `v2` (crc 0xce2af7cf). Sequence: switch to v2, restart the remote on the dock (it downloads all three files, gate passed, then "reconnecting"), bootloader menu OK ("starting upgrade process"), back up in about a minute. The two restarts within two minutes tripped the crash guard, which set `data/brain/mode` to `relay` and served the stock interface; set back to `ours` and Reload. ui-options now `warmup icons shapes jpeg rgb3 native overtext applogos`. Same day: the server still pointed at the old Apple TV bridge address (127.0.0.1:5181) after the bridge moved to another host, so TV power-on failed ("wait a moment", back to art); fixed in src/atv.js.
 
 **2026-12-16, v3 built and verified, not served.** `data/firmware/v3/` (crc `0x3b1613b5`) = v2 + five code patches: picture pacing 300 → 20 ms (P1), guidata poll queue every 400 ms tick (P2a), first poll after a key at +200 ms (P3), no 1 s sleep after a good brain ping on reconnect (P5), reconnect wait in 50 ms steps (P6). ROMFS and version are v2's. The firmware gate (`src/fwpatch.js`) now allows code differences, but only at the five sites pinned in `CODE_PATCHES.v3`. `tools/fw/build_v3.py`, `verify_v3.py` (23/23), `npm test` 22/22. Install: fw-patch `v3`, restart the server, restart the remote on the dock, then bootloader menu (POWER 15 s, POWER + MUTE, OK). Revert: fw-patch `v2` and the same steps. Details and the research behind it: `FIRMWARE-V3.md`.
 
@@ -1649,7 +1640,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 
 ## 11. Running without the hardware brain, and dev/prod (19 Dec)
 
-- **Moved to the NAS (Verified 19 Dec 13:40).** `overrideBrainHost/172.24.1.245`, then the pairing dance. Gotcha: with the
+- **Moved to the NAS (Verified 19 Dec 13:40).** `overrideBrainHost/<the NAS>`, then the pairing dance. Gotcha: with the
   dev server standalone, unplugging the brain does *not* make the remote show "Reconnecting…" (its server still
   answers over Wi-Fi); stop the server it is on as well. After the brain reboots, resend `overrideBrainHost` once it
   answers. "Change brain" appears on the "can't communicate with brain" screen (tap a tile from the cached home screen
@@ -1697,7 +1688,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   (bundle ids of the logos baked into our font), `UNRELIABLE_NOW_PLAYING` and `ATV_STALE_MS` (general behaviour),
   `en-GB` formatting, and the Frame / art-mode wording (Phase 2 "extras").
 - **Prod:** `tools/deploy-nas` checks `data/config.yaml` against the schema first, then copies it to
-  `/volume1/docker/neeo/data/config.yaml` on every deploy (ssh stdin, umask 077). The container reads it at start.
+  prod's `data/config.yaml` (under `NEEO_PROD_ROOT`, from `tools/house.local`) on every deploy (ssh stdin, umask 077). The container reads it at start.
 - **Snapshot tests** (`npm test`, `test/snapshot.test.mjs`): gui_xml, every screen's guidata content (peeked) and the
   simulator's screens, rendered from a fake state in three variants (plain night with the TV on; all of this house's
   option words, night, music playing; the same by day with the doorbell ringing). Offline by construction: the code
@@ -1934,16 +1925,15 @@ see-through element redraws the whole screen, so see-through is kept to text tha
 
 ## 14. Wi-Fi move and re-pairing (22 Dec)
 
-- **Target SSID `Edge-IoT-24`** (2.4 GHz, WPA2-PSK, PMF off, IoT VLAN 20; same passphrase as `Edge-IoT`,
-  `WIFI_IOT_PASSWORD`). `BTWholeHome-KF6` (same VLAN) is being retired. DHCP reservations are by MAC, so the brain
-  stays .103 and the remote .123.
+- **Target network:** a 2.4 GHz WPA2-PSK SSID with PMF off, on the IoT VLAN (its name, passphrase variable and the
+  network being retired: see the private house notes). DHCP reservations are by MAC, so the brain and the remote keep their addresses.
 - **The brain's Wi-Fi lives in two files:** `/steady/neeo/system/wireless/neeo.conf` (wpa_supplicant) and
-  `/steady/neeo/cp6/wifi.json` (what it hands the remote when pairing, plaintext). Changed by hand over SSH (user
-  `neeo`, sudo), new network at priority 10 and the old one kept at priority 1 as a fallback; backups
+  `/steady/neeo/cp6/wifi.json` (what it hands the remote when pairing, plaintext). Changed by hand over SSH (the brain's
+  SSH user, sudo), new network at priority 10 and the old one kept at priority 1 as a fallback; backups
   `*.bak-20261222`. Do not use the brain's `POST /v1/wifi/connect`: it replaces the whole config and deletes the
   saved credentials on any failure. The IoT gateway does not answer ping: check reachability with HTTP to the NAS.
 - **`overrideBrainHost` is held in memory only** (`tempBrainHostOverride` in `/opt/cp6/cp6.js`): resend
-  `curl http://172.24.20.103:3000/projects/home/tr2/overrideBrainHost/172.24.1.245` after every brain restart and
+  `curl http://<brain>:3000/projects/home/tr2/overrideBrainHost/<server>` after every brain restart and
   just before a pairing.
 - **There is no Wi-Fi push:** the remote takes Wi-Fi details only when it pairs. Without a reset: make it lose the
   server (stop `neeo-brain` briefly) so it shows "Something went wrong", then CHANGE BRAIN, press the brain's top 1 s,
@@ -1960,7 +1950,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   (`Off` when off), `Now 20.6`, and Heating / Idle / Off (`hvac_action` when the integration gives one; evohome gives
   none, so a zone in heat below its target by more than 0.2 is "Heating": a guess, not the boiler), the amber on-bar
   under the card while heating, and - / + (LEFT / RIGHT) when the entity takes a target (`supported_features` bit 1;
-  evohome's controller `climate.my_home` has none). A step shows at once (optimistic, 8 s or until HA reports it); the
+  evohome's controller entity has none). A step shows at once (optimistic, 8 s or until HA reports it); the
   `climate.set_temperature` call goes 1.2 s after the last step of a zone, so a held arrow is one call (evohome is a
   cloud API). Mode: `climate.set_hvac_mode`. The controller (`climate.temp:<id>:<t>`, `climate.mode:<id>:<mode>`) takes
   only a zone of the screen, a target within its min / max and a mode in its `hvac_modes`.
@@ -1984,7 +1974,7 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   pass-on (so prod sees the remote also while it relays to dev), `onUdp` the actions; the feed only stores values. A
   timer publishes (QoS 0, retained states, one round a second at most, nothing queued while the broker is away,
   everything again on reconnect, backoff 5 s doubling to 5 min).
-- **Where it runs:** broker `MQTT_HOST` (172.24.20.228) / `MQTT_PORT` (1883), login `Z2M_USERNAME` / `Z2M_PASSWORD` (as
+- **Where it runs:** broker `MQTT_HOST` / `MQTT_PORT` (1883), login `Z2M_USERNAME` / `Z2M_PASSWORD` (as
   ha-dash; `tools/deploy-nas` now copies them into `neeo.env` when set). On in the container (`NODE_ENV=production`) or
   with `NEEO_HA_SENSORS=1`; `NEEO_HA_SENSORS=0` or `ha_sensors.enabled: false` off. The dev box stays quiet by default:
   two publishers would overwrite each other's retained states. Config `ha_sensors { enabled, prefix (neeo),

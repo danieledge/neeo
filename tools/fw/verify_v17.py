@@ -152,7 +152,7 @@ class World:
         self.calls, self.logs, self.files, self.freed, self.answer = [], [], [], 0, None
         self.on = OLD[0]                           # the network the remote is on
         keys = {k: b'' for k in range(12)}
-        keys.update({0: OLD[0], 1: OLD[1], 2: b'EU', 3: b'projects/home/tr2/gui_xml', 7: b'172.24.1.50'})
+        keys.update({0: OLD[0], 1: OLD[1], 2: b'EU', 3: b'projects/home/tr2/gui_xml', 7: b'192.0.2.50'})
         if mark is not None:
             keys[B.MARK_KEY] = mark
         self.entries = {}
@@ -442,11 +442,11 @@ def main():
               and [c[:2] for c in c17] == [(0x20, 'wifiMove'), (3, 'guiLoc'), (4, 'guiDataLoc'), (7, 'cp6Ipv4'), (10, 'powerSaveTimeout'), (9, 'neeolink')]
               and all(c[2] for c in c16 + c17), f'{c16} {c17} {o16} {o17}')
 
-        NEWN, NEWP = b'Edge-IoT', b'n3w-p4ss-word'
+        NEWN, NEWP = b'Made-Up-IoT', b'n3w-p4ss-word'
         HEAD = [('busy', True, 1)]
         TAIL = [('checkconn', True, 0x080F074E), ('busy', True, 0)]
         REQ = [('getkey', 0x20), ('assign', None, 0), ('wstatus',), ('str', b'neeo/wifimove'), ('getkey', 7),
-               ('http', True, b'172.24.1.50', b'neeo/wifimove', b'tok', b''), ('dtor', 0x30), ('dtor', 0x20), ('dtor', 0x10)]
+               ('http', True, b'192.0.2.50', b'neeo/wifimove', b'tok', b''), ('dtor', 0x30), ('dtor', 0x20), ('dtor', 0x10)]
 
         def norm(calls):
             return [('assign', None, c[2]) if c[0] == 'assign' else c for c in calls]
