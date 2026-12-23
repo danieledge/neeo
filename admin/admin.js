@@ -150,7 +150,7 @@ async function viewStatus(main) {
         const r = await api('/admin/api/switch', { [key]: ev.target.checked });
         toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}.${key === 'fwauto' ? '' : ' The remote reloads at its next poll.'}` : r.error, !r.ok); draw();
       } }));
-    body.replaceChildren(
+    body.replaceChildren(...[
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Brain'), h('p', { class: 'big' }, mode),
         h('dl', { class: 'kv' },
           h('dt', {}, 'Hardware brain'), h('dd', {}, b.standalone ? 'not used (no brain needed after pairing)' : b.brainIp || 'not set (brain.ip)'),
@@ -199,7 +199,7 @@ async function viewStatus(main) {
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
       ...(s.wifi ? [wifiCard(s.wifi, draw, f)] : []),
       ...(s.pendingApply ? [applyCard(s)] : [])
-    );
+    ].filter((x) => x != null && x !== false)); // a null child showed as the text "null" (round 3, item 1)
   };
   await draw();
   S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
