@@ -503,7 +503,7 @@ async function save() {
   D.saved = JSON.stringify(D.work); D.hash = r.hash ?? D.hash;
   drawSave();
   X.toast(`Saved. The old config is kept as ${r.backup}.`);
-  saidBox([X.h('p', {}, r.supervised ? 'Saved. Restart the server to apply it; the remote then reloads by itself.' : 'Saved. Restart the server by hand to apply it.'), r.supervised ? X.h('button', { class: 'ab primary', onclick: X.restart }, 'Restart now') : null]);
+  saidBox([...(r.warnings ?? []).map((w) => X.h('p', { class: 'result bad' }, `Saved, but: ${w}`)), X.h('p', {}, r.supervised ? 'Saved. Restart the server to apply it; the remote then reloads by itself.' : 'Saved. Restart the server by hand to apply it.'), r.supervised ? X.h('button', { class: 'ab primary', onclick: X.restart }, 'Restart now') : null]);
 }
 async function undo() {
   if (dirty() && !confirm('Unsaved changes here are lost. Put back the config before the last save?')) return;

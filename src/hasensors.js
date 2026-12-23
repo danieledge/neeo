@@ -16,10 +16,12 @@
 // <prefix>/remote/event/<name>. What happens then is HA's (an automation); this server only says it was pressed.
 //
 // Configuration: ha_sensors in the config (enabled, prefix, discovery_prefix); the broker and its login only from the
-// environment: MQTT_HOST (172.24.20.228), MQTT_PORT (1883), Z2M_USERNAME, Z2M_PASSWORD (as ha-dash). No login: off,
-// one line in the log. It runs where the remote's traffic arrives: in the container (NODE_ENV=production), or with
-// NEEO_HA_SENSORS=1; NEEO_HA_SENSORS=0 switches it off. (The dev box sees the remote only while prod passes it on, and
-// two publishers would overwrite each other's retained states; prod sees every request, also the ones it passes on.)
+// environment: MQTT_HOST (required, no default), MQTT_PORT (1883), MQTT_USERNAME / MQTT_PASSWORD (Z2M_USERNAME /
+// Z2M_PASSWORD still read, as ha-dash's; none = an anonymous broker). Without MQTT_HOST: off, one line in the log.
+// It runs where the remote's traffic arrives: in the container (NODE_ENV=production), or wherever MQTT_HOST is set;
+// NEEO_HA_SENSORS=0 switches it off, NEEO_HA_SENSORS=1 on (it still needs MQTT_HOST). (A second machine that sees the
+// remote only while the first passes it on must leave MQTT_HOST out or set NEEO_HA_SENSORS=0: two publishers would
+// overwrite each other's retained states.)
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from './safefile.js';
@@ -283,23 +285,32 @@ export function firmwareText(build, version) {
 }
 
 /** Start publishing, when the config and the environment say so. Returns the publisher, or null (off). */
+let sensorsState = { on: false, why: 'not started' };
+/** What the setup page shows (round 1, item 7): is the MQTT publisher running, and if not, why. */
+export const haSensorsStatus = () => ({ ...sensorsState });
 export async function startHaSensors({ cfg, env = process.env, feed = remoteFeed, state, log = (l) => console.log(`[ha-sensors] ${l}`), idFile = null, mqttConnect = null, eventSink = haEvents }) {
-  const on = env.NEEO_HA_SENSORS === '1' || (env.NEEO_HA_SENSORS !== '0' && env.NODE_ENV === 'production');
-  if (!cfg?.enabled) { log('off (ha_sensors.enabled is false)'); return null; }
-  if (!on) { log('off on this machine (NEEO_HA_SENSORS=1 to publish here; the container publishes by itself)'); return null; }
-  const user = env.Z2M_USERNAME, pass = env.Z2M_PASSWORD;
-  if (!user || !pass) { log('off: no MQTT login in the environment (Z2M_USERNAME / Z2M_PASSWORD)'); return null; }
-  const host = env.MQTT_HOST || '172.24.20.228', port = Number(env.MQTT_PORT || 1883);
+  const off = (why) => { sensorsState = { on: false, why }; log(`off: ${why}`); return null; };
+  const host = env.MQTT_HOST || '';
+  const flag = env.NEEO_HA_SENSORS;
+  const on = flag === '1' || (flag !== '0' && (env.NODE_ENV === 'production' || !!host));
+  if (!cfg?.enabled) return off('ha_sensors.enabled is false');
+  if (flag === '0') return off('NEEO_HA_SENSORS=0');
+  if (!on) return off('not enabled on this machine (set MQTT_HOST, or NEEO_HA_SENSORS=1)');
+  if (!host) return off('no broker: set MQTT_HOST (and MQTT_PORT, MQTT_USERNAME / MQTT_PASSWORD if it needs a login) in the environment');
+  const user = env.MQTT_USERNAME || env.Z2M_USERNAME || undefined, pass = env.MQTT_PASSWORD || env.Z2M_PASSWORD || undefined;
+  if (!!user !== !!pass) return off('the broker login is half there (MQTT_USERNAME and MQTT_PASSWORD both, or neither for an anonymous broker)');
+  const port = Number(env.MQTT_PORT || 1883);
   let id = FIXED_ID;
   if (idFile) try { id = JSON.parse(readFileSync(idFile, 'utf8')).id || FIXED_ID; } catch { /* none yet */ }
   const connect = mqttConnect ?? (await import('mqtt')).default.connect;
   const pub = createRemoteSensors({
     events: cfg.events ?? [], prefix: cfg.prefix, discoveryPrefix: cfg.discoveryPrefix, id, log,
-    connect: (opts) => connect(`mqtt://${host}:${port}`, { ...opts, username: user, password: pass, clientId: `neeo-brain-${id}-${Math.floor(Date.now() / 1000)}`, connectTimeout: 10_000 })
+    connect: (opts) => connect(`mqtt://${host}:${port}`, { ...opts, ...(user ? { username: user, password: pass } : {}), clientId: `neeo-brain-${id}-${Math.floor(Date.now() / 1000)}`, connectTimeout: 10_000 })
   }).start();
   eventSink.attach(pub);
   feed.attach(pub, (next) => { if (pub.setId(next) && idFile) try { writeAtomic(idFile, JSON.stringify({ id: next })); } catch { /* read-only */ } }, state);
   setInterval(feed.tick, 5000).unref();
+  sensorsState = { on: true, why: `publishing to ${host}:${port}` };
   log(`publishing to ${host}:${port} as device neeo_${id} (topics ${cfg.prefix}/remote/...)`);
   return pub;
 }

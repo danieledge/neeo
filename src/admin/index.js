@@ -47,6 +47,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync as readSync } from 'node:fs';
 import { dirname, basename } from 'node:path';
 import { lucideSet, ICONS } from '../icons.js';
+import { eventNames } from '../config.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
 const SIM = fileURLToPath(new URL('../../sim/', import.meta.url));
@@ -113,6 +114,22 @@ export function createAdmin(deps) {
   const ipOf = (req) => String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
   const secure = (req) => !!req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
 
+  /** Round 1 (items 2, 7): settings that save fine but do nothing here. Non-blocking, in words for the page. */
+  function configWarnings(raw) {
+    const out = [];
+    if (!raw || typeof raw !== 'object') return out;
+    const words = new Set(String(deps.uiOptions?.() ?? '').split(/\s+/).filter(Boolean));
+    const native = words.has('native');
+    const has = (v) => (Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v);
+    if ((has(raw.house_scenes) || has(raw.home_scene_row)) && !(native && words.has('scenes')))
+      out.push('house_scenes / the scene row show nothing yet: data/brain/ui-options needs the words `native scenes` (patched firmware v2 or later; restart the server and reload the remote).');
+    if (has(raw.doorbell?.replies) && !(native && words.has('doorbell')))
+      out.push('doorbell.replies are not shown: data/brain/ui-options needs the words `native doorbell` (patched firmware).');
+    const m = deps.mqtt?.();
+    const ev = eventNames(raw);
+    if (ev.length && m && !m.on) out.push(`events (${ev.slice(0, 4).join(', ')}${ev.length > 4 ? ', ...' : ''}) go nowhere: MQTT is off (${m.why}).`);
+    return out;
+  }
   /** The config as the page edits it (the file's data, or the parse error), with its problems. */
   function configNow() {
     const c = readConfig(deps.configFile);
@@ -170,7 +187,7 @@ export function createAdmin(deps) {
     rows: ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating']
   };
   const routes = {
-    'GET /admin/api/status': () => ({ ...deps.status(), pendingApply, supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
+    'GET /admin/api/status': () => ({ ...deps.status(), mqtt: deps.mqtt?.() ?? null, pendingApply, supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
     'POST /admin/api/switch': (b) => {
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
@@ -191,7 +208,7 @@ export function createAdmin(deps) {
     },
     'POST /admin/api/reload': () => { deps.reloadRemote(); deps.log?.('admin: reload-now (the remote reloads at its next poll)'); return { ok: true }; },
     'GET /admin/api/config': () => configNow(),
-    'POST /admin/api/check': (b) => { const { raw } = configFrom(b); const problems = checkConfig(raw); return { problems, effective: problems.length ? null : effectiveOf(raw) }; },
+    'POST /admin/api/check': (b) => { const { raw } = configFrom(b); const problems = checkConfig(raw); return { problems, warnings: problems.length ? [] : configWarnings(raw), effective: problems.length ? null : effectiveOf(raw) }; },
     'POST /admin/api/preview': async (b) => {
       const { raw } = configFrom(b);
       const problems = checkConfig(raw);
@@ -236,7 +253,7 @@ export function createAdmin(deps) {
       const w = writeConfig(deps.configFile, next);
       pendingApply = true;
       deps.log?.(`admin: config saved (${w.bytes} B), the old one kept as ${w.backup}`);
-      return { ok: true, backup: w.backup, hash: fileHash(), supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+      return { ok: true, warnings: configWarnings(next.raw), backup: w.backup, hash: fileHash(), supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
     },
     'POST /admin/api/restart': () => {
       if (!deps.supervised) throw new HttpError(409, 'this server is not run by a supervisor that would start it again (NEEO_SUPERVISED is not 1): restart it by hand');

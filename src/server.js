@@ -22,7 +22,7 @@ import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 import { library as maLibrary, favourites as maFavourites } from './ma.js';
-import { startHaSensors, firmwareText } from './hasensors.js';
+import { startHaSensors, haSensorsStatus, firmwareText } from './hasensors.js';
 import { createViewerSession } from './viewer/session.js';
 import { createViewerApi } from './viewer/api.js';
 
@@ -65,7 +65,7 @@ const admin = createAdmin({
       config: basename(configPath())
     };
   },
-  setRadio: radioSet, setDock: dockSet, setMode, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
+  setRadio: radioSet, setDock: dockSet, setMode, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();

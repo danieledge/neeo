@@ -183,7 +183,8 @@ async function viewStatus(main) {
         f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
-        h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used'))),
+        h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used')),
+        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill ${s.mqtt.on ? 'good' : 'plain'}`, title: s.mqtt.why }, s.mqtt.on ? 'Publishing' : `Off: ${s.mqtt.why}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
         sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
@@ -310,7 +311,7 @@ async function save(body) {
     return toast(r.error ?? 'Not saved', true);
   }
   await loadConfig();
-  toast(`Saved. The old file is kept as ${r.backup}`);
+  toast(`Saved. The old file is kept as ${r.backup}${r.warnings?.length ? `. Note: ${r.warnings.join(' ')}` : ''}`);
   return r;
 }
 function saveBar() {

@@ -396,3 +396,18 @@ test('admin: the mode control goes through the switch route; a refusal is a 409 
     assert.deepEqual(modes, ['ours']);
   } finally { a.close(); }
 });
+
+test('admin: a save that does nothing here comes back with warnings (option words, events with MQTT off)', async () => {
+  const a = await start({ uiOptions: () => '', mqtt: () => ({ on: false, why: 'no broker: set MQTT_HOST' }) });
+  try {
+    await a.login();
+    const c = (await a.req('/admin/api/config')).json;
+    const cfg = structuredClone(c.config);
+    cfg.house_scenes = [{ key: 'movie', name: 'Movie', icon: 'tv', event: 'film_night' }];
+    cfg.home_scene_row = ['movie'];
+    const r = await a.req('/admin/api/check', { body: { config: cfg } });
+    assert.ok(r.json.warnings.some((w) => /native scenes/.test(w)), r.text);
+    assert.ok(r.json.warnings.some((w) => /film_night.*MQTT is off/.test(w)), r.text);
+    assert.equal((await a.req('/admin/api/status')).json.mqtt.on, false);
+  } finally { a.close(); }
+});
