@@ -40,11 +40,12 @@ const num = (doc, { min = -Infinity, max = Infinity, int = false } = {}) => fiel
   return v;
 }, { kind: 'num', min, max, int });
 const bool = (doc) => field(doc, (v, p, e) => { if (typeof v !== 'boolean') e.push(`${where(p)}: expected true or false, got ${show(v)}`); return v; }, { kind: 'bool' });
-const list = (doc, of, { max } = {}) => field(doc, (v, p, e) => {
+const list = (doc, of, { max, min } = {}) => field(doc, (v, p, e) => {
   if (!Array.isArray(v)) { e.push(`${where(p)}: expected a list, got ${show(v)}`); return v; }
   if (max != null && v.length > max) e.push(`${where(p)}: at most ${max} entries, got ${v.length}`);
+  if (min != null && v.length < min) e.push(`${where(p)}: at least ${min} ${min === 1 ? 'entry' : 'entries'}, got ${v.length}`);
   return v.map((x, i) => run(of, x, `${p}[${i}]`, e));
-}, { kind: 'list', of, max });
+}, { kind: 'list', of, max, ...(min != null ? { min } : {}) });
 const obj = (doc, fields, { open = false, check } = {}) => field(doc, (v, p, e) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) { e.push(`${where(p)}: expected a mapping (key: value), got ${show(v)}`); return v; }
   const out = {};
@@ -82,7 +83,30 @@ function run(node, v, p, e) {
 }
 
 // ── the schema ───────────────────────────────────────────────────────
-const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'ir', 'event'];
+const STEP_DOS = ['lights', 'lights.off', 'ha', 'tv', 'atv.app', 'music.resume', 'music.pause.all', 'music.play', 'music.group', 'ir', 'event', 'delay', 'builtin'];
+// 23 Dec (the designer): the Library's tiles, the Now playing buttons, the docked screen's parts, Music Assistant's search
+export const LIB_KINDS = ['recent', 'favourites', 'playlists', 'albums', 'artists', 'radios'];
+export const NP_BUTTONS = ['queue', 'library', 'speakers'];
+export const DOCK_PARTS = ['music', 'atv', 'clock', 'weather', 'camera'];
+export const SEARCH_TYPES = ['artist', 'album', 'track', 'playlist', 'radio'];
+/** 23 Dec (the designer, docs/DESIGNER.md): the screens a button or key may open, and what each needs in the house. */
+export const GO_SCREENS = { home: 'Home', np: 'Now playing', atv: 'TV / Apple TV', apps: 'Apple TV apps', lib: 'Library', queue: 'Queue', rooms: 'Speakers',
+  lights: 'Lights', cams: 'Cameras', door: 'Doorbell', house: 'Rooms', heat: 'Heating' };
+/** The built-in behaviours a key or button may do (src/controller.js actionPlan): name -> [words, the controller action]. */
+export const BUILTINS = {
+  'tv.power': ['TV power (on / off, as the POWER key)', 'tv.power'],
+  'lights.off': ['All off (the room\'s all_off lights that are on)', 'lights.off'],
+  'all.pause': ['Pause everything (every downstairs speaker, the Apple TV)', 'all.pause'],
+  'music.toggle': ['Music: play / pause', 'music.toggle'], 'music.next': ['Music: next track', 'music.next'], 'music.prev': ['Music: previous track', 'music.prev'],
+  'music.vol_up': ['Music: volume up', 'music.vol+'], 'music.vol_down': ['Music: volume down', 'music.vol-'], 'music.mute': ['Music: mute', 'music.mute'],
+  'tv.vol_up': ['TV: volume up (tv.routes.volume)', 'tv.vol+'], 'tv.vol_down': ['TV: volume down', 'tv.vol-'], 'tv.mute': ['TV: mute', 'tv.mute'],
+  'atv.play_pause': ['Apple TV / TV: play / pause (tv.routes.transport)', 'atv:play_pause'], 'atv.home': ['Apple TV / TV: Home', 'atv:home'],
+  'atv.menu': ['Apple TV / TV: Menu (back)', 'atv:menu'], 'atv.fwd': ['Apple TV / TV: skip forward', 'atv:fwd'], 'atv.rew': ['Apple TV / TV: skip back', 'atv:rew'],
+  'room.next': ['Next room', 'room.next'], 'room.prev': ['Previous room', 'room.prev'], 'none': ['Nothing (the key does nothing here)', 'noop']
+};
+/** The remote's hardware keys a screen's key map may name (config `keys`), and which presses each allows on Home:
+ *  arrows and OK move the focus there, so only their long press is free; POWER's long press is the power-off question. */
+export const HW_KEYS = { menu: 'sl', mute: 'sl', ch_up: 'sl', ch_down: 'sl', vol_up: 's', vol_down: 's', back: 'sl', power: 's', ok: 'l', up: 'l', down: 'l', left: 'l', right: 'l' };
 /** The Home Assistant actions a scene step ({ do: ha }) may call: an allow-list, never any service (controller.js runs
  *  only these). 23 Dec: automation.trigger, button.press and input_button.press, so a scene can start HA's own flows. */
 export const HA_STEP_SERVICES = ['scene.turn_on', 'script.turn_on', 'automation.trigger', 'button.press', 'input_button.press',
@@ -90,6 +114,24 @@ export const HA_STEP_SERVICES = ['scene.turn_on', 'script.turn_on', 'automation.
 /** An event's name (a Home Assistant device trigger of the remote, src/hasensors.js): lower case, digits, _. */
 const EVENT_RE = /^[a-z0-9_]{1,40}$/;
 const eventName = (doc) => str(doc, { pattern: EVENT_RE, hint: 'a name in lower case (letters, digits, _), at most 40' });
+/** 23 Dec (the designer): what one press does. One of: { builtin }, { screen }, { scene } (a house scene's key),
+ *  { event } (a Home Assistant device trigger of the remote), { action, entity, data } (an HA action of the allow-list). */
+const pressAction = (doc) => obj(doc, {
+  builtin: optional(str('a built-in behaviour'), null), screen: optional(str('a screen to open'), null), scene: optional(str('a house scene\'s key'), null),
+  event: optional(eventName('a Home Assistant device trigger (NEEO Remote <name> pressed)'), null),
+  action: optional(str('a Home Assistant action of the allow-list'), null), entity: optional(any('the entity (one id or a list)'), null), data: optional(any('the action\'s data'), null)
+}, { check: (a, p, e) => {
+  const kinds = ['builtin', 'screen', 'scene', 'event', 'action'].filter((k) => a[k] != null);
+  if (kinds.length !== 1) { e.push(`${p}: give exactly one of builtin, screen, scene, event, action (got ${kinds.join(', ') || 'none'})`); return; }
+  if (a.builtin != null && !(a.builtin in BUILTINS)) e.push(`${p}.builtin: ${show(a.builtin)} is not one of ${Object.keys(BUILTINS).join(', ')}`);
+  if (a.screen != null && !(a.screen in GO_SCREENS)) e.push(`${p}.screen: ${show(a.screen)} is not one of ${Object.keys(GO_SCREENS).join(', ')}`);
+  if (a.action != null) {
+    if (!HA_STEP_SERVICES.includes(a.action)) e.push(`${p}.action: ${show(a.action)} is not one a button may call (${HA_STEP_SERVICES.join(', ')})`);
+    const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
+    if (!(ent(a.entity) || (Array.isArray(a.entity) && a.entity.length && a.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(a.entity)}`);
+    else if ((Array.isArray(a.entity) ? a.entity : [a.entity]).some((x) => x.split('.')[0] !== a.action.split('.')[0])) e.push(`${p}.entity: ${a.action} acts on ${a.action.split('.')[0]}. entities`);
+  } else if (a.entity != null || a.data != null) e.push(`${p}: entity and data go with action`);
+} });
 // Phase 2: roles and providers (src/providers/). The remote's keys, by name (providers/keys.js has the same list).
 const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'cc', 'apps', 'info', 'guide', 'ch_up', 'ch_down',
   'play_pause', 'play', 'pause', 'fwd', 'rew', 'next', 'previous', 'vol_up', 'vol_down', 'mute', 'power', 'power_on', 'power_off'];
@@ -204,8 +246,21 @@ export const SCHEMA = obj('the config', {
       level: optional(num('the fixed brightness, 0 to 100', { min: 0, max: 100, int: true }), 40),
       night_off: optional(bool('dark between night_start and night_end'), false),
       night_start: optional(str('when the night begins (HH:MM, server time zone)', { pattern: HHMM, hint: 'a time like 23:00' }), '23:00'),
-      night_end: optional(str('when the night ends (HH:MM)', { pattern: HHMM, hint: 'a time like 06:30' }), '06:30')
-    }, { check: (v, p, e) => { if (v.min > v.max) e.push(`${p}: min is above max`); } }), null)
+      night_end: optional(str('when the night ends (HH:MM)', { pattern: HHMM, hint: 'a time like 06:30' }), '06:30'),
+      // 23 Dec (the designer): what it shows. music and atv (now playing) take the whole screen while they play, the
+      // first of them in this order that plays; otherwise the others, top to bottom in this order
+      parts: optional(list('what it shows, by priority: music, atv (now playing: the first that plays takes the screen), else clock, weather, camera top to bottom', oneOf('a part', DOCK_PARTS), { max: 5 }), ['music', 'atv', 'clock', 'weather']),
+      weather: optional(entity('the weather entity (default: the first weather.* of Home Assistant)', 'weather'), null),
+      clock: optional(oneOf('the clock: 24h (18:05) or 12h (6:05 pm)', ['24h', '12h']), '24h'),
+      date: optional(oneOf('the date under the clock: long (Tuesday 23 December), short (Tue 23 Dec) or none', ['long', 'short', 'none']), 'long'),
+      camera: optional(entity('a camera whose still it shows (the part camera, or the background)', 'camera'), null),
+      camera_as: optional(oneOf('the camera as a part among the others, or as the background behind them', ['part', 'background']), 'part'),
+      camera_refresh_s: optional(num('a new still every this many seconds, taken at a dock poll (about every 31 s)', { min: 30, max: 3600, int: true }), 120)
+    }, { check: (v, p, e) => {
+      if (v.min > v.max) e.push(`${p}: min is above max`);
+      if (new Set(v.parts).size !== v.parts.length) e.push(`${p}.parts: a part is named twice`);
+      if ((v.parts.includes('camera') || v.camera_as === 'background') && !v.camera) e.push(`${p}.camera: missing (the parts or camera_as name a camera)`);
+    } }), null)
   }), {}),
   providers: optional(obj('which service serves each role (src/providers/)', {
     music: optional(oneOf('the music role: music_assistant (library, queue, speakers) or ha (a media_player: now playing only)', ['music_assistant', 'ha']), 'music_assistant'),
@@ -236,8 +291,24 @@ export const SCHEMA = obj('the config', {
     rooms: optional(list('players on the Rooms screen, in order', obj('a player', { id: str('Music Assistant player id'), name: str('its name') })), []),
     rooms_from_ma: optional(bool('also list every other available Music Assistant player'), true),
     sonos_ids: optional(bool('name Sonos rooms by their Sonos id (RINCON_...) even when Music Assistant gives the room another player id'), false),
-    downstairs: optional(list('the speakers of the Speakers screen and of "pause everything", this room\'s first', str('a Music Assistant player id')), [])
-  }), null),
+    downstairs: optional(list('the speakers of the Speakers screen and of "pause everything", this room\'s first', str('a Music Assistant player id')), []),
+    // 23 Dec (the designer)
+    groups: optional(list('speaker groups: a scene step music.group joins its players to the first', obj('a group', {
+      name: str('its name', { pattern: /^[\w .'()-]{1,30}$/, hint: 'up to 30 letters, digits, spaces and . \' ( ) - _' }),
+      players: list('its Music Assistant players, the leader first', str('a Music Assistant player id'), { min: 2, max: 8 }),
+      icon: optional(glyph('its glyph'), null)
+    }), { max: 8 }), []),
+    library: optional(list('the Library screen\'s tiles, in order', oneOf('a tile', LIB_KINDS), { min: 1, max: 6 }), LIB_KINDS.slice()),
+    search: optional(list('what the search\'s All filter asks Music Assistant for (playlists go through Spotify\'s shared client, rate-limited: left out by default)', oneOf('a kind', SEARCH_TYPES), { min: 1, max: 5 }), ['artist', 'album', 'track']),
+    now_playing: optional(obj('the Now playing screen', {
+      buttons: optional(list('the buttons under the transport, in order', oneOf('a button', NP_BUTTONS), { max: 3 }), NP_BUTTONS.slice()),
+      foot: optional(oneOf('the line at the foot: next (the next track), hints (the keys) or none', ['next', 'hints', 'none']), 'next')
+    }), {})
+  }, { check: (m, p, e) => {
+    for (const k of ['library', 'search']) if (new Set(m[k]).size !== m[k].length) e.push(`${p}.${k}: an entry is named twice`);
+    if (new Set(m.now_playing.buttons).size !== m.now_playing.buttons.length) e.push(`${p}.now_playing.buttons: a button is named twice`);
+    if (new Set(m.groups.map((g) => g.name)).size !== m.groups.length) e.push(`${p}.groups: two groups have the same name`);
+  } }), null),
   apple_tv: optional(obj('the Apple TV (optional: without it the TV screen is the TV alone)', {
     name: optional(str('its name on the remote ("Apple TV")'), 'Apple TV'),
     media: entity('its media_player', 'media_player'),
@@ -291,11 +362,18 @@ export const SCHEMA = obj('the config', {
     name: optional(str('its label'), 'Pause auto'), icon: optional(glyph('its glyph'), 'lbpause')
   }), null),
   all_off: optional(ALL_OFF, []),
-  cameras: optional(list('the Cameras screen, in order', obj('a camera', { id: entity('the camera', 'camera'), name: str('its label') })), []),
+  cameras: optional(list('the Cameras screen, in order', obj('a camera', {
+    id: entity('the camera', 'camera'), name: str('its label'),
+    // 23 Dec (the designer)
+    home: optional(bool('named on Home\'s Cameras row'), true),
+    live: optional(bool('the live picture (firmware v15) may show it; off: stills only'), true),
+    refresh_s: optional(num('a new still every this many seconds while it is on screen (default: 5 on its own screen, 30 in the grid)', { min: 5, max: 600, int: true }), null)
+  })), []),
   doorbell: optional(obj('the doorbell', {
     ring: entity('an entity whose state is the time of the last ring', 'event', 'sensor', 'input_datetime'),
     person: optional(entity('a person-detected sensor', 'binary_sensor'), null),
     camera: entity('its camera', 'camera'),
+    popup: optional(bool('a ring brings up the doorbell screen (off: the ring is noted on Home\'s Cameras row and sent as the event only)'), true),
     popup_seconds: optional(num('how long the ring popup stays up', { min: 5, int: true }), 60),
     fresh_ms: optional(num('a ring older than this when we hear of it is ignored (ms)', { min: 0, int: true }), 30_000),
     lcd_text: optional(entity('the doorbell LCD\'s custom message', 'text'), null),
@@ -306,7 +384,9 @@ export const SCHEMA = obj('the config', {
     })), [])
   }), null),
   house_scenes: optional(list('one-press house scenes', obj('a house scene', {
-    key: str('its id'), name: str('its label'), icon: optional(glyph('a glyph name'), null), screen: optional(oneOf('where the remote goes after the press', ['atv', 'np', 'home']), null),
+    key: str('its id'), name: str('its label'), icon: optional(glyph('a glyph name'), null), screen: optional(oneOf('where the remote goes after the press', Object.keys(GO_SCREENS)), null),
+    // 23 Dec (the designer): stop = a failed step skips what comes after the next delay step; continue = the rest runs
+    on_error: optional(oneOf('when a step fails: continue (the rest runs) or stop (nothing after the next delay runs)', ['continue', 'stop']), null),
     // 23 Dec: event: a name pressed as a Home Assistant device trigger (with no steps, that is all the scene does)
     event: optional(eventName('a Home Assistant device trigger pressed with the scene (NEEO Remote <name> pressed)'), null),
     steps: optional(list('the steps, in order', obj('a step', { do: str(`one of ${STEP_DOS.join(', ')}`) }, {
@@ -316,9 +396,20 @@ export const SCHEMA = obj('the config', {
         const ent = (x) => typeof x === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(x);
         if (s.do === 'ha' && !(ent(s.entity) || (Array.isArray(s.entity) && s.entity.length && s.entity.every(ent)))) e.push(`${p}.entity: expected an entity id or a list of them, got ${show(s.entity)}`);
         if (s.do === 'event' && !(typeof s.name === 'string' && EVENT_RE.test(s.name))) e.push(`${p}.name: expected an event name in lower case (letters, digits, _), got ${show(s.name)}`);
+        if (s.do === 'builtin' && !(s.name in BUILTINS)) e.push(`${p}.name: ${show(s.name)} is not one of ${Object.keys(BUILTINS).join(', ')}`);
+        if (s.do === 'music.play' && !(typeof s.uri === 'string' && /^[a-z_]+:\/\/\S+$/.test(s.uri))) e.push(`${p}.uri: expected a Music Assistant item uri (library://..., spotify://...), got ${show(s.uri)}`);
+        if (s.do === 'music.play' && s.shuffle != null && typeof s.shuffle !== 'boolean') e.push(`${p}.shuffle: expected true or false`);
+        if (s.do === 'music.group' && !(typeof s.name === 'string' && s.name)) e.push(`${p}.name: the group's name (music.groups)`);
+        if (s.do === 'delay' && !(Number.isInteger(s.ms) && s.ms >= 0 && s.ms <= 60_000)) e.push(`${p}.ms: expected a whole number of milliseconds from 0 to 60000, got ${show(s.ms)}`);
       }
     })), [])
-  }, { check: (sc, p, e) => { if (!sc.steps?.length && !sc.event) e.push(`${p}: give steps, or an event (or both)`); } })), []),
+  }, { check: (sc, p, e) => { if (!sc.steps?.length && !sc.event && !sc.screen) e.push(`${p}: give steps, an event or a screen`); } })), []),
+  // 23 Dec (the designer, docs/DESIGNER.md): a screen's own hardware keys. Phase 1: Home only. Per key short and / or
+  // long, each one press action (pressAction). Keys left out keep what the server always did there.
+  keys: optional(obj('the hardware keys of a screen (Home only for now): per key short and long', {
+    home: optional(dict('Home\'s keys', obj('a key', { short: optional(pressAction('a short press'), null), long: optional(pressAction('a long press (held)'), null) }),
+      { keys: new RegExp(`^(${Object.keys(HW_KEYS).join('|')})$`), keyHint: `a key (${Object.keys(HW_KEYS).join(', ')})` }), {})
+  }), {}),
   home_scene_row: optional(HOME_SCENE_ROW, []),
   // 23 Dec: the Heating screen (Home's row `heating`): Home Assistant climate entities, target up / down and their mode
   heating: optional(obj('the Heating screen: Home Assistant climate entities (Home\'s row heating)', {
@@ -422,15 +513,27 @@ export function validate(raw, file) {
       }
     } else if (out.rooms?.some((r) => r.music)) errs.push('music: missing (a room names a speaker; the music section says how music is played)');
     // house scenes: each step needs what it acts on
-    const steps = { 'atv.app': [atv, 'an apple_tv section'], 'music.resume': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.pause.all': [!!out.music, 'a music section'], tv: [hasTv, 'a TV (apple_tv, or tv with power_sensor, entity or keys)'] };
+    const steps = { 'atv.app': [atv, 'an apple_tv section'], 'music.resume': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.pause.all': [!!out.music, 'a music section'], 'music.play': [ma, 'Music Assistant (providers.music music_assistant)'], 'music.group': [ma, 'Music Assistant (providers.music music_assistant)'], tv: [hasTv, 'a TV (apple_tv, or tv with power_sensor, entity or keys)'] };
     (out.house_scenes ?? []).forEach((sc, i) => {
-      if (sc.screen && !{ atv: hasTv, np: !!out.music, home: true }[sc.screen]) errs.push(`house_scenes[${i}].screen: ${show(sc.screen)} is a screen this house does not have`);
+      if (['atv', 'np', 'home'].includes(sc.screen) && !{ atv: hasTv, np: !!out.music, home: true }[sc.screen]) errs.push(`house_scenes[${i}].screen: ${show(sc.screen)} is a screen this house does not have`);
       sc.steps.forEach((st, j) => {
         if (st.do === 'ir' && !devs[st.device]) errs.push(`house_scenes[${i}].steps[${j}].device: ${show(st.device)} is not in ir.devices`);
         if (st.do === 'ir' && !st.command) errs.push(`house_scenes[${i}].steps[${j}].command: missing (the IR device's command, e.g. power_on)`);
+        if (st.do === 'music.group' && ma && !out.music.groups.some((g) => g.name === st.name)) errs.push(`house_scenes[${i}].steps[${j}].name: ${show(st.name)} is not in music.groups`);
         if (steps[st.do] && !steps[st.do][0]) errs.push(`house_scenes[${i}].steps[${j}]: "${st.do}" needs ${steps[st.do][1]}`);
       });
     });
+    // 23 Dec (the designer): the screens a house scene or a key opens must be this house's; a key's scene must exist;
+    // a key's short / long only where Home leaves that press free (HW_KEYS)
+    const screenHas = { home: true, np: !!out.music, atv: hasTv, apps: atv, lib: ma, queue: ma, rooms: ma, lights: rooms.some((r) => r.lights.length), cams: out.cameras.length > 0, door: !!out.doorbell, house: rooms.length > 1, heat: !!out.heating };
+    (out.house_scenes ?? []).forEach((sc, i) => { if (sc.screen && sc.screen !== 'atv' && sc.screen !== 'np' && !screenHas[sc.screen]) errs.push(`house_scenes[${i}].screen: ${show(sc.screen)} is a screen this house does not have`); });
+    for (const [k, v] of Object.entries(out.keys.home ?? {})) for (const press of ['short', 'long']) {
+      const a = v[press];
+      if (!a) continue;
+      if (!HW_KEYS[k].includes(press[0])) errs.push(`keys.home.${k}.${press}: Home keeps the ${press} press of ${k} (${press === 'short' ? 'it moves the focus' : 'it is the power-off question'})`);
+      if (a.screen && !screenHas[a.screen]) errs.push(`keys.home.${k}.${press}.screen: ${show(a.screen)} is a screen this house does not have`);
+      if (a.scene && !(out.house_scenes ?? []).some((s) => s.key === a.scene)) errs.push(`keys.home.${k}.${press}.scene: ${show(a.scene)} is not a house_scenes key`);
+    }
     rooms.forEach((r, ri) => {
       const known = new Set([...(out.house_scenes ?? []).map((s) => s.key), ...r.scenes.map((s) => s.id)]);
       const own = many && out.rooms[ri].home_scene_row ? `rooms[${ri}].home_scene_row` : 'home_scene_row';

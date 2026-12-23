@@ -21,6 +21,7 @@ import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiCurrent } from './u
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
+import { library as maLibrary, favourites as maFavourites } from './ma.js';
 import { startHaSensors, firmwareText } from './hasensors.js';
 import { createViewerSession } from './viewer/session.js';
 import { createViewerApi } from './viewer/api.js';
@@ -75,6 +76,8 @@ const admin = createAdmin({
   haStates: () => (ha.connected ? [...ha.states.values()] : null),
   haUrl: process.env.HA_URL ?? '', haToken: process.env.HA_TOKEN ?? '',
   maPlayers: () => [...music.players.values()].map((p) => ({ id: p.player_id, name: p.display_name ?? p.name ?? p.player_id })),
+  // the designer's pickers (read only): radios, playlists, favourites as Music Assistant lists them
+  maItems: HAS.ma ? (kind) => (kind === 'favourites' ? maFavourites(200) : maLibrary(kind, 200)) : null,
   fetch: (...a) => fetch(...a), log: brainLog, uiOptions: () => [...uiOptions()].join(' '),
   publicHost: PUBLIC_HOST, secrets: SECRETS,
   // applying a saved config is a restart: only when something starts the server again (compose: restart unless-stopped)

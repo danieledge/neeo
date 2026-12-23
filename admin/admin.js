@@ -2,6 +2,7 @@
 // page as text (textContent, input values), never as markup; the only markup set from strings is the server's own
 // icon set. The Home preview is drawn by the simulator's renderer (/admin/sim/draw.js).
 import { renderEls, iconSvg } from '/admin/sim/draw.js';
+import { viewDesigner } from '/admin/designer/designer.js';
 
 const app = document.getElementById('app');
 const S = {
@@ -98,7 +99,7 @@ function gate() {
 }
 
 const VIEWS = [
-  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['home', 'Home screen', 'house', 'Home'],
+  ['status', 'Status', 'shield-check', 'Status'], ['config', 'Config', 'settings-2', 'Config'], ['home', 'Home screen', 'house', 'Home'], ['designer', 'Designer', 'layout-grid', 'Design'],
   ['pair', 'Pair a remote', 'link-2', 'Pair'], ['logs', 'Log', 'file-text', 'Log']
 ];
 function shell() {
@@ -126,7 +127,7 @@ async function go(view) {
   const main = document.getElementById('main');
   main.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   scrollTo(0, 0);
-  try { await ({ status: viewStatus, config: viewConfig, home: viewHome, pair: viewPair, logs: viewLogs })[view](main); }
+  try { await ({ status: viewStatus, config: viewConfig, home: viewHome, designer: (m) => viewDesigner(m, { h, api, ico, toast, restart }), pair: viewPair, logs: viewLogs })[view](main); }
   catch (e) { if (e.message !== 'log in first') main.replaceChildren(h('p', { class: 'result bad' }, `Could not load: ${e.message}`)); }
 }
 const head = (title, text, ...actions) => h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), text ? h('p', {}, text) : null), actions.length ? h('div', { class: 'actions' }, ...actions) : null);

@@ -3,7 +3,8 @@
 // held-arrow memory as it builds).
 import { ha } from '../ha.js';
 import { b64, music, playerOf, pausePlan, doorReplyPlan } from '../controller.js';
-import { MUSIC, HOUSE_SCENES, LIGHT_PAUSE, ALL_OFF, ROOMS, TV_ROUTES } from '../config.js';
+import { MUSIC, HOUSE_SCENES, KEYS, LIGHT_PAUSE, ALL_OFF, ROOMS, TV_ROUTES } from '../config.js';
+import { BUILTINS, GO_SCREENS } from '../settings.js';
 
 const name = (id) => ha.states?.get?.(id)?.attributes?.friendly_name ?? id;
 const player = (id) => playerOf?.(id)?.display_name ?? id;
@@ -57,7 +58,12 @@ function explainOrThrow(a) {
     case 'hscene': {
       const sc = HOUSE_SCENES.find((s) => s.key === arg);
       if (!sc) return [`house scene ${arg} (not in the config)`];
-      return [`house scene ${sc.name ?? arg}:`, ...(sc.steps ?? []).map((st) => `  ${stepWords(st)}`)];
+      return sceneWords(sc);
+    }
+    case 'kact': {
+      const [scr, key, press] = arg.split('.');
+      const p = KEYS[scr]?.[key]?.[press];
+      return p ? [`${key} ${press} on ${scr}:`, ...pressWords(p).map((l) => `  ${l}`)] : [`key ${arg} (not in the config)`];
     }
     case 'all.pause': { const p = pausePlan(); return ['pause everything:', ...(p.length ? p.map((s) => `  ${s.what}`) : ['  (nothing plays)'])]; }
     case 'door.say': return ['doorbell reply:', ...doorReplyPlan(Number(arg)).map((s) => `  ${s.what}`)];
@@ -69,13 +75,34 @@ function explainOrThrow(a) {
     default: return [a];
   }
 }
-function stepWords(st) {
+/** A house scene in words: its event, steps (delays included) and failure policy. */
+export function sceneWords(sc) {
+  return [`house scene ${sc.name ?? sc.key}${sc.on_error === 'stop' ? ' (stops at a failed step)' : ''}:`,
+    ...(sc.event ? [`  event ${sc.event} (Home Assistant device trigger)`] : []), ...(sc.steps ?? []).map((st) => `  ${stepWords(st)}`),
+    ...(sc.screen && sc.screen !== 'home' ? [`  then the remote opens ${GO_SCREENS[sc.screen] ?? sc.screen}`] : [])];
+}
+/** One press action of the config (keys, the designer) in words. */
+export function pressWords(a) {
+  if (!a) return ['nothing'];
+  if (a.builtin) return [`built-in: ${BUILTINS[a.builtin]?.[0] ?? a.builtin}`];
+  if (a.screen) return [`opens ${GO_SCREENS[a.screen] ?? a.screen} (on the remote, no house call)`];
+  if (a.event) return [`event ${a.event} (Home Assistant device trigger "NEEO Remote ${a.event} pressed")`];
+  if (a.action) return [`Home Assistant: ${a.action} ${[].concat(a.entity).join(', ')}${a.data ? ` ${JSON.stringify(a.data)}` : ''}`];
+  if (a.scene) { const sc = HOUSE_SCENES.find((s) => s.key === a.scene); return sc ? sceneWords(sc) : [`house scene ${a.scene} (not in the config)`]; }
+  return ['nothing'];
+}
+export function stepWords(st) {
   switch (st.do) {
+    case 'builtin': return `built-in: ${BUILTINS[st.name]?.[0] ?? st.name}`;
+    case 'delay': return `wait ${(Number(st.ms) || 0) / 1000} s`;
+    case 'event': return `event ${st.name} (Home Assistant device trigger)`;
     case 'lights': return `lights: ${Object.entries(st.set ?? {}).map(([id, pct]) => `${id} ${pct ? `${pct}%` : 'off'}`).join(', ')}`;
     case 'lights.off': return `lights off: ${st.ids === 'downstairs' ? 'downstairs' : (st.ids ?? []).join(', ')}`;
     case 'ha': return `Home Assistant: ${st.service} ${st.entity}`;
     case 'tv': return `TV ${st.on ? 'on' : 'off'}`;
     case 'atv.app': return `Apple TV: open ${st.id}`;
+    case 'music.play': return `music: play ${st.name ?? st.uri} on ${player(st.player ?? MUSIC.player)}${st.shuffle ? ' (shuffled)' : ''}`;
+    case 'music.group': { const g = MUSIC.groups?.find((x) => x.name === st.name); return `music: group ${st.name}${g ? ` (${g.players.map(player).join(', ')})` : ''}`; }
     case 'music.resume': return `music: resume ${player(st.player ?? MUSIC.player)}${st.join?.length ? ` with ${st.join.join(', ')}` : ''}`;
     case 'music.pause.all': return 'music: pause every speaker';
     case 'ir': return `IR: ${st.device} ${st.command}`;

@@ -139,6 +139,16 @@ holding POWER is never sent at all.
 
 The old simulator (`/sim/`) and its unauthenticated `/api/action` are gone.
 
+### The designer
+
+The setup page's **Designer** (`/admin/#designer`): Home's rows, the scene row, house scenes, Home's hardware keys,
+the docked screen, cameras and the doorbell, speakers and groups, the Library and Now playing, each as a list of
+widgets to reorder, add, remove and rename, with a glyph from the remote's own icon font and an action per button or
+key (a built-in, a screen, a house scene, a Home Assistant event or a Home Assistant action). Entity, player and
+music pickers are filled from Home Assistant and Music Assistant (read only). The preview is the remote's own drawing
+of the unsaved config (a dry run: a press says what it would do). Problems show at their field; a save checks that
+the file was not changed elsewhere, keeps a backup, and can be undone. See `docs/DESIGNER.md`.
+
 ## Credits
 
 - [sbaechler/neeo-custom-brain](https://github.com/sbaechler/neeo-custom-brain) and [Ton-O/MetaBrain](https://github.com/Ton-O/MetaBrain) for the groundwork on the brain protocol.

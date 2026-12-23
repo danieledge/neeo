@@ -195,7 +195,8 @@ test('remote.dock_screen (firmware v18): defaults, ranges, times, min not above 
   const ok = example();
   ok.remote.dock_screen = { enabled: true };
   const d = validate(ok).remote.dock_screen;
-  assert.deepEqual(d, { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: false, night_start: '23:00', night_end: '06:30' });
+  assert.deepEqual(d, { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: false, night_start: '23:00', night_end: '06:30',
+    parts: ['music', 'atv', 'clock', 'weather'], weather: null, clock: '24h', date: 'long', camera: null, camera_as: 'part', camera_refresh_s: 120 });
   const bad = (x) => { const r = example(); r.remote.dock_screen = x; return problems(r).join('\n'); };
   assert.match(bad({ min: 80, max: 20 }), /min is above max/);
   assert.match(bad({ max: 101 }), /0 to 100|to 100/);
@@ -247,6 +248,6 @@ test('scene steps: do ha only from the allow-list (with automation.trigger, butt
   assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[0].service: "shell_command.run" is not one a scene may call`)), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[1].entity: expected an entity id`)), p.join('\n'));
   assert.ok(p.some((x) => x.startsWith(`house_scenes[${n}].steps[2].name: expected an event name`)), p.join('\n'));
-  assert.ok(p.some((x) => x === `house_scenes[${n + 1}]: give steps, or an event (or both)`), p.join('\n'));
+  assert.ok(p.some((x) => x === `house_scenes[${n + 1}]: give steps, an event or a screen`), p.join('\n'));
   assert.ok(p.some((x) => /^tv\.keys\.map\.info\.action: unknown key/.test(x)), p.join('\n'));
 });

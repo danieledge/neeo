@@ -42,6 +42,15 @@ remote:
   #   night_off: true          # dark between these times (server.timezone); the remote reloads at each change
   #   night_start: '23:00'
   #   night_end: '06:30'
+  #   parts: [music, atv, clock, weather]  # (optional, this) what it shows, by priority: music and atv (now playing)
+  #                            #   take the whole screen while they play, the first of them that plays; otherwise
+  #                            #   clock, weather and camera stand top to bottom in this order
+  #   weather: weather.home    # (optional, the first weather.* entity)
+  #   clock: 24h               # (optional, 24h) or 12h
+  #   date: long               # (optional, long: Tuesday 23 December) short (Tue 23 Dec) or none
+  #   camera: camera.drive     # (optional) a camera still: the part camera, or camera_as: background
+  #   camera_as: part          # (optional, part) or background (behind the others)
+  #   camera_refresh_s: 120    # (optional, 120) a new still this often, taken at a dock poll (30 to 3600)
 
 # ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
 # All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.
@@ -113,6 +122,14 @@ music:
   downstairs:                 # (optional) the Speakers screen and "pause everything" (MUTE held): the room's own first
     - lounge_speaker
     - kitchen_speaker
+  # groups:                   # (optional) speaker presets: a scene step { do: music.group, name: Downstairs } joins
+  #   - { name: Downstairs, players: [lounge_speaker, kitchen_speaker], icon: speaker }   # them to the first
+  # library: [recent, favourites, playlists, albums, artists, radios]   # (optional, this) the Library's tiles, in order
+  # search: [artist, album, track]   # (optional, this) what the search's All filter asks Music Assistant for; playlist
+  #                           #   and radio go through Spotify's shared client (rate-limited, slow), so they are left out
+  # now_playing:              # (optional) the Now playing screen
+  #   buttons: [queue, library, speakers]   # (optional, this) the buttons under the transport, in order (none: [])
+  #   foot: next              # (optional, next) the line at the foot: next (the next track), hints (the keys) or none
 
 # ── the Apple TV ────────────────────────────────────────────────────────────────────────────────────────────────────
 # (optional) Left out: no Apple TV. The TV row and screen are then the TV's own (power, and its keys with tv.keys).
@@ -200,7 +217,9 @@ all_off:                      # (optional) "All off": these lights, only those t
   - light.hall
 
 # ── cameras and the doorbell ────────────────────────────────────────────────────────────────────────────────────────
-cameras:                      # (optional) the Cameras screen, in order
+cameras:                      # (optional) the Cameras screen, in order. Each may also have
+                              #   home: false (not named on Home's Cameras row), live: false (stills only, never the
+                              #   v15 live picture), refresh_s: 10 (a new still this often while it is on screen)
   - { id: camera.front_door, name: Front door }
   - { id: camera.drive, name: Drive }
   - { id: camera.back_garden, name: Garden }
@@ -209,6 +228,8 @@ doorbell:
   ring: event.front_doorbell_ring       # its state is the time of the last ring (an event entity, or a timestamp sensor)
   person: binary_sensor.front_doorbell_person   # (optional) person detected
   camera: camera.front_door
+  # popup: true                # (optional, true) false: a ring is noted on Home's Cameras row and sent as the event,
+  #                            #   with no doorbell screen
   popup_seconds: 60           # (optional, 60) how long the ring alert stays up
   fresh_ms: 30000             # (optional, 30000) a ring older than this when we hear of it gets no alert
   lcd_text: text.front_doorbell_message         # (optional) a doorbell LCD's custom message (UniFi Protect)
@@ -257,8 +278,13 @@ heating:
 #   { do: music.resume, player: lounge_speaker, join: [] }   group those speakers with it and play its queue
 #   { do: music.pause.all }                               pause every `downstairs` speaker that plays, and the Apple TV
 #   { do: ir, device: amp, command: power_on }            one command of an IR device (ir.devices below)
-# screen: where the remote goes after the press (atv, np, home). icon: a glyph of tools/fw/glyphs.mjs.
-# event: (optional) an event pressed first; a scene with an event needs no steps (Home Assistant does the rest).
+#   { do: music.play, uri: library://radio/12 }           play one item (a radio, a playlist; player:, shuffle: true)
+#   { do: music.group, name: Downstairs }                 join a speaker group of music.groups
+#   { do: builtin, name: lights.off }                     a built-in (the designer's list: tv.power, all.pause, ...)
+#   { do: delay, ms: 2000 }                               wait; the steps between two waits run side by side
+# screen: where the remote goes after the press (home, np, atv, apps, lib, queue, rooms, lights, cams, door, house, heat).
+# icon: a glyph of tools/fw/glyphs.mjs. on_error: (optional, continue) stop = a failed step stops the scene at the next
+# delay. event: (optional) an event pressed first; a scene with an event (or only a screen) needs no steps.
 house_scenes:
   - key: movie
     name: Movie
@@ -293,6 +319,17 @@ house_scenes:
   #   icon: power
   #   event: bedtime
 home_scene_row: [movie, scene.lounge_bright, scene.lounge_cosy, evening]   # (optional, at most 4) keys or scene ids
+
+# ── Home's keys (the designer, docs/DESIGNER.md) ────────────────────────────────────────────────────────────────────
+# (optional) Left out: every key does what it always did. A press is one of { builtin: all.pause } { screen: lights }
+# { scene: movie } { event: menu_held } { action: script.turn_on, entity: script.x }. Arrows and OK move the focus on
+# Home, so only their long press can be mapped; POWER keeps its long press (the power-off question). Only Home's keys:
+# the Apple TV screen keeps its own.
+# keys:
+#   home:
+#     mute: { short: { builtin: all.pause } }
+#     menu: { short: { screen: lights }, long: { event: menu_held } }
+#     ok: { long: { action: script.turn_on, entity: script.evening_lights } }
 
 # ── IR ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 # The remote has no IR emitter: a key, a route or a scene step names an IR device and a command, and the device's
