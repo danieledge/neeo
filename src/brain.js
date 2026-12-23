@@ -28,6 +28,7 @@ import { createFwAuto, withTr2version } from './fwauto.js';
 import { setSinkLog } from './providers/sink.js';
 import { createCloseLag } from './closelag.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
+import { remoteFeed, lastBrightness } from './hasensors.js';
 export { lz4Block, to4zl } from './fourzl.js';
 
 export const REAL_BRAIN = BRAIN.ip; // config brain.ip, or NEEO_BRAIN_IP
@@ -88,6 +89,7 @@ function keepGuilog(req) {
     const text = Buffer.concat(parts).toString('utf8');
     try { appendRotating(GUILOG, `--- ${new Date().toISOString()} ${req.url}\n${text}\n`, 5 * 1024 * 1024); } catch {}
     try { fwAuto.remoteLog(text, req.socket.remoteAddress); } catch { /* only a check */ } // 21 Dec: a failed download ends the install window
+    remoteFeed.brightness(lastBrightness(text)); // 23 Dec: the backlight it set last, for Home Assistant (src/hasensors.js)
   });
 }
 
@@ -960,6 +962,13 @@ export async function handle(req, res, noUpstream = false) {
   // the container's health check (deploy/compose.yml): this process answers on the remote's port
   if (url.pathname === '/healthz') { res.writeHead(200, 'OK', ['Content-Type', 'text/plain', 'Content-Length', '2']).end('ok'); return; }
   if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
+  // 23 Dec: what Home Assistant hears of the remote (src/hasensors.js), here before any pass-on, so prod sees it all;
+  // the feed only notes it and returns (not again for a request answered here after a failed pass-on)
+  if (!local(req) && !noUpstream) {
+    if (url.pathname === '/projects/home/tr2/guidata_xml') remoteFeed.poll();
+    else if (url.pathname.startsWith('/shorturl/zz')) remoteFeed.action(url.pathname.slice(10));
+    else if (url.pathname === '/projects/home/tr2/gui_xml' && url.searchParams.has('serial')) remoteFeed.boot(url.searchParams.get('serial'));
+  }
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
   // 21 Dec (reliability review): with the dev box away (stopped, rebooting) every answer was a 502 and the remote was
@@ -1042,7 +1051,7 @@ export function onUdp(msg, from, out) {
   try {
     const text = msg.toString('utf8');
     const id = text.trim().split('/').pop();
-    if (id !== 'zzpoke') noteSeen(from.address, 'udp');
+    if (id !== 'zzpoke') { noteSeen(from.address, 'udp'); remoteFeed.action(id); }
     const m = mode();
     // the poke (KNOWLEDGE 8f) arrives every ~2 s while the remote is awake: log the first and then every 20th
     if (id !== 'zzpoke') { log(`udp ${from.address}:${from.port} ${JSON.stringify(text.slice(0, 300))}`); afterKey.id = id.slice(0, 60); afterKey.at = Date.now(); }

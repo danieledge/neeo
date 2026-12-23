@@ -203,8 +203,8 @@ async function restart() {
 const SECTIONS = [
   ['Rooms', ['room', 'rooms']], ['Lights', ['lights', 'light_levels', 'scene_light', 'all_off', 'light_pause']],
   ['Scenes', ['scenes', 'house_scenes', 'home_scene_row']], ['Speakers', ['music']], ['TV', ['tv']], ['Apple TV', ['apple_tv']],
-  ['Cameras', ['cameras']], ['Doorbell', ['doorbell']], ['Home rows', ['home']], ['Providers', ['providers']], ['IR', ['ir']],
-  ['Server', ['server', 'brain', 'remote', 'theme']], ['Raw YAML', null]
+  ['Cameras', ['cameras']], ['Doorbell', ['doorbell']], ['Heating', ['heating']], ['Home rows', ['home']], ['Providers', ['providers']], ['IR', ['ir']],
+  ['Server', ['server', 'brain', 'remote', 'theme', 'ha_sensors']], ['Raw YAML', null]
 ];
 async function loadConfig() {
   const c = await api('/admin/api/config');
@@ -453,7 +453,7 @@ function dictBody(node, p, obj = {}) {
 }
 
 // ── Home screen editor with the live preview ─────────────────────────
-const ROWS = { tv: ['TV', 'tv'], music: ['Music', 'music'], library: ['Library', 'layout-grid'], lights: ['Lights', 'lightbulb'], cameras: ['Cameras', 'video'], rooms: ['Rooms', 'house'] };
+const ROWS = { tv: ['TV', 'tv'], music: ['Music', 'music'], library: ['Library', 'layout-grid'], lights: ['Lights', 'lightbulb'], cameras: ['Cameras', 'video'], rooms: ['Rooms', 'house'], heating: ['Heating', 'thermometer'] };
 const GLYPHS = () => S.cfg.schema.fields.home.fields.rows.of.b.fields.icon.values;
 async function viewHome(main) {
   await loadConfig();

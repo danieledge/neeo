@@ -494,6 +494,25 @@ const checks = {
     out.ffmpeg = spawned.length;
     return out;
   },
+  // 23 Dec, the Heating screen: a step shows at once (the next answer has the new target) and a held arrow becomes one
+  // call once the arrows rest; OK steps the mode; a page past the last is the last (the example house has 3 zones)
+  async heat() {
+    const runs = [], tgt = (x) => /zheat_live[\s\S]*?text="([^"]*)"[^>]*font="geist22"|font="geist22"[^>]*text="([^"]*)"/.exec(x);
+    ui.setDryHook((a) => { runs.push(a); });
+    ui.uiAction('zzon.heat.0'); ui.uiGuidata();
+    const before = ui.uiGuidata({ peek: 'heat' });
+    for (let i = 0; i < 3; i++) { ui.uiAction('zzht.su.0'); advance(300); await new Promise((r) => setTimeout(r, 300)); } // (the clock is frozen: moved on by hand)
+    const shown = ui.uiGuidata({ peek: 'heat' });
+    const early = runs.length;
+    await new Promise((r) => setTimeout(r, 1400));
+    const afterRest = [...runs];
+    ui.uiAction('zzht.ok.0'); advance(400);
+    ui.uiAction('zzht.pgn'); advance(400); ui.uiAction('zzht.pgn');
+    const paged = ui.uiGuidata({ peek: 'heat' });
+    ui.setDryHook(null);
+    const first = (x) => { const m = tgt(x); return m ? m[1] ?? m[2] : null; };
+    return { before: first(before), shown: first(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
+  },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {
     ui.uiAction('zzon.home.0'); ui.uiGuidata();

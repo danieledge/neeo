@@ -23,7 +23,9 @@ export const ROW_KINDS = {
   library: { icon: 'library', label: 'Library', to: 'lib' },
   lights: { icon: 'light', label: 'Lights', to: 'lights' },
   cameras: { icon: 'camera', label: 'Cameras', to: 'cams' },
-  rooms: { icon: 'home', label: 'Rooms', to: 'house' }
+  rooms: { icon: 'home', label: 'Rooms', to: 'house' },
+  // 23 Dec: no thermometer glyph in ico28 yet (tools/fw/glyphs.mjs): the sun stands in
+  heating: { icon: 'sun', label: 'Heating', to: 'heat' }
 };
 
 /** Does Home have a scene row: with `scenes` a house scene row in some room, else a lighting scene or a light (All off)
@@ -63,5 +65,6 @@ export const SCREENS_ON = {
   np: HAS.music, lib: HAS.ma, list: HAS.ma, item: HAS.ma, queue: HAS.ma, rooms: HAS.ma, search: HAS.ma,
   lights: settings.rooms.some((r) => r.lights.length > 0),
   cams: HAS.cameras, cam: HAS.cameras || HAS.doorbell, door: HAS.doorbell,
-  house: HAS.rooms
+  house: HAS.rooms,
+  heat: HAS.heating
 };

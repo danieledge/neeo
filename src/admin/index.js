@@ -32,7 +32,7 @@ import { lucideSet } from '../icons.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
 const FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'] };
-const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio'];
+const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio', 'thermometer'];
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   // inline styles only (the simulator's drawing sets sizes in style attributes); no inline script, nothing from elsewhere

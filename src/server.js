@@ -12,16 +12,17 @@ import { readFileSync } from 'node:fs';
 import { flushAll, writeAtomic } from './safefile.js';
 import { basename, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
+import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS } from './config.js';
 import { bus, run, startMusic, startHa, door, music } from './controller.js';
 import { build, popup } from './screens.js';
 import { handleImage } from './images.js';
 import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
-import { radioOn, dockAwake, radioSet, dockSet, uiOptions } from './ui.js';
+import { radioOn, dockAwake, radioSet, dockSet, uiOptions, uiCurrent } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
+import { startHaSensors, firmwareText } from './hasensors.js';
 
 const SIM = fileURLToPath(new URL('../sim/', import.meta.url));
 const TYPES = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -155,5 +156,10 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { console.log(`[n
 
 startHa();
 startBrain();
+// 23 Dec: the remote as a device in Home Assistant over MQTT (off without the broker login; src/hasensors.js)
+startHaSensors({
+  cfg: HA_SENSORS, idFile: join(BRAIN_DIR, 'ha-sensors.json'),
+  state: () => { const f = fwAuto.state(); return { screen: uiCurrent(), dockAwake: dockAwake(), fwDocked: f.docked, firmware: firmwareText(readText(join(BRAIN_DIR, 'fw-running')), f.running), lastPoll: brainStatus().lastPoll }; }
+}).catch((e) => console.warn('[ha-sensors] not started:', e.message));
 startMusic().catch((e) => console.warn('[ma] start', e.message));
 server.listen(PORT, '0.0.0.0', () => console.log(`[neeo] listening on :${PORT}  simulator: http://localhost:${PORT}/sim/  setup: http://localhost:${PORT}/admin/${admin.auth.enabled ? '' : ' (disabled: NEEO_ADMIN_TOKEN not set)'}`));

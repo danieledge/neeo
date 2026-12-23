@@ -32,6 +32,7 @@ import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE
 import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
+import { heatingScreen, HEAT_PER } from './ui/heating.js';
 
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
@@ -95,6 +96,8 @@ if (uiOptions().has('native')) GUI_LAYOUT = 4096 + 11 + (uiOptions().has('overte
   + (uiOptions().has('instant') ? 256 : 0) + (uiOptions().has('volbar') ? 512 : 0) + (uiOptions().has('neutral') ? 1024 : 0)
   // 20 Dec: +8192, the Search screen and Library's Search stop (a remote with the older gui_xml has no zsearch)
   + (HAS.ma ? 8192 : 0);
+// 23 Dec: +16384, the Heating screen (a house with a heating section; a remote with the older gui_xml has no zheat)
+if (HAS.heating) GUI_LAYOUT += 16384;
 let logger = (l) => console.log('[ui]', l);
 export const setUiLog = (f) => { logger = f; };
 let dryHook = null; // tests: collects what would have run
@@ -143,6 +146,7 @@ function failedText(a) {
   if (/^(atv|tv\.)/.test(a)) return 'The TV did not respond';
   if (/^(light|lights|scene|hscene)/.test(a)) return 'The lights did not respond';
   if (/^door/.test(a)) return 'The doorbell did not respond';
+  if (/^climate/.test(a)) return 'The heating did not respond';
   return 'That did not work';
 }
 setRunner(exec); // Now Playing's transport and volume go the same way
@@ -931,7 +935,8 @@ function emptyStop(name, k) {
     return k - R < w ? null : w ? R + w - 1 : abc;
   }
   const rows = { list: [0, LIST_PER, () => listItems(S.listKind)?.length], apps: [0, APPS_PER, () => apps().length],
-    item: [ITEM_PILLS.length, ITEM_PER, () => itemNow()?.tracks.length], queue: [3, 7, () => (music.queueItems ?? []).length] }[name];
+    item: [ITEM_PILLS.length, ITEM_PER, () => itemNow()?.tracks.length], queue: [3, 7, () => (music.queueItems ?? []).length],
+    heat: [0, HEAT_PER, () => HEAT.count()] }[name];
   if (!rows) return null;
   const [from, per, len] = rows, n = len();
   if (n == null || k < from) return null;
@@ -1135,6 +1140,8 @@ const HL = homeLayout({ native: withNative(), scenesOn: SCENES_ON });
 const HERO_H = HL.heroH, HOME_SCENES = HL.scenes, SCENE_MARK_Y = HL.sceneMarkY;
 const HOME = homeScreen({ HL, P, A, mix, DOOR_SCREEN, TA, GO, ago, S, T, ib, asc, ico, withIcons, withNative, overText, adaptiveOn, SCENES_ON, SEE, HERO2, hf, hv, nt, gb, under, has40, vmark, nb, mark, wholeArt, art, stillPic, tvOffSub, lightPct, tvNow, doorActive, foot, roundBtn, frameSvg, wallSvg, ntSee, VOLKEYS, activeScene });
 const { evening, homeContext, homeSceneAt, upNextNow, musicTile, tileBtn, musicHero, heroArt, heroState, HERO_BTN } = HOME;
+// 23 Dec: the Heating screen (src/ui/heating.js), built only in a house with a heating section (SCREENS_ON)
+const HEAT = heatingScreen({ HL, P, A, T, TA, GO, S, gb, ib, nt, tx, hf, mark, stepBtn, foot, block, HA_OFF, withNative, overText, pageOf, pagerHint, keyHint, VOLKEYS, pageKeys, pageEdges, grid, exec, throttle, say, logger: (l) => logger(l) });
 const SCREENS = {
   home: HOME.home,
 
@@ -1759,6 +1766,7 @@ Object.setPrototypeOf(SCREENS, null);
 // Phase 3: the Rooms screen, for a house with several rooms (config `rooms`). A row a room; OK makes it the remote's
 // room and goes back to Home. Home's row `rooms` opens it; with `home.ch: rooms` CH+ / CH- move between rooms on Home.
 const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60, 0, 8);
+if (HAS.heating) SCREENS.heat = HEAT.screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
   stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
@@ -3454,6 +3462,7 @@ export function uiAction(id) {
       }
       return true;
     }
+    case 'zzht': if (!SCREENS.heat) return true; here('heat'); return HEAT.action(verb, n); // 23 Dec, the Heating screen (src/ui/heating.js)
     // a camera opened from the grid: its snapshot is fetched now, so it is ready when the screen asks (about a poll later)
     case 'zzcams': if (CAMERAS[n]) { S.cam = n; if (!uiOptions().has('livecam')) shoot(CAMERAS[n].id); } return true;
     case 'zzcam':

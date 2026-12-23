@@ -315,3 +315,14 @@ test('v15 live camera: the live address only when fw-running is v15 and only for
   assert.equal(r.ffmpeg, 1, 'one frame source, for the v15 visit only');
   assert.deepEqual(r.nolive, { live: false, stills: true }, '`nolive` in ui-options: stills on v15');
 });
+
+test('23 Dec: Heating: a step shows at once, a held arrow is one call when the arrows rest, OK steps the mode', () => {
+  const { results: { heat } } = perf(['heat']);
+  assert.equal(heat.before, '20');
+  assert.equal(heat.shown, '21.5', 'three steps of 0.5 shown before Home Assistant has them');
+  assert.equal(heat.early, 0, 'nothing sent while the arrow is held');
+  assert.deepEqual(heat.afterRest, ['climate.temp:climate.lounge:21.5']);
+  assert.deepEqual(heat.runs, ['climate.temp:climate.lounge:21.5', 'climate.mode:climate.lounge:off']);
+  assert.equal(heat.cur, 'heat');
+  assert.equal(heat.pagedHasLounge, true, 'three zones are one page: CH+ stays on it');
+});

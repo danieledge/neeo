@@ -1,0 +1,30 @@
+<screenContent id="zheat_live">
+<button x="16" y="8" height="104" width="176" onClick="TriggerAction('zzht.ok.0')" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="ico28" icoChar="#e121" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5" alignment="Center" verticalPadding="6" font="geist18" text="Lounge" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="88" y="96" height="4" width="32" value="100"/>
+<textView x="200" y="18" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="20"/>
+<textView x="200" y="56" height="22" width="88" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Now 18.5"/>
+<textView x="200" y="80" height="22" width="88" alignment="Center" font="geist15" textColor="#FFBEC4CC" text="Heating"/>
+<button x="300" y="24" height="72" width="72" onClick="TriggerAction('zzht.sd.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="314" y="38" height="44" width="44" onClick="TriggerAction('zzht.sd.0')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<button x="388" y="24" height="72" width="72" onClick="TriggerAction('zzht.su.0')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="402" y="38" height="44" width="44" onClick="TriggerAction('zzht.su.0')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<button x="16" y="124" height="104" width="176" onClick="TriggerAction('zzht.ok.1')" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="ico28" icoChar="#e121" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5" alignment="Center" verticalPadding="6" font="geist18" text="Kitchen" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="88" y="212" height="4" width="32" value="0"/>
+<textView x="200" y="134" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="19.5"/>
+<textView x="200" y="172" height="22" width="88" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Now 19.5"/>
+<textView x="200" y="196" height="22" width="88" alignment="Center" font="geist15" textColor="#FFBEC4CC" text="Idle"/>
+<button x="300" y="140" height="72" width="72" onClick="TriggerAction('zzht.sd.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="314" y="154" height="44" width="44" onClick="TriggerAction('zzht.sd.1')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<button x="388" y="140" height="72" width="72" onClick="TriggerAction('zzht.su.1')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="402" y="154" height="44" width="44" onClick="TriggerAction('zzht.su.1')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<button x="16" y="240" height="104" width="176" onClick="TriggerAction('zzht.ok.2')" frameColor="#00000000" backgroundColor="#FF28384E" activeBackgroundColor="#FF5A5246" edgeRadius="18" icoFont="ico28" icoChar="#e121" icoColor="#FFDEE1E5" activeIcoColor="#FFDEE1E5" alignment="Center" verticalPadding="6" font="geist18" text="Zone 3" textColor="#FFF8F9FA" activeTextColor="#FFF8F9FA"/>
+<progressBar progressBarColor="#FFFFBF5E" backgroundColor="#FF28384E" frameColor="#FF28384E" x="88" y="328" height="4" width="32" value="0"/>
+<textView x="200" y="250" height="36" width="88" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Off"/>
+<textView x="200" y="288" height="22" width="88" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Now 20.5"/>
+<textView x="200" y="312" height="22" width="88" alignment="Center" font="geist15" textColor="#FFBEC4CC" text=""/>
+<button x="300" y="256" height="72" width="72" onClick="TriggerAction('zzht.sd.2')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="314" y="270" height="44" width="44" onClick="TriggerAction('zzht.sd.2')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e107" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<button x="388" y="256" height="72" width="72" onClick="TriggerAction('zzht.su.2')" frameColor="#00000000" icoFont="disc" icoChar="#e200" icoColor="#FF233145" activeIcoColor="#FF1C2737"/>
+<button x="402" y="270" height="44" width="44" onClick="TriggerAction('zzht.su.2')" frameColor="#00000000" backgroundColor="#FF233145" activeBackgroundColor="#FF1C2737" edgeRadius="0" icoFont="ico40" icoChar="#e106" icoColor="#FFF8F9FA" activeIcoColor="#FFF8F9FA"/>
+<textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFDEE1E5" text="Left and right: target - OK: mode"/>
+</screenContent>

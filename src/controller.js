@@ -8,7 +8,7 @@ import * as atvb from './atv.js';
 import { isNight } from './theme.js';
 import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
-import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom } from './config.js';
+import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING } from './config.js';
 import { haPlayer } from './providers/ha_music.js';
 import { savedRoom, saveRoom } from './roommem.js';
 
@@ -430,6 +430,20 @@ export async function run(a) {
       const pct = levels[i];
       lastStep.set(id, { pct, at: Date.now() });
       return haP.light.set(id, pct);
+    }
+    // 23 Dec, the Heating screen: climate.temp:<entity>:<degrees>  climate.mode:<entity>:<hvac mode>. Only a zone of
+    // the screen's (heating.zones, else any climate entity HA has), a target within its min / max, a mode it supports.
+    case 'climate.temp': case 'climate.mode': {
+      const [id, v] = [rest[0], rest[1]];
+      if (!HAS.heating || !/^climate\.[a-z0-9_]+$/.test(id ?? '') || !(HEATING.zones ? HEATING.zones.some((z) => z.id === id) : ha.states.has(id))) throw new Error('unknown zone');
+      const at = ha.states.get(id)?.attributes ?? {};
+      if (verb === 'climate.mode') {
+        if (!(at.hvac_modes ?? []).includes(v)) throw new Error('mode not supported');
+        return haP.climate.mode(id, v);
+      }
+      const t = Number(v);
+      if (!Number.isFinite(t) || t < (at.min_temp ?? 5) || t > (at.max_temp ?? 35)) throw new Error('bad temperature');
+      return haP.climate.temperature(id, t);
     }
     case 'scene': {
       if (!ALL_SCENES.includes(arg)) throw new Error('unknown scene');

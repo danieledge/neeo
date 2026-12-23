@@ -89,10 +89,11 @@ const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 
 const KEY_STYLES = ['appletv', 'samsung', 'androidtv', 'custom'];
 // Phase 3: Home's rows (src/ui/layout.js) and the glyphs a config may name (tools/fw/glyphs.mjs, the patched firmware's
 // icon font ico28; sofa, lbpause and lbrestore need firmware v6 and show a stand-in before it)
-const HOME_ROWS = ['tv', 'music', 'library', 'lights', 'cameras', 'rooms'];
+const HOME_ROWS = ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating'];
 const GLYPH_NAMES = GLYPHS.map(([n]) => n);
 const glyph = (doc) => ({ ...str(doc, { pattern: new RegExp(`^(${GLYPH_NAMES.map((n) => n.replace(/[+-]/g, '\\$&')).join('|')})$`), hint: `a glyph of tools/fw/glyphs.mjs (${GLYPH_NAMES.join(', ')})` }), kind: 'enum', values: GLYPH_NAMES });
 const IR_TEMPLATES = ['tv', 'amp', 'soundbar', 'projector'];
+const CLIMATE_MODES = ['heat', 'auto', 'off', 'cool', 'heat_cool', 'dry', 'fan_only'];
 const SERVICE = /^[a-z_]+\.[a-z0-9_]+$/;
 /** An HA target: an entity id, a list of them, or { entity_id / device_id / area_id }. */
 const target = (doc) => field(doc, (v, p, e) => {
@@ -182,7 +183,7 @@ export const SCHEMA = obj('the config', {
   room: optional(obj('the room the remote is in', ROOM_NAME), null),
   rooms: optional(list('the rooms the remote moves between (CH+ / CH- or the Rooms screen), the first one at start', ROOM, { max: 8 }), null),
   home: optional(obj('Home: its rows and keys (Phase 3)', {
-    rows: optional(list('Home\'s rows, in order, below the hero (default: every one the config has, tv music library lights cameras rooms)',
+    rows: optional(list('Home\'s rows, in order, below the hero (default: every one the config has, tv music library lights cameras rooms heating; at most five, rooms and then heating left out first)',
       either('a row', (v) => typeof v === 'string', oneOf('a row', HOME_ROWS), obj('a row', { row: oneOf('which row', HOME_ROWS), label: optional(str('its name on Home'), null), icon: optional(glyph('its glyph'), null) })), { max: 5 }), null),
     ch: optional(oneOf('CH+ / CH- on Home: tracks (next / previous track, or the TV\'s skip while it is on) or rooms (the next / previous room)', ['tracks', 'rooms']), 'tracks')
   }), {}),
@@ -274,6 +275,21 @@ export const SCHEMA = obj('the config', {
     }))
   })), []),
   home_scene_row: optional(HOME_SCENE_ROW, []),
+  // 23 Dec: the Heating screen (Home's row `heating`): Home Assistant climate entities, target up / down and their mode
+  heating: optional(obj('the Heating screen: Home Assistant climate entities (Home\'s row heating)', {
+    zones: optional(list('the zones, in order (left out: every climate entity Home Assistant has, by name)', obj('a zone', {
+      id: entity('its climate entity', 'climate'), name: optional(str('its label (default: its name in Home Assistant)'), null)
+    })), null),
+    step: optional(num('the target\'s step in degrees (default: the entity\'s own target_temp_step, else 0.5)', { min: 0.1, max: 5 }), null),
+    modes: optional(list('the modes OK steps through, of those an entity supports (default heat, auto, off)', oneOf('a mode', CLIMATE_MODES)), null)
+  }), null),
+  // 23 Dec: the remote as a device in Home Assistant (src/hasensors.js): MQTT discovery on the broker of MQTT_HOST /
+  // MQTT_PORT with the login Z2M_USERNAME / Z2M_PASSWORD from the environment; without that login it stays off
+  ha_sensors: optional(obj('the remote as a device in Home Assistant, over MQTT (broker MQTT_HOST, login Z2M_USERNAME / Z2M_PASSWORD from the environment)', {
+    enabled: optional(bool('publish the remote\'s sensors (only when the broker login is in the environment)'), true),
+    prefix: optional(str('the topic prefix of its state topics', { pattern: /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, hint: 'letters, digits, _ and -, parts split by /' }), 'neeo'),
+    discovery_prefix: optional(str('Home Assistant\'s discovery prefix', { pattern: /^[A-Za-z0-9_-]+$/, hint: 'letters, digits, _ and -' }), 'homeassistant')
+  }), {}),
   ir: optional(obj('IR: devices whose commands go out through an HA blaster or the stock brain', {
     neeo_brain: optional(obj('the stock NEEO brain\'s REST API (provider neeo_brain; untested)', {
       host: optional(str('its address; default brain.ip'), null),
@@ -376,15 +392,18 @@ export function validate(raw, file) {
       r.home_scene_row.forEach((k, i) => { if (!known.has(k)) errs.push(`${own}[${i}]: ${show(k)} is neither a house_scenes key nor a scenes id${many ? ` of ${r.name}` : ''}`); });
     });
     // Home's rows: as listed, or every one this house has, in the usual order (at most five fit)
-    const has = { tv: hasTv, music: !!out.music, library: ma, lights: rooms.some((r) => r.lights.length), cameras: out.cameras.length > 0, rooms: rooms.length > 1 };
-    const need = { tv: 'a TV (apple_tv, or tv with power_sensor, entity or keys)', music: 'a music section', library: 'Music Assistant (providers.music music_assistant): the library is its', lights: 'lights', cameras: 'cameras', rooms: 'two rooms or more (rooms)' };
+    const has = { tv: hasTv, music: !!out.music, library: ma, lights: rooms.some((r) => r.lights.length), cameras: out.cameras.length > 0, rooms: rooms.length > 1, heating: !!out.heating };
+    const need = { tv: 'a TV (apple_tv, or tv with power_sensor, entity or keys)', music: 'a music section', library: 'Music Assistant (providers.music music_assistant): the library is its', lights: 'lights', cameras: 'cameras', rooms: 'two rooms or more (rooms)', heating: 'a heating section' };
     let rows = (out.home.rows ?? HOME_ROWS.filter((k) => has[k])).map((x) => (typeof x === 'string' ? { row: x, label: null, icon: null } : x));
-    if (!out.home.rows && rows.length > 5) rows = rows.filter((x) => x.row !== 'rooms');
+    // at most five fit: rooms, then heating (23 Dec) are left out of the default first
+    if (!out.home.rows) for (const k of ['rooms', 'heating']) if (rows.length > 5) rows = rows.filter((x) => x.row !== k);
     if (out.home.rows) rows.forEach((x, i) => {
       if (!has[x.row]) errs.push(`home.rows[${i}]: ${show(x.row)} needs ${need[x.row]}`);
       if (rows.findIndex((y) => y.row === x.row) !== i) errs.push(`home.rows[${i}]: ${show(x.row)} is listed twice`);
     });
     if (out.home.ch === 'rooms' && rooms.length < 2) errs.push('home.ch: "rooms" needs two rooms or more (rooms)');
+    const zones = out.heating?.zones ?? [];
+    zones.forEach((z, i) => { if (zones.findIndex((y) => y.id === z.id) !== i) errs.push(`heating.zones[${i}].id: ${show(z.id)} is listed twice`); });
     out.home.rows = rows;
     out.rooms = rooms;
     out.room = rooms[0] ? { name: rooms[0].name, name_lower: rooms[0].name_lower, lights_group: rooms[0].lights_group } : null;
