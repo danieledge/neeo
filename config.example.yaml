@@ -32,6 +32,15 @@ remote:
   #     password_env: WIFI_IOT_PASSWORD  # the password stays in the environment, never in this file. Left out: the
   #                                      #   setup page asks for it once and keeps it in memory only. open: true = none
   #     address: 192.168.20.31           # (optional) the remote's DHCP reservation there: set remote.address to it after
+  # dock_screen:              # (optional, firmware v18) the screen stays on while the remote sits on its dock
+  #   enabled: true
+  #   brightness: follow_room  # follow_room (the remote's light sensors, between min and max) or fixed (level)
+  #   min: 15                  # 0..100 in a dark room
+  #   max: 70                  # 0..100 in a bright one
+  #   level: 40                # brightness: fixed
+  #   night_off: true          # dark between these times (server.timezone); the remote reloads at each change
+  #   night_start: '23:00'
+  #   night_end: '06:30'
 
 # ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
 # All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.

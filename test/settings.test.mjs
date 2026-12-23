@@ -186,3 +186,15 @@ test('remote.wifi (firmware v17): a name and ssid or ssid_env; passwords only by
   assert.match(bad({ name: 'X', ssid: 'S'.repeat(33) }), /1 to 32/);
   assert.match(bad({ name: 'X', ssid: 'a', address: '300.1.1.1' }), /IPv4/);
 });
+
+test('remote.dock_screen (firmware v18): defaults, ranges, times, min not above max', () => {
+  const ok = example();
+  ok.remote.dock_screen = { enabled: true };
+  const d = validate(ok).remote.dock_screen;
+  assert.deepEqual(d, { enabled: true, brightness: 'follow_room', min: 15, max: 70, level: 40, night_off: false, night_start: '23:00', night_end: '06:30' });
+  const bad = (x) => { const r = example(); r.remote.dock_screen = x; return problems(r).join('\n'); };
+  assert.match(bad({ min: 80, max: 20 }), /min is above max/);
+  assert.match(bad({ max: 101 }), /0 to 100|to 100/);
+  assert.match(bad({ night_start: '24:00' }), /a time like 23:00/);
+  assert.match(bad({ brightness: 'auto' }), /not one of follow_room, fixed/);
+});

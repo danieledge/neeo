@@ -157,6 +157,7 @@ const ROOM = obj('a room', {
 });
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 const WIFI_ENV = /^WIFI_[A-Z0-9_]{1,40}$/;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SCHEMA = obj('the config', {
   server: optional(obj('this server', {
     public_host: optional(str('the address the remote uses to reach this server (env NEEO_PUBLIC_HOST wins)'), null),
@@ -182,7 +183,18 @@ export const SCHEMA = obj('the config', {
     }, { check: (v, p, e) => {
       if (!v.ssid === !v.ssid_env) e.push(`${p}: give ssid or ssid_env (one of them)`);
       if (v.open && v.password_env) e.push(`${p}: an open network has no password_env`);
-    } }), { max: 8 }), null)
+    } }), { max: 8 }), null),
+    // firmware v18 (docs/FIRMWARE-V18.md): on the dock the screen stays on, its brightness from the room light
+    dock_screen: optional(obj('the docked screen (firmware v18): the LCD stays on while the remote sits on its dock', {
+      enabled: optional(bool('on: the screen stays on while docked (off: dark on the dock, as stock)'), false),
+      brightness: optional(oneOf('follow_room: from the remote\'s light sensors, between min and max; fixed: always level', ['follow_room', 'fixed']), 'follow_room'),
+      min: optional(num('the brightness in a dark room, 0 to 100 (percent)', { min: 0, max: 100, int: true }), 15),
+      max: optional(num('the brightness in a bright room, 0 to 100', { min: 0, max: 100, int: true }), 70),
+      level: optional(num('the fixed brightness, 0 to 100', { min: 0, max: 100, int: true }), 40),
+      night_off: optional(bool('dark between night_start and night_end'), false),
+      night_start: optional(str('when the night begins (HH:MM, server time zone)', { pattern: HHMM, hint: 'a time like 23:00' }), '23:00'),
+      night_end: optional(str('when the night ends (HH:MM)', { pattern: HHMM, hint: 'a time like 06:30' }), '06:30')
+    }, { check: (v, p, e) => { if (v.min > v.max) e.push(`${p}: min is above max`); } }), null)
   }), {}),
   providers: optional(obj('which service serves each role (src/providers/)', {
     music: optional(oneOf('the music role: music_assistant (library, queue, speakers) or ha (a media_player: now playing only)', ['music_assistant', 'ha']), 'music_assistant'),

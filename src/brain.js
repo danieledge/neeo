@@ -22,10 +22,11 @@ import { nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiRes
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { DOORBELL, BRAIN, REMOTE } from './config.js';
+import { DOORBELL, BRAIN, REMOTE, TIMEZONE } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
+import { dockAttrs, withDockAttrs, dockScreenOn, watchDock } from './dock.js';
 import { fwRunning } from './live.js';
 import { setSinkLog } from './providers/sink.js';
 import { createCloseLag } from './closelag.js';
@@ -265,8 +266,9 @@ export function buildOursGui(brainXml, { keepTheme = false } = {}) {
     }
     // 19 Dec: the brain radio switch (ui.js radioOn, the Firmware screen); firmware v7 stops the JN resets while false
     // 20 Dec: firmware v8's dock switch rides on powerSaveTimeout's parity (odd = stay awake on the dock; ui.js dockAwake)
-    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockAwake() ? (+n | 1) : (+n & ~1)}"`);
+    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     if (it.name === 'header') x = x.replace(/^<header ([^>]*?)backgroundColor="[^"]*"/, `<header $1backgroundColor="${argb(t.gradTop)}"`);
     // 20 Dec: the brain's About screen named the brain (version, hostname, IP): ours names the remote and this server
     if (it.name === 'screen' && it.id === 'systeminfo') x = uiAboutXml(x, { mode: standalone() ? 'Standalone' : 'With brain' });
@@ -318,8 +320,9 @@ export function buildInstallGui(brainXml) {
     let x = it.xml.split(`'${startId}'`).join(`'0'`);
     if (it.name === 'guiConfig') x = x.replace(/startScreenId="[^"]*"/, 'startScreenId="0"');
     // the same radio and dock settings as our interface (buildOursGui), so the install changes neither
-    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockAwake() ? (+n | 1) : (+n & ~1)}"`);
+    if (it.name === 'appConfig') x = x.replace(/\spowerSaveTimeout="(\d+)"/, (_, n) => ` powerSaveTimeout="${dockWake() ? (+n | 1) : (+n & ~1)}"`);
     if (it.name === 'appConfig') x = /\sneeolink="[^"]*"/.test(x) ? x.replace(/\sneeolink="[^"]*"/, ` neeolink="${radioOn()}"`) : x.replace(/^<appConfig /, `<appConfig neeolink="${radioOn()}" `);
+    if (it.name === 'appConfig') x = withDockAttrs(x, dockAttrs(REMOTE.dockScreen, fwRunning(), { tz: TIMEZONE })); // firmware v18 (src/dock.js)
     return x;
   });
   const root = '<screen type="Custom" id="0"><key id="HOME" onLongPress="" /><key id="POWER" onLongPress="ShowPopup(\'PowerOffConfirm\')" />'
@@ -384,6 +387,11 @@ export const wifi = createWifiMove({
   ready: () => (mode() !== 'ours' ? `the server is in ${mode()} mode: the move needs our screens (mode ours)` : upstream() ? `the remote is passed on to ${upstream()}: arm the move there` : null),
   reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`wifi: reload-now not written (${e.message})`); } }
 });
+// firmware v18's docked screen (src/dock.js): v8's dock wake stays off while the screen is kept lit on the dock, and
+// the night starting or ending reloads the remote (appConfig is read only with a gui_xml)
+const dockWake = () => dockAwake() && !dockScreenOn(REMOTE.dockScreen, fwRunning());
+watchDock({ cfg: () => REMOTE.dockScreen, fw: () => fwRunning(), tz: TIMEZONE, log: (l) => log(l),
+  reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`dock screen: reload-now not written (${e.message})`); } } });
 setSinkLog((l) => log(l));
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
