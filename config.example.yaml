@@ -79,9 +79,10 @@ room:
 #     lights: [{ id: light.kitchen_spots, name: Spots }]
 
 # Home's rows (optional). Left out: every row the house has, in this order: tv, music, library, lights, cameras (and
-# rooms with several rooms, when there is space: at most 5 rows). A row is a name, or { row, label, icon } with its own
-# words and a glyph of tools/fw/glyphs.mjs. A row needs its part: tv a TV, music a music section, library Music
-# Assistant, lights some lights, cameras some cameras, rooms two rooms or more.
+# rooms with several rooms, then heating with a heating section, when there is space: at most 5 rows). A row is a name,
+# or { row, label, icon } with its own words and a glyph of tools/fw/glyphs.mjs. A row needs its part: tv a TV, music
+# a music section, library Music Assistant, lights some lights, cameras some cameras, rooms two rooms or more, heating
+# a heating section.
 # home:
 #   rows: [tv, music, lights, { row: cameras, label: Garden, icon: camera }]
 #   ch: tracks                # (tracks) CH+ / CH- on Home: next / previous track (the TV's while it is the hero);
@@ -214,6 +215,27 @@ doorbell:
   replies:                    # (optional) quick replies: text (30 characters at most) or option (one of the presets)
     - { label: Be right back, text: BE RIGHT BACK }
     - { label: Leave parcel, option: LEAVE PACKAGE AT DOOR }
+
+# ── heating ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# (optional) The Heating screen (Home's row `heating`): one row a Home Assistant climate entity, with its target (LEFT /
+# RIGHT or - / +, in its step), the room's temperature and what it is doing; OK steps through its modes. Left out: no
+# screen. `heating: {}` (nothing in it): every climate entity Home Assistant has, by name.
+heating:
+  zones:                      # (optional, every climate entity, by name) the rows, in order (five a page, CH+ / CH-)
+    - { id: climate.lounge, name: Lounge }    # name: (optional, its name in Home Assistant)
+    - { id: climate.kitchen, name: Kitchen }
+    - { id: climate.main_bedroom }
+  # step: 0.5                 # (optional, the entity's target_temp_step, else 0.5) the target's step, in degrees
+  # modes: [heat, auto, off]  # (optional, heat auto off) the modes OK steps through, of those an entity supports
+
+# ── the remote in Home Assistant (MQTT discovery) ───────────────────────────────────────────────────────────────────
+# The remote as a device in Home Assistant: awake, last seen, last key, last action, screen, picked up, docked, firmware
+# and the backlight it last reported. Needs the broker's login in the environment (MQTT_HOST, default 172.24.20.228;
+# MQTT_PORT, default 1883; Z2M_USERNAME / Z2M_PASSWORD): without it, nothing is published.
+# ha_sensors:
+#   enabled: true             # (optional, true) off: nothing is published even with the login there
+#   prefix: neeo              # (optional, neeo) its state topics: neeo/remote/...
+#   discovery_prefix: homeassistant   # (optional, homeassistant) Home Assistant's discovery prefix
 
 # ── house scenes: one press, several things ─────────────────────────────────────────────────────────────────────────
 # Home's scene row (option word `scenes`) and POWER held = Night (`smartkeys`). Steps run in order:

@@ -1,5 +1,5 @@
 // Home (Phase 3 of the generic release: split out of ui.js). The hero (what the room is doing now), the rows the config
-// lists (home.rows: tv music library lights cameras rooms, in its order; src/ui/layout.js places them) and the scene row.
+// lists (home.rows: tv music library lights cameras rooms heating, in its order; src/ui/layout.js places them) and the scene row.
 // What it draws with (the theme, the native elements, pictures, the state S) is ui.js's and is handed in by
 // homeScreen(k); its code is as it was in ui.js, the rows aside. The firmware rules are ui.js's (KNOWLEDGE 8g): the
 // stops are fixed places (gui_xml is sent once), what changes is set in place (variables), image buttons carry a
@@ -8,10 +8,14 @@ import { ha } from '../ha.js';
 import { door, music, tvExtra } from '../controller.js';
 import { npState } from '../nowplaying.js';
 import { isNight, TYPE } from '../theme.js';
-import { CAMERAS, DOORBELL, HOME_SCENE_ROW, HOUSE_SCENES, LIGHTS, ROOM, ROOMS, SCENES, TIMEZONE, TV_NAME, HOME, HAS, cap } from '../config.js';
+import { CAMERAS, DOORBELL, HOME_SCENE_ROW, HOUSE_SCENES, LIGHTS, ROOM, ROOMS, SCENES, TIMEZONE, TV_NAME, HOME, HAS, HEATING, cap } from '../config.js';
 import { fwDisc, fwDiscFont, fwTextWidth, fwWrap } from '../fwfont.js';
 import { ICONS } from '../icons.js';
 import { ROW_KINDS } from './layout.js';
+import { createClimate } from '../climate.js';
+
+// 23 Dec: the Heating row's line (read only; the Heating screen keeps its own state, src/ui/heating.js)
+const HEAT = createClimate({ cfg: HEATING, states: { get: (id) => ha.states.get(id), [Symbol.iterator]: () => ha.states[Symbol.iterator]() } });
 
 export function homeScreen(k) {
   const { HL, P, A, mix, DOOR_SCREEN, TA, GO, ago, S, T, ib, asc, ico, withIcons, withNative, overText, adaptiveOn, SCENES_ON, SEE, HERO2, hf, hv, nt, gb, under, has40, vmark, nb, mark, wholeArt, art, stillPic, tvOffSub, lightPct, tvNow, doorActive, foot, roundBtn, frameSvg, wallSvg, ntSee, VOLKEYS, activeScene } = k;
@@ -218,9 +222,16 @@ export function homeScreen(k) {
       : r.kind === 'library' ? ['library', 'Library', 'Playlists, albums', c.ink1, 'zlib', c.surface]
       : r.kind === 'lights' ? ['light', 'Lights', !ha.connected ? cap(ROOM.nameLower) : lightsOn ? `${lightsOn} on` : 'All off', lightsOn ? c.amber : c.ink1, 'zlights', lightsOn ? c.lit : c.surface]
       : r.kind === 'cameras' ? ['camera', 'Cameras', (ha.connected && isFinite(door.ringAt) ? `Doorbell ${ago(door.ringAt).replace('Today ', '')}` : `${CAMERAS.length} camera${CAMERAS.length === 1 ? '' : 's'}`), c.ink1, 'zcams', c.surface]
+      : r.kind === 'heating' ? heatTile(c, to)
       : ['home', 'Rooms', ROOM.name, c.ink1, to, c.surface];
     // the row's own glyph and name from the config (home.rows: label, icon); Music keeps its own line ("3 up next")
     return [icon, r.own ? r.label : t[1], t[2], t[3], to, t[5]];
+  }
+  /** 23 Dec: Home's Heating row: how many zones call for heat (lit while one does), else how many there are. */
+  function heatTile(c, to) {
+    const zs = HEAT.zones(), on = zs.filter((z) => { const v = HEAT.view(z); return v.ok && v.heating; }).length;
+    const sub = !ha.connected ? 'Heating' : on ? `${on} heating` : zs.length ? `${zs.length} zone${zs.length === 1 ? '' : 's'}, idle` : 'No zones';
+    return ['sun', 'Heating', sub, on ? c.amber : c.ink1, to, on ? c.lit : c.surface];
   }
   /** The wide place without the TV (a house with no TV): the first row as a card 344 x 76. */
   const wideBtn = (r, [icon, name, sub, tint, to, bg], c) => ib(r.x, r.y, r.w, r.h, [

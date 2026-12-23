@@ -1912,3 +1912,43 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   PAIR. Pairing rewrites `/flash/appconfig.xml` only after the new Wi-Fi joins (decompile `0x080ef168`); only the
   pairing settings reset (sleep timeout back to 300).
 
+
+## 15. Heating screen and the remote in Home Assistant (23 Dec; built, not yet on the remote or the broker)
+
+- **Heating screen** (`src/ui/heating.js`, state in `src/climate.js`; internal name `heat`, actions `zzht.*`): config
+  `heating` (left out: no screen; `heating: {}`: every `climate.*` Home Assistant has, by name; `zones: [{ id, name }]`
+  for a list and order; `step` (default the entity's `target_temp_step`, else 0.5); `modes` (default heat, auto, off)).
+  One row a zone, five a page (CH+ / CH-, DOWN past the last row): the card (OK: the next mode it supports), the target
+  (`Off` when off), `Now 20.6`, and Heating / Idle / Off (`hvac_action` when the integration gives one; evohome gives
+  none, so a zone in heat below its target by more than 0.2 is "Heating": a guess, not the boiler), the amber on-bar
+  under the card while heating, and - / + (LEFT / RIGHT) when the entity takes a target (`supported_features` bit 1;
+  evohome's controller `climate.my_home` has none). A step shows at once (optimistic, 8 s or until HA reports it); the
+  `climate.set_temperature` call goes 1.2 s after the last step of a zone, so a held arrow is one call (evohome is a
+  cloud API). Mode: `climate.set_hvac_mode`. The controller (`climate.temp:<id>:<t>`, `climate.mode:<id>:<mode>`) takes
+  only a zone of the screen, a target within its min / max and a mode in its `hvac_modes`.
+- **Home**: row `heating` (glyph `sun` for now: ico28 has no thermometer; a firmware glyph would be the fix). The
+  default rows take it only when there is space (five at most: rooms, then heating are left out first), so a house with
+  tv music library lights cameras (this one) must list it in `home.rows` to get it. Its line: "2 heating" (lit) or
+  "12 zones, idle". gui_xml +10 kB; `GUI_LAYOUT` +16384 with a heating section (the remote is told to reload).
+- Live check (read only, 23 Dec): this house's 12 climate entities (evohome zones, the controller, the air conditioner)
+  rendered from saved states: 3 pages, names from HA, the AC (off, no target) without - / +.
+- **The remote in Home Assistant** (`src/hasensors.js`): MQTT discovery, one device "NEEO Remote" (`neeo_<10 hex of
+  sha256(serial)>`, `neeo_remote` until the remote's first start with a serial is seen; the old id's entities are then
+  removed; kept in `data/brain/ha-sensors.json`). Entities: Awake, Last seen (timestamp, at most once a minute), Last
+  key press, Last action (`zz...` ids; screen reports `zzon` / `zzleave` are keys but not actions), Screen (follows the
+  remote's own availability: online while polls come, offline 60 s after the last), Picked up (ON after a 50 s gap,
+  `off_delay` 30, not retained), Docked (inferred: polls under 5 s apart and no key for 2 minutes, as ui.js dockedNow,
+  or fwauto's docked; unknown while asleep with dock-awake off), Firmware (`v16 (0.54.16)`, also the device's
+  sw_version), Backlight (the last "Setting Brightness from X to Y" of a log upload: rare, so it appears late).
+  Firmware v18's poll fields go in through `remoteFeed.values({ battery, charging, light_1, light_2, rssi, docked })`:
+  their entities appear with the first value. Bridge availability `neeo/remote/bridge` (LWT offline).
+- **Never in the remote's way:** brain.js `handle` notes guidata polls, `/shorturl/zz...` and the boot's serial before any
+  pass-on (so prod sees the remote also while it relays to dev), `onUdp` the actions; the feed only stores values. A
+  timer publishes (QoS 0, retained states, one round a second at most, nothing queued while the broker is away,
+  everything again on reconnect, backoff 5 s doubling to 5 min).
+- **Where it runs:** broker `MQTT_HOST` (172.24.20.228) / `MQTT_PORT` (1883), login `Z2M_USERNAME` / `Z2M_PASSWORD` (as
+  ha-dash; `tools/deploy-nas` now copies them into `neeo.env` when set). On in the container (`NODE_ENV=production`) or
+  with `NEEO_HA_SENSORS=1`; `NEEO_HA_SENSORS=0` or `ha_sensors.enabled: false` off. The dev box stays quiet by default:
+  two publishers would overwrite each other's retained states. Config `ha_sensors { enabled, prefix (neeo),
+  discovery_prefix (homeassistant) }`. Checked 23 Dec: the login connects to the broker (connect only, nothing
+  published).

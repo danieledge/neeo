@@ -198,3 +198,29 @@ test('remote.dock_screen (firmware v18): defaults, ranges, times, min not above 
   assert.match(bad({ night_start: '24:00' }), /a time like 23:00/);
   assert.match(bad({ brightness: 'auto' }), /not one of follow_room, fixed/);
 });
+
+test('23 Dec: heating and ha_sensors: defaults, the Home row, and bad values by path', () => {
+  const s = validate(example());
+  assert.equal(s.heating.zones.length, 3);
+  assert.equal(s.heating.step, null);
+  assert.deepEqual(s.ha_sensors, { enabled: true, prefix: 'neeo', discovery_prefix: 'homeassistant' });
+  // the example has five rows already: heating is left out of the default, as rooms is
+  assert.deepEqual(s.home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'cameras']);
+  const few = example(); delete few.cameras; delete few.doorbell;
+  assert.deepEqual(validate(few).home.rows.map((r) => r.row), ['tv', 'music', 'library', 'lights', 'heating']);
+  // `heating: {}`: every climate entity Home Assistant has
+  const all = example(); all.heating = {};
+  assert.equal(validate(all).heating.zones, null);
+  const none = example(); delete none.heating; delete none.ha_sensors;
+  assert.equal(validate(none).heating, null);
+  assert.equal(validate(none).ha_sensors.enabled, true);
+  const bad = example();
+  bad.heating = { zones: [{ id: 'light.lounge' }, { id: 'climate.a' }, { id: 'climate.a' }], step: 9, modes: ['warm'] };
+  bad.ha_sensors = { enabled: 'yes', prefix: 'neeo/#' };
+  const p = problems(bad).join('\n');
+  for (const want of ['heating.zones[0].id', 'heating.step', 'heating.modes[0]', 'ha_sensors.enabled', 'ha_sensors.prefix']) assert.match(p, new RegExp(want.replace(/[.[\]]/g, '\\$&')), want);
+  const twice = example(); twice.heating = { zones: [{ id: 'climate.a' }, { id: 'climate.a' }] };
+  assert.match(problems(twice).join('\n'), /heating\.zones\[1\]\.id: "climate\.a" is listed twice/);
+  const row = example(); delete row.heating; row.home = { rows: ['tv', 'heating'] };
+  assert.match(problems(row).join('\n'), /home\.rows\[1\]: "heating" needs a heating section/);
+});

@@ -31,7 +31,8 @@ export const HAS = {
   cameras: S.cameras.length > 0,
   doorbell: !!S.doorbell,
   lightPause: !!S.light_pause,
-  rooms: SR.length > 1
+  rooms: SR.length > 1,
+  heating: !!S.heating // 23 Dec: the Heating screen (a heating section, even an empty one: heating: {})
 };
 /** Home's rows in order ({ row, label, icon }; tv music library lights cameras rooms) and what CH+ / CH- do there. */
 export const HOME = { rows: S.home.rows, ch: S.home.ch };
@@ -170,6 +171,18 @@ export function useRoom(i) {
   put(HOME_SCENE_ROW, r.home_scene_row);
   return true;
 }
+
+// 23 Dec: the Heating screen. zones: [{ id, name }] in order, or null = every climate entity Home Assistant has (by
+// name, read when the screen is drawn); step: the target's step (null: the entity's target_temp_step, else 0.5); modes:
+// the hvac modes OK steps through, of those an entity supports.
+export const HEATING = {
+  zones: S.heating?.zones ? S.heating.zones.map((z) => compact({ id: z.id, name: z.name })) : null,
+  step: S.heating?.step ?? null,
+  modes: S.heating?.modes ?? ['heat', 'auto', 'off']
+};
+// 23 Dec: the remote as a device in Home Assistant over MQTT (src/hasensors.js). The broker and its login come from the
+// environment only (MQTT_HOST, MQTT_PORT, Z2M_USERNAME, Z2M_PASSWORD); without the login the feature stays off.
+export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.prefix, discoveryPrefix: S.ha_sensors.discovery_prefix };
 
 /** Day / night: the sun entity, and an optional house-mode entity for while the sun is unknown. */
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };

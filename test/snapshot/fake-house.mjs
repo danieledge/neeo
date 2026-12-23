@@ -128,6 +128,13 @@ if (DOORBELL.person) st(DOORBELL.person, sc.door ? 'on' : 'off');
 if (DOORBELL.lcdText) st(DOORBELL.lcdText, 'WELCOME');
 if (DOORBELL.lcdSelect) st(DOORBELL.lcdSelect, 'WELCOME', { options: ['WELCOME', 'LEAVE PACKAGE AT DOOR'] });
 for (const c of CAMERAS) st(c.id, 'idle', { friendly_name: c.name, entity_picture: `/api/camera_proxy/${c.id}?token=example` });
+// 23 Dec, the Heating screen: each configured zone, the first calling for heat, the last one off (Evohome-like: no
+// hvac_action, so "heating" is inferred from the room below its target)
+const { HEATING } = cfg;
+(HEATING.zones ?? []).forEach((z, i, all) => st(z.id, i === all.length - 1 ? 'off' : 'heat', {
+  hvac_modes: ['off', 'heat'], min_temp: 5, max_temp: 35, current_temperature: 18.5 + i, temperature: i === all.length - 1 ? 5 : 20 - i * 0.5,
+  supported_features: 401, friendly_name: `Zone ${i + 1}`
+}));
 if (HAS.doorbell) ctl.door.ringAt = T0 - sc.ringAgo;
 if (sc.door && HAS.doorbell) ctl.door.popupUntil = T0 + 60_000;
 

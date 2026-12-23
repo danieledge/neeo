@@ -1,4 +1,4 @@
-<!-- layout 14062 fonts geist15,geist18,geist22,brico28,ico28,logo28,logo58,ico40,disc,disc104 -->
+<!-- layout 30446 fonts geist15,geist18,geist22,brico28,ico28,logo28,logo58,ico40,disc,disc104 -->
 <screen type="Custom" id="zhome" onLoad="TriggerAction('zzon.home.0')">
 <key id="HOME" onPress="HidePopup();ChangeScreen('zhome',0)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
@@ -2357,6 +2357,131 @@
 <progressBar progressBarColor="#FFF8F9FA" x="314" y="721" height="3" width="156" value="100"/>
 <progressBar progressBarColor="#FFF8F9FA" x="314" y="643" height="78" width="3" value="100"/>
 <progressBar progressBarColor="#FFF8F9FA" x="467" y="643" height="78" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zheat" onLoad="TriggerAction('zzon.heat.0')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
+<key id="UP" onPress="TriggerAction('zzht.pgp')" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zheat-1',0)" />
+<key id="LEFT" onPress="TriggerAction('zzht.sd.0')" onLongPressRepeat="TriggerAction('zzht.sd.0')" />
+<key id="RIGHT" onPress="TriggerAction('zzht.su.0')" onLongPressRepeat="TriggerAction('zzht.su.0')" />
+<key id="OK" onPress="TriggerAction('zzht.ok.0')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Heating"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen id="zheat_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="2" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="115" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="5" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="5" height="110" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zheat-1" onLoad="TriggerAction('zzon.heat.1')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zheat',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zheat-2',0)" />
+<key id="LEFT" onPress="TriggerAction('zzht.sd.1')" onLongPressRepeat="TriggerAction('zzht.sd.1')" />
+<key id="RIGHT" onPress="TriggerAction('zzht.su.1')" onLongPressRepeat="TriggerAction('zzht.su.1')" />
+<key id="OK" onPress="TriggerAction('zzht.ok.1')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Heating"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="118" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="231" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="121" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="121" height="110" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zheat-2" onLoad="TriggerAction('zzon.heat.2')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zheat-1',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zheat-3',0)" />
+<key id="LEFT" onPress="TriggerAction('zzht.sd.2')" onLongPressRepeat="TriggerAction('zzht.sd.2')" />
+<key id="RIGHT" onPress="TriggerAction('zzht.su.2')" onLongPressRepeat="TriggerAction('zzht.su.2')" />
+<key id="OK" onPress="TriggerAction('zzht.ok.2')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Heating"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="234" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="347" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="237" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="237" height="110" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zheat-3" onLoad="TriggerAction('zzon.heat.3')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zheat-2',0)" />
+<key id="DOWN" onPress="HidePopup();ChangeScreen('zheat-4',0)" />
+<key id="LEFT" onPress="TriggerAction('zzht.sd.3')" onLongPressRepeat="TriggerAction('zzht.sd.3')" />
+<key id="RIGHT" onPress="TriggerAction('zzht.su.3')" onLongPressRepeat="TriggerAction('zzht.su.3')" />
+<key id="OK" onPress="TriggerAction('zzht.ok.3')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Heating"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="350" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="463" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="353" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="353" height="110" width="3" value="100"/>
+</screen>
+<screen type="Custom" id="zheat-4" onLoad="TriggerAction('zzon.heat.4')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
+<key id="HOME" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="HidePopup();TriggerAction('zzpwlong');ShowPopup('zNight')" />
+<key id="BACK" onPress="HidePopup();ChangeScreen('zhome',-1)" />
+<key id="VOLUP" onPress="TriggerAction('zzvolup');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvolup')" />
+<key id="VOLDOWN" onPress="TriggerAction('zzvoldn');ShowPopup('zVol')" onLongPressRepeat="TriggerAction('zzvoldn')" />
+<key id="MUTE" onRelease="TriggerAction('zzmute');ShowPopup('zVol')" onLongPress="TriggerAction('zzmutelong')" />
+<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
+<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
+<key id="UP" onPress="HidePopup();ChangeScreen('zheat-3',0)" />
+<key id="DOWN" onPress="TriggerAction('zzht.pgn')" />
+<key id="LEFT" onPress="TriggerAction('zzht.sd.4')" onLongPressRepeat="TriggerAction('zzht.sd.4')" />
+<key id="RIGHT" onPress="TriggerAction('zzht.su.4')" onLongPressRepeat="TriggerAction('zzht.su.4')" />
+<key id="OK" onPress="TriggerAction('zzht.ok.4')" />
+<header height="70">
+<textView x="100" y="0" height="70" width="280" alignment="Center" font="geist22" textColor="#FFF8F9FA" text="Heating"/>
+<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF8F9FA" activeIcoColor="#FFBEC4CC" />
+</header>
+<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
+</screen>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="466" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="579" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="10" y="469" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF8F9FA" x="467" y="469" height="110" width="3" value="100"/>
 </screen>
 
 <!-- popups -->

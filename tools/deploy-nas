@@ -36,6 +36,12 @@ git archive --format=tar HEAD src sim admin assets tools/fw deploy package.json 
     printf 'UNIFI_PROTECT_URL=%s\nUNIFI_PROTECT_USERNAME=%s\nUNIFI_PROTECT_PASSWORD=%s\nUNIFI_PROTECT_FINGERPRINT=%s\n' \
       "${UNIFI_PROTECT_URL:-https://172.24.1.1}" "$UNIFI_PROTECT_USERNAME" "$UNIFI_PROTECT_PASSWORD" "$UNIFI_PROTECT_FINGERPRINT"
   fi
+  # 23 Dec: the remote's sensors in Home Assistant (src/hasensors.js): the house MQTT broker's login, as ha-dash's
+  if [ -n "${Z2M_USERNAME:-}" ] && [ -n "${Z2M_PASSWORD:-}" ]; then
+    printf 'Z2M_USERNAME=%s\nZ2M_PASSWORD=%s\n' "$Z2M_USERNAME" "$Z2M_PASSWORD"
+    [ -n "${MQTT_HOST:-}" ] && printf 'MQTT_HOST=%s\n' "$MQTT_HOST"
+    [ -n "${MQTT_PORT:-}" ] && printf 'MQTT_PORT=%s\n' "$MQTT_PORT"
+  fi
   true
 } | ssh "$NAS" "umask 077; cat > '$ROOT/neeo.env'"
 

@@ -46,6 +46,7 @@ function oldSrc() {
 function phase1Config(file, dir) {
   const c = parse(readFileSync(file, 'utf8'));
   delete c.providers; delete c.ir;
+  delete c.heating; delete c.ha_sensors; // 23 Dec: newer than Phase 1 (the Heating screen; the remote's MQTT sensors)
   if (c.music) delete c.music.sonos_ids; // 22 Dec: newer than Phase 1, and MA-side only (no HA calls)
   if (c.remote) delete c.remote.address; // 22 Dec: the live camera's address, newer than Phase 1
   if (c.tv) { delete c.tv.keys; delete c.tv.routes; delete c.tv.entity; }

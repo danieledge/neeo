@@ -24,6 +24,11 @@ export function haProvider(sink) {
       off: (ids) => call('light.turn_off', {}, ids)
     },
     scene: (id) => call('scene.turn_on', {}, id),
+    // 23 Dec, the Heating screen
+    climate: {
+      temperature: (id, t) => call('climate.set_temperature', { temperature: t }, id),
+      mode: (id, m) => call('climate.set_hvac_mode', { hvac_mode: m }, id)
+    },
     script: (id) => call('script.turn_on', {}, id),
     media: {
       selectSource: (id, source) => call('media_player.select_source', { source }, id),
