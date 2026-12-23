@@ -1,7 +1,7 @@
 // The setup page (Phase 4). Plain DOM, no build step. Every piece of text from the server or the config goes into the
 // page as text (textContent, input values), never as markup; the only markup set from strings is the server's own
-// icon set. The Home preview is drawn by the simulator's renderer (/sim/draw.js).
-import { renderEls, iconSvg } from '/sim/draw.js';
+// icon set. The Home preview is drawn by the simulator's renderer (/admin/sim/draw.js).
+import { renderEls, iconSvg } from '/admin/sim/draw.js';
 
 const app = document.getElementById('app');
 const S = {
@@ -68,7 +68,7 @@ function setIn(p, v) {
 
 // ── start: which screen ──────────────────────────────────────────────
 async function boot() {
-  [S.icons, S.simIcons] = await Promise.all([fetch('/admin/api/icons').then((r) => r.json()).catch(() => ({})), fetch('/api/icons').then((r) => r.json()).catch(() => ({}))]);
+  [S.icons, S.simIcons] = await Promise.all([fetch('/admin/api/icons').then((r) => r.json()).catch(() => ({})), fetch('/admin/api/simicons').then((r) => r.json()).catch(() => ({}))]);
   const s = await api('/admin/api/session');
   if (!s.enabled) return disabled(s);
   if (!s.authed) return gate();
@@ -111,7 +111,8 @@ function shell() {
       h('button', { class: 'ab ghost icon', 'aria-label': 'Log out', onclick: logout }, ico('log-out'))),
     h('nav', { class: 'side', 'aria-label': 'Sections' },
       h('div', { class: 'brand' }, h('p', { class: 'eyebrow' }, 'NEEO server'), h('h1', {}, 'Setup')),
-      ...nav, h('div', { class: 'spacer' }),
+      ...nav, h('button', { class: 'nav', onclick: () => { location.href = '/admin/viewer/'; } }, ico('eye'), h('span', { class: 'full' }, 'Viewer'), h('span', { class: 'short', 'aria-hidden': 'true' }, 'Viewer')),
+      h('div', { class: 'spacer' }),
       h('button', { class: 'nav out', onclick: logout }, ico('log-out'), 'Log out')),
     main));
   go(S.view);

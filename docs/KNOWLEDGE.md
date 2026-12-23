@@ -301,7 +301,7 @@ The remote has a physical d-pad and OK, so no screen draws on-screen arrows. One
 **How it's built:**
 - `computeFocus()` in `src/screens.js` builds the map on the server from the layout. For each stop it records the neighbour (or edge action) in each direction, OK, long press and the start item.
 - Elements opt out with `nf` (header back, pager arrows, the buttons inside a row). A row opts in as one stop with `fo: { ok, left, right, long }`, and `fs` marks the start. The paged list's own items carry `pl`: paging lands on the first or last of them (not on a header or scene button above the list), and only the last or first of them turns the page with RIGHT or LEFT. Screens in remote mode set `direct: true` and can give held keys a `keysLong` map.
-- `sim/sim.js` draws and drives it: hold OK for a long press; arrows, VOL and CH repeat.
+- `sim/sim.js` drew and drove it (retired 23 Dec: the viewer, §13, draws the real gui_xml instead).
 - **For the real remote** (the gui_xml step), each stop becomes a variant of the screen with that item framed. The arrows `ChangeScreen()` between variants on the remote itself, with no network trip, and OK and the row arrows `TriggerAction()`. `<key onLongPress>` carries the holds.
 - A check that every stop is reachable from the start with arrows alone passes on every screen (2026-12-13).
 
@@ -1874,6 +1874,42 @@ see-through element redraws the whole screen, so see-through is kept to text tha
   when supervised, entities (live states and the REST fallback, ids and names only), the pairing URL (sent to a fake
   only; bad addresses never sent), log cleaning, the preview's row order, and the room memory (unit and a controller
   start in a scratch tree).
+
+### 2026-12-23: the viewer replaces the simulator
+
+- **Why.** The simulator (`/sim/`) drew `src/screens.js`'s early models, not what the remote gets, so it looked
+  different and new screens never showed in it. `/admin/viewer/` draws what this server sends the remote: the same
+  gui_xml (`brain.js viewerGui`, built from the brain's last gui_xml as `buildOursGui` builds the remote's) and the
+  same guidata.
+- **Its own session, ui.js unchanged.** `src/viewer/session.js` loads a second, private instance of `ui.js`,
+  `nowplaying.js` and `ui/home.js` (a `node:module registerHooks` resolve hook adds `?neeoviewer=<n>` to those three
+  when the importer carries it; Node 22.15 or newer). The house modules (config, ha, controller, MA, Apple TV, cards)
+  are shared, so it sees the same house. Its screen, way back, pages, focus and optimistic values are its own; the
+  real remote's are not moved. `buildOursGui(..., { ui })` builds the viewer's gui_xml with that instance, so the real
+  instance's twin-action table is not rebuilt either.
+- **Dry run.** The instance's `exec()` always has ui.js's dry hook set: each action is described (`src/viewer/explain.js`,
+  e.g. "Home Assistant: light.turn_on light.x brightness_pct 100") and not run. Live (the page's switch, off on every
+  load) clears the hook for that one call. Refused in a dry run because they change shared things outside `exec()`:
+  `zzfw.radio`, `zzfw.dock`, `zzrm.ok.<n>`, room-changing CH on Home; `zzpwlong` is never sent. The doorbell alert
+  deadline and the data/brain files an action can write (search-recent, radio, dock-awake, reload-now, theme-last,
+  held-pictures) are put back after each dry action.
+- **Drawing** (`admin/viewer/model.js`, plain code, tested in node; `paint.js` on a canvas): status bar 30 px, a
+  screen's `<header>` under it, content under both; nested and Clone screens; live areas from `<screenContent>`;
+  `[[vars]]` from the poll's `<element>` values (a `kp.<key>` preload is taken as the value); hidden; the firmware's
+  text measure (glyph width, sp, kerning, a space = 2 sp) with the bitmap fonts read from a firmware image's ROMFS
+  (`src/viewer/romfs.js`, served to the logged-in page only); an element lower than its font's rows is not drawn;
+  pressed colours; popups take every touch and block ChangeScreen; keys with long press and repeat from
+  keypadMapping. Cards come from `cards.js` and are decoded from 4ZL / JPEG to PNG on the server.
+- **Not drawn yet / differs:** the battery and Wi-Fi icons are placeholders, the status bar clock is the browser's;
+  the live camera stream (`livez`) shows its placeholder; no slide animation between screens; Grid screens are laid
+  out approximately; the brain's own `active` area on screen `0` stays empty.
+- **Retired:** `/sim/` (index, sim.js, sim.css), `/api/action`, `/api/screen`, `/api/popup`, `/api/events`,
+  `/api/icons`. `sim/draw.js`, `screen.css` and the fonts stay for the setup page's Home preview, now served under
+  `/admin/sim/`. `/` redirects to `/admin/viewer/`.
+- **Tests:** `test/viewer.test.mjs` (render of Home, Lights, Now playing, About from the fake house, plain and native;
+  every action id of the layout in a dry run with no HA call, no MA write, no write request, the real remote's
+  screen, room, doorbell alert and data/brain files unchanged; the model's layout and text rules),
+  `test/admin.test.mjs` (the viewer API needs the login, a POST the page's Origin).
 
 ### 2026-12-20: music search (built; not yet tried on the remote)
 

@@ -96,7 +96,7 @@ The house itself (entities, players, lights, cameras, scenes, addresses) goes in
 
 ```bash
 npm install
-npm start          # brain on :3000 + UDP 3201, simulator on :3210/sim/
+npm start          # brain on :3000 + UDP 3201, setup page and viewer on :3210/admin/
 npm test
 ```
 
@@ -118,7 +118,20 @@ A save is checked by the same schema as at start (problems are shown by field), 
 `config.yaml.bak-<time>` (the last ten), and the new one is written with mode 600. The page never shows a token,
 airkey or Wi-Fi password, and the pairing button is the only thing on it that contacts a brain.
 
-The simulator and its action API (`/sim/`, `/api/action`) have no login; keep them on your LAN.
+### The viewer
+
+`http://<server>:3210/admin/viewer/` (also where `/` goes), behind the setup page's login: the remote as this server
+draws it. It reads the same gui_xml and guidata the remote gets, from a session of its own (the real remote's screen,
+way back and pages are not moved), and draws them at 480 x 800 with the remote's own bitmap fonts when a firmware
+image is in `data/firmware/` (stand-in fonts otherwise). The 14 keys are on the page and on the keyboard (arrows,
+Enter = OK, Esc = Back, H, M, P, + / -, 0, [ ]); hold a key for a long press, drag the screen sideways to slide.
+
+Its actions are a dry run: the log says what each would send ("would Home Assistant: light.turn_on ...") and nothing
+reaches the house. The **Live** switch sends them for real; it is off every time the page loads. A few actions are
+never sent from the viewer in a dry run (the brain radio and dock switches, moving the remote to another room), and
+holding POWER is never sent at all.
+
+The old simulator (`/sim/`) and its unauthenticated `/api/action` are gone.
 
 ## Credits
 

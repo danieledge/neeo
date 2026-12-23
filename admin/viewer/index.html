@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0d11">
+<meta name="referrer" content="no-referrer">
+<title>NEEO server · Viewer</title>
+<link rel="stylesheet" href="/admin/sim/screen.css">
+<link rel="stylesheet" href="/admin/viewer/viewer.css">
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <h1>Viewer</h1>
+  <p>The remote as this server draws it. Log in with the setup page's token.</p>
+  <form id="login-form"><label>Admin token <input id="token" type="password" autocomplete="current-password" required></label> <button type="submit">Log in</button></form>
+  <p id="login-why" class="why"></p>
+</section>
+<main id="app" class="app" hidden>
+  <div class="remote">
+    <div class="bezel"><canvas id="screen" width="480" height="800" aria-label="The remote's screen"></canvas></div>
+    <div class="keys" aria-label="Hardware keys">
+      <div class="row"><button class="k" data-key="POWER">Power</button></div>
+      <div class="row three"><button class="k" data-key="BACK">Back</button><button class="k" data-key="HOME">Home</button><button class="k" data-key="MENU">Menu</button></div>
+      <div class="dpad">
+        <button class="k up" data-key="UP" aria-label="Up">&#9650;</button>
+        <button class="k left" data-key="LEFT" aria-label="Left">&#9664;</button>
+        <button class="k ok" data-key="OK">OK</button>
+        <button class="k right" data-key="RIGHT" aria-label="Right">&#9654;</button>
+        <button class="k down" data-key="DOWN" aria-label="Down">&#9660;</button>
+      </div>
+      <div class="row three"><button class="k" data-key="VOLUP">Vol +</button><button class="k" data-key="MUTE">Mute</button><button class="k" data-key="CHUP">Ch +</button></div>
+      <div class="row three"><button class="k" data-key="VOLDOWN">Vol &minus;</button><span></span><button class="k" data-key="CHDOWN">Ch &minus;</button></div>
+    </div>
+  </div>
+  <aside class="side">
+    <header>
+      <p class="eyebrow">NEEO server</p>
+      <h1>Viewer</h1>
+      <p class="sub">What the server sends the remote, with a session of its own: the real remote is not moved.</p>
+    </header>
+    <label class="live"><input id="live" type="checkbox"> <span><b>Live</b>: actions reach the house</span></label>
+    <p class="hint">Off (dry run): every action shows what it would send. Off again on every page load.</p>
+    <div class="tools"><button id="reload" type="button">Reload layout</button> <a href="/admin/">Setup</a> <button id="logout" type="button">Log out</button></div>
+    <p id="where" class="mono"></p>
+    <p id="session" class="mono dim"></p>
+    <p id="fonts" class="dim"></p>
+    <p id="skips" class="dim"></p>
+    <p class="hint">Keys: arrows, Enter = OK, Backspace / Esc = Back, H = Home, M = Menu, P = Power, + / &minus; volume, 0 = mute, [ ] or PgUp / PgDn = channel. Hold for a long press. Drag the screen sideways (or scroll sideways) to slide.</p>
+    <ol id="log" class="log" aria-live="polite"></ol>
+  </aside>
+</main>
+<script type="module" src="/admin/viewer/viewer.js"></script>
+</body>
+</html>

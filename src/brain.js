@@ -243,7 +243,10 @@ function settingsButton(about, x, click, text, on) {
   return b.replace(/\sx="\d+"/, ` x="${x}"`).replace(/\sy="\d+"/, ' y="250"').replace(/onClick="[^"]*"/, `onClick="${click}"`)
     .replace(/text="[^"]*"/, `text="${text}"`);
 }
-export function buildOursGui(brainXml, { keepTheme = false } = {}) {
+// ui: the ui.js instance whose screens are built (the viewer passes its own copy, src/viewer/session.js; default this one)
+const UI_FNS = { uiGuiXml, uiTheme, uiAboutXml, uiPopups, nativeFonts };
+export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) {
+  const { uiGuiXml, uiTheme, uiAboutXml, uiPopups, nativeFonts } = ui;
   const items = topLevel(brainXml);
   const one = (name) => { const x = items.filter((it) => it.name === name); if (x.length !== 1) throw new Error(`brain gui_xml: ${x.length} <${name}>`); return x[0]; };
   for (const n of ['keypadMapping', 'header', 'guiConfig', 'appConfig', 'font-styles']) one(n);
@@ -631,6 +634,16 @@ export function buildGuiOrLast(brainXml, opts) {
     log(`OUR GUI_XML DID NOT BUILD (${e.message}): serving the last one that did (data/brain/last-good-gui.xml). Fix the cause.`);
     return lastGoodGui;
   }
+}
+/** The setup page's viewer (src/viewer/): our gui_xml as the remote would get it at its next reload, built from the
+ *  brain's last gui_xml with the theme the remote has (keepTheme: nothing is written, the remote's state is not moved).
+ *  null when there is no brain gui_xml on this machine yet (or it does not build). */
+export function viewerGui(ui) {
+  const brainXml = lastBrainGui ?? readLast(LAST_GUI);
+  if (!brainXml) return ui ? null : lastGoodGui;
+  // built by the viewer's own ui.js instance (ui), so the real remote's tables (INSTANT_ACTS) are not rebuilt; the
+  // last one served only when no instance is given
+  try { return buildOursGui(brainXml, { keepTheme: true, ...(ui ? { ui } : {}) }); } catch (e) { log(`viewer: our gui_xml did not build (${e.message})`); return ui ? null : lastGoodGui; }
 }
 function oursFailed(e) {
   if (Date.now() - oursFailedAt > 60_000) { oursFailedAt = Date.now(); log(`OUR GUIDATA FAILED (${e.message}): answered without our content, which is sent again`); }
