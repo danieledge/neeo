@@ -143,7 +143,8 @@ async function viewStatus(main) {
     const b = s.brain, f = s.firmware;
     const mode = b.standalone ? 'Standalone' : b.mode === 'ours' ? 'Relay, our screens' : b.mode === 'test' ? 'Relay, test screens' : 'Relay';
     const pollFresh = b.lastPoll && Date.now() - b.lastPoll < 120_000;
-    const sw = (label, sub, key, on) => h('label', { class: 'switch' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, sub)),
+    const runN = Number(/^v(\d+)/.exec(f.running ?? '')?.[1] ?? 0); // 0: stock or not known
+    const sw = (label, sub, key, on, need = 0) => h('label', { class: 'switch', style: need && runN < need ? 'opacity:.5' : '' }, h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, label), h('br'), h('span', { class: 'muted', style: 'font-size:13px' }, need && runN < need ? `${sub} Needs firmware v${need}; running ${f.running ?? 'stock / not known'}.` : sub)),
       h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: async (ev) => {
         const r = await api('/admin/api/switch', { [key]: ev.target.checked });
         toast(r.ok ? `${label}: ${ev.target.checked ? 'on' : 'off'}.${key === 'fwauto' ? '' : ' The remote reloads at its next poll.'}` : r.error, !r.ok); draw();
@@ -184,11 +185,12 @@ async function viewStatus(main) {
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
         h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used')),
+        s.live?.missing ? h('div', { class: 'row wrap' }, h('span', {}, 'Live camera'), h('span', { class: 'pill plain' }, `Off: ${s.live.missing}`)) : null,
         s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill ${s.mqtt.on ? 'good' : 'plain'}`, title: s.mqtt.why }, s.mqtt.on ? 'Publishing' : `Off: ${s.mqtt.why}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
-        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7).', 'radio', s.switches.radio),
-        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock),
-        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true),
+        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7). Leave it on while the hardware brain is still in use.', 'radio', s.switches.radio, 7),
+        sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),
+        sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
       ...(s.wifi?.available ? [wifiCard(s.wifi, draw)] : []),

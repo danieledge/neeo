@@ -12,7 +12,11 @@ import { readFileSync } from 'node:fs';
 import { flushAll, writeAtomic } from './safefile.js';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS } from './config.js';
+// Round 1, item 11: global WebSocket (Home Assistant, Music Assistant) needs Node 22
+if (Number(process.versions.node.split('.')[0]) < 22) { console.error(`[neeo] Node 22 or later is needed (this is ${process.version}): it uses the built-in WebSocket`); process.exit(1); }
+import { spawnSync } from 'node:child_process';
+import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE } from './config.js';
+import { liveMissing } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
 import { startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, viewerGui, wifi, log as brainLog } from './brain.js';
@@ -49,6 +53,8 @@ function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
     pending: offer && offered !== running ? offered : null,
     auto: { on: fwAutoOn(), possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
 }
+let ffmpegOk = null;
+const hasFfmpeg = () => (ffmpegOk ??= spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0);
 const admin = createAdmin({
   token: process.env.NEEO_ADMIN_TOKEN ?? '',
   extraOrigins: (process.env.NEEO_ADMIN_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -62,6 +68,7 @@ const admin = createAdmin({
       switches: { radio: radioOn(), dock: dockAwake(), fwauto: fwAutoOn() },
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
       wifi: wifi.status(),
+      live: { missing: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }) },
       config: basename(configPath())
     };
   },
