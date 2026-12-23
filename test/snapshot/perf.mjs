@@ -496,10 +496,15 @@ const checks = {
   },
   // 23 Dec, the Heating screen: a step shows at once (the next answer has the new target) and a held arrow becomes one
   // call once the arrows rest; OK steps the mode; a page past the last is the last (the example house has 3 zones)
+  // 24 Dec: 1 to 3 zones are room cards: the target is drawn in the first card's dial (a picture), read from its spec
   async heat() {
-    const runs = [], tgt = (x) => /zheat_live[\s\S]*?text="([^"]*)"[^>]*font="geist22"|font="geist22"[^>]*text="([^"]*)"/.exec(x);
+    const { cardSpec } = await H.mod('cards.js'), runs = [];
+    const dialTarget = (x) => { for (const [, h] of x.matchAll(/neeo\/c\/([0-9a-f]{16})/g)) { const t = cardSpec(h)?.ops?.find((o) => o.o === 't' && o.f === 'b'); if (t) return String(t.s).replace('°', ''); } return null; };
     ui.setDryHook((a) => { runs.push(a); });
-    ui.uiAction('zzon.heat.0'); ui.uiGuidata();
+    ui.uiAction('zzon.heat.0');
+    // the dials one step up and down go ahead as preloads (aheadPics), so a step finds its picture on the remote
+    let ahead = []; for (let i = 0; i < 4; i++) { advance(900); ahead.push(...[...ui.uiGuidata().matchAll(/<element key="kn\d+" type="image">neeo\/c\/([0-9a-f]{16})</g)].map((m) => m[1])); }
+    ahead = [...new Set(ahead.map((h) => cardSpec(h)?.ops?.find((o) => o.o === 't' && o.f === 'b')?.s).filter(Boolean))].sort();
     const before = ui.uiGuidata({ peek: 'heat' });
     for (let i = 0; i < 3; i++) { ui.uiAction('zzht.su.0'); advance(300); await new Promise((r) => setTimeout(r, 300)); } // (the clock is frozen: moved on by hand)
     const shown = ui.uiGuidata({ peek: 'heat' });
@@ -510,8 +515,8 @@ const checks = {
     ui.uiAction('zzht.pgn'); advance(400); ui.uiAction('zzht.pgn');
     const paged = ui.uiGuidata({ peek: 'heat' });
     ui.setDryHook(null);
-    const first = (x) => { const m = tgt(x); return m ? m[1] ?? m[2] : null; };
-    return { before: first(before), shown: first(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
+    const first = (x) => dialTarget(x);
+    return { ahead, before: first(before), shown: first(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
   },
   // 7: ui-options is read at most once a second, and a word written to it counts within a second or so
   async optcache() {

@@ -319,6 +319,7 @@ test('v15 live camera: the live address only when fw-running is v15 and only for
 test('23 Dec: Heating: a step shows at once, a held arrow is one call when the arrows rest, OK steps the mode', () => {
   const { results: { heat } } = perf(['heat']);
   assert.equal(heat.before, '20');
+  assert.ok(['19.5°', '20.5°'].every((t) => heat.ahead.includes(t)), `the first card's dials one step down and up sent ahead: ${heat.ahead}`);
   assert.equal(heat.shown, '21.5', 'three steps of 0.5 shown before Home Assistant has them');
   assert.equal(heat.early, 0, 'nothing sent while the arrow is held');
   assert.deepEqual(heat.afterRest, ['climate.temp:climate.lounge:21.5']);

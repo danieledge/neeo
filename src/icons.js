@@ -10,7 +10,7 @@ const MAP = {
   back: 'chevron-left', plus: 'plus', light: 'lightbulb', scene: 'sparkles', camera: 'video', clear: 'list-x',
   up: 'chevron-up', down: 'chevron-down', left: 'chevron-left', right: 'chevron-right', apps: 'layout-grid',
   refresh: 'refresh-cw', bell: 'bell', home: 'house',
-  sun: 'sun', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio'
+  sun: 'sun', thermometer: 'thermometer', flame: 'flame', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio'
 };
 // Filled shapes for the transport glyphs (as the Car Thing draws play/pause), outline for the rest
 const FILLED = new Set(['play', 'pause', 'next', 'prev', 'fwd', 'rew']);

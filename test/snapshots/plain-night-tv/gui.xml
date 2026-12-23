@@ -1,4 +1,4 @@
-<!-- layout 16394 fonts  -->
+<!-- layout 49162 fonts  -->
 <screen type="Custom" id="zhome" onLoad="TriggerAction('zzon.home.0')">
 <key id="HOME" onPress="ChangeScreen('zhome',0)" />
 <key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
@@ -2190,9 +2190,9 @@
 <screen id="zheat_live" type="Custom" x="0" y="0" width="480" height="700" layer="1">
 </screen>
 <progressBar progressBarColor="#FFF5F1E8" x="10" y="2" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="115" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="217" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="5" height="212" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="5" height="212" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zheat-1" onLoad="TriggerAction('zzon.heat.1')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2214,10 +2214,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="118" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="231" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="121" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="467" y="121" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="220" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="435" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="223" height="212" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="223" height="212" width="3" value="100"/>
 </screen>
 <screen type="Custom" id="zheat-2" onLoad="TriggerAction('zzon.heat.2')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
 <key id="HOME" onPress="ChangeScreen('zhome',-1)" />
@@ -2229,7 +2229,7 @@
 <key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
 <key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
 <key id="UP" onPress="ChangeScreen('zheat-1',0)" />
-<key id="DOWN" onPress="ChangeScreen('zheat-3',0)" />
+<key id="DOWN" onPress="TriggerAction('zzht.pgn')" />
 <key id="LEFT" onPress="TriggerAction('zzht.sd.2')" onLongPressRepeat="TriggerAction('zzht.sd.2')" />
 <key id="RIGHT" onPress="TriggerAction('zzht.su.2')" onLongPressRepeat="TriggerAction('zzht.su.2')" />
 <key id="OK" onPress="TriggerAction('zzht.ok.2')" />
@@ -2239,60 +2239,10 @@
 </header>
 <screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
 </screen>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="234" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="347" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="237" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="467" y="237" height="110" width="3" value="100"/>
-</screen>
-<screen type="Custom" id="zheat-3" onLoad="TriggerAction('zzon.heat.3')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
-<key id="HOME" onPress="ChangeScreen('zhome',-1)" />
-<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
-<key id="BACK" onPress="ChangeScreen('zhome',-1)" />
-<key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
-<key id="VOLDOWN" onPress="TriggerAction('zzvoldn')" onLongPressRepeat="TriggerAction('zzvoldn')" />
-<key id="MUTE" onPress="TriggerAction('zzmute')" />
-<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
-<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
-<key id="UP" onPress="ChangeScreen('zheat-2',0)" />
-<key id="DOWN" onPress="ChangeScreen('zheat-4',0)" />
-<key id="LEFT" onPress="TriggerAction('zzht.sd.3')" onLongPressRepeat="TriggerAction('zzht.sd.3')" />
-<key id="RIGHT" onPress="TriggerAction('zzht.su.3')" onLongPressRepeat="TriggerAction('zzht.su.3')" />
-<key id="OK" onPress="TriggerAction('zzht.ok.3')" />
-<header height="70">
-<textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Heating"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
-</header>
-<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
-</screen>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="350" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="463" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="353" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="467" y="353" height="110" width="3" value="100"/>
-</screen>
-<screen type="Custom" id="zheat-4" onLoad="TriggerAction('zzon.heat.4')" onSlideToLeft="TriggerAction('zzht.pgn')" onSlideToRight="TriggerAction('zzht.pgp')">
-<key id="HOME" onPress="ChangeScreen('zhome',-1)" />
-<key id="POWER" onRelease="TriggerAction('zzpower')" onLongPress="TriggerAction('zzpwlong');ShowPopup('PowerOffConfirm')" />
-<key id="BACK" onPress="ChangeScreen('zhome',-1)" />
-<key id="VOLUP" onPress="TriggerAction('zzvolup')" onLongPressRepeat="TriggerAction('zzvolup')" />
-<key id="VOLDOWN" onPress="TriggerAction('zzvoldn')" onLongPressRepeat="TriggerAction('zzvoldn')" />
-<key id="MUTE" onPress="TriggerAction('zzmute')" />
-<key id="CHUP" onPress="TriggerAction('zzht.pgn')" />
-<key id="CHDOWN" onPress="TriggerAction('zzht.pgp')" />
-<key id="UP" onPress="ChangeScreen('zheat-3',0)" />
-<key id="DOWN" onPress="TriggerAction('zzht.pgn')" />
-<key id="LEFT" onPress="TriggerAction('zzht.sd.4')" onLongPressRepeat="TriggerAction('zzht.sd.4')" />
-<key id="RIGHT" onPress="TriggerAction('zzht.su.4')" onLongPressRepeat="TriggerAction('zzht.su.4')" />
-<key id="OK" onPress="TriggerAction('zzht.ok.4')" />
-<header height="70">
-<textView x="100" y="0" height="70" width="280" alignment="Center" font="normal" textColor="#FFF5F1E8" text="Heating"/>
-<button x="0" y="0" height="70" width="100" onClick="ChangeScreen('zhome',-1)" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="#FFF5F1E8" activeIcoColor="#FF8A8780" />
-</header>
-<screen type="Clone" x="0" y="0" width="480" height="700" source="zheat_live">
-</screen>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="466" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="579" height="3" width="460" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="10" y="469" height="110" width="3" value="100"/>
-<progressBar progressBarColor="#FFF5F1E8" x="467" y="469" height="110" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="438" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="653" height="3" width="460" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="10" y="441" height="212" width="3" value="100"/>
+<progressBar progressBarColor="#FFF5F1E8" x="467" y="441" height="212" width="3" value="100"/>
 </screen>
 
 <!-- popups -->

@@ -12,7 +12,7 @@ import { themeByName } from '../theme.js';
 
 const Y0 = 100; // the live area starts below the status bar (30) and the header (70): docs/STYLE.md 4.1
 /** The simulator's icon for a glyph (the picture set is smaller than the firmware's glyph font). */
-const SIM_ICONS = new Set(['tv', 'music', 'library', 'light', 'camera', 'home', 'power', 'scene', 'sun', 'bell', 'rooms', 'apps', 'radio', 'play', 'pause']);
+const SIM_ICONS = new Set(['tv', 'music', 'library', 'light', 'camera', 'home', 'power', 'scene', 'sun', 'thermometer', 'bell', 'rooms', 'apps', 'radio', 'play', 'pause']);
 const simIcon = (name, dflt) => (SIM_ICONS.has(name) ? name : dflt);
 
 /** What each row says on Home when nothing is known about the house's state. */
