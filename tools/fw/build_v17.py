@@ -85,6 +85,7 @@ SLACK_END = 0x080E0000 + 0x8CE28 + 390230   # 0x081CC27E: the stock ROMFS end; a
 
 MAGIC = b'NEEOWIFI'
 MAX_SSID, MAX_PASS = 32, 63
+MAX_TOKEN = 32                # the mark is sent as the query: at most this long
 EQ, NE, HS, LO, HI = 0x0, 0x1, 0x2, 0x3, 0x8
 
 
@@ -191,19 +192,20 @@ def move():
     a.ldr(0, 1, 0xC, 'the mark\'s length (its string at +4: length +8)')
     a.cmpi(0, 0)
     a.bcw(EQ, 'NONE', 'empty: nothing offered')
-    a.op(H(0x1D08), 'adds r0, r1, #4', 'the mark')
+    a.mov(7, 1, 'r7 = the mark\'s entry')
+    a.cmpi(0, MAX_TOKEN)
+    a.bcw(HI, 'CLEAR', 'longer than a token: cleared, no request')
+    getkey(a, 0x20, MARK_KEY, 'a copy of the mark: the query (the server checks the token)')
+    a.op(H(0x1D38), 'adds r0, r7, #4', 'the mark')
     a.lit(1, 'L_EMPTY')
     a.movs(2, 0)
     a.call(ASSIGN, 'mark = "": one try per offer, before anything else')
     a.call(WSTATUS)
     a.cmpi(0, 3)
-    a.bcw(NE, 'NONE', 'Wi-Fi not up: no move (the server offers it again)')
+    a.bcw(NE, 'NOQ', 'Wi-Fi not up: no move (the server offers it again)')
     a.addsp(0, 0x10)
     a.lit(1, 'S_PATH')
     a.call(STR, 'path "neeo/wifimove"')
-    a.addsp(0, 0x20)
-    a.movs(1, 0)
-    a.call(STR, 'query "" (none)')
     getkey(a, 0x30, 7, 'a copy of key 7: the server\'s address')
     a.movs(0, 0)
     a.strsp(0, 8, 'the answer: none yet')
@@ -309,6 +311,16 @@ def move():
     a.cmpi(5, 0)
     a.bcn(EQ, 'NONE')
     a.vcall(5, 4, 'the answer freed')
+    a.b('NONE')
+    a.lab('NOQ')
+    a.addsp(0, 0x20)
+    a.call(DTOR, 'the token copy')
+    a.b('NONE')
+    a.lab('CLEAR')
+    a.op(H(0x1D38), 'adds r0, r7, #4', 'the mark')
+    a.lit(1, 'L_EMPTY')
+    a.movs(2, 0)
+    a.call(ASSIGN, 'mark = ""')
     a.lab('NONE')
     a.mov(0, 4, 'r0 = WiFiService again')
     a.op(H(0xB021), 'add sp, #0x84')

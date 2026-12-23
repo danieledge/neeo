@@ -1,7 +1,7 @@
 # Remote app firmware v17: the Wi-Fi move from our server (2026-12-23)
 
 v17 = v16 with **the remote's Wi-Fi network changed from this server, without the brain**, and its own version
-**0.54.17**. It was built and verified offline with `tools/fw/build_v17.py` and `tools/fw/verify_v17.py`: 39 of 39
+**0.54.17**. It was built and verified offline with `tools/fw/build_v17.py` and `tools/fw/verify_v17.py`: 41 of 41
 checks pass, emulation included. It is not yet installed.
 
 This replaces the design in FIRMWARE-V14.md §5, re-checked against what v15 and v16 taught (§1). The docked screensaver
@@ -11,8 +11,9 @@ asked for alongside it is **v18**, built on v17 (FIRMWARE-V18.md).
 
 - **No credentials in gui_xml.** The v14 design put `<wifiMove ssid pass …>` in gui_xml. v17 puts only a token there
   (`appConfig wifiMove="<16 hex>"`). The remote then **fetches** the name and password itself, from the server its own
-  config names (key 7, the address it already trusts), at `GET /neeo/wifimove`. The server answers that only to the
-  remote's fixed address, only while a move is armed, and only once.
+  config names (key 7, the address it already trusts), at `GET /neeo/wifimove?<token>`. The server answers that only
+  to the remote's fixed address, only while a move is armed, only after the gui_xml with the mark has gone out, only
+  with that token (compared in constant time), and only once.
 - **gui_xml can no longer set the Wi-Fi at all.** The stock `UpdateFromGuiXml` reads appConfig `wifiSsid` into key 0
   and `wifiPass` into key 1, in memory, from anyone who serves gui_xml. v17 stops both reads (P36, P37).
 - **The run point.** Not the StateManager's `tick & 7` branch, but the StateManager's own connection check
@@ -36,7 +37,7 @@ asked for alongside it is **v18**, built on v17 (FIRMWARE-V18.md).
 | P36L | `0x080F920C` (its literal) | "wifiSsid" -> "wifiMove" (P39's string). Loaded by that one instruction only (verify scans every pc-relative load) |
 | P37 | `0x080F9154` | `bl 0x080F86A4` (wifiPass -> key 1) -> `nop.w` |
 | P38 | `0x080F074A` | `bl CheckConnection` -> `bl MOVE` |
-| P39 | `0x081CA000..0x081CA2A0` | MOVE, its literals and strings (ROMFS padding) |
+| P39 | `0x081CA000..0x081CA2BC` | MOVE, its literals and strings (ROMFS padding) |
 | P21 | `0x080853D4` | "0.54.17" |
 
 630 bytes differ from v16. The ROMFS files, every pool and the start-up are v16's: the memory at start is v16's.
@@ -47,9 +48,10 @@ Runs every 400 ms in app state 3 with no sleep due (the StateManager), r0 = WiFi
 
 1. Key 0x20 absent or empty: straight to CheckConnection (as v16). This is the only cost when no move is offered: a
    walk of the 12-entry config vector.
-2. Clear the mark first: **one try per offer**, whatever happens next.
-3. Wi-Fi not connected: stop (the server can offer again).
-4. `GET http://<key 7>:3000/neeo/wifimove` with the stock HttpRequest (200 needed).
+2. A mark over 32 bytes is cleared with no request. Otherwise a copy of it is kept as the query, then the mark is
+   cleared: **one try per offer**, whatever happens next.
+3. Wi-Fi not connected: stop (the copy freed; the server can offer again).
+4. `GET http://<key 7>:3000/neeo/wifimove?<token>` with the stock HttpRequest (200 needed).
 5. Check the answer strictly: 12 to 106 bytes, last byte 0, `NEEOWIFI\0`, a name of 1..32 bytes, a password of 0..63,
    and the password's 0 is the last byte. Anything else: freed, no change, nothing logged.
 6. Copy the old name and password; log `WifiMove: to [name]` (the name only); set keys 0 and 1 (memory); free the
@@ -68,8 +70,9 @@ does not tick (no sleep, no ALS); the screen may still respond, but nothing reac
 
 ## 4. The server (src/wifimove.js, brain.js, the setup page)
 
-- **Config** `remote.wifi`: a list of `{ name, ssid | ssid_env, password_env | open, address }`. `ssid_env` and
-  `password_env` must name `WIFI_...` variables (e.g. `WIFI_IOT_SSID` / `WIFI_IOT_PASSWORD`, already in `~/.secrets`).
+- **Config** `remote.wifi`: a list of `{ name, ssid | ssid_env, password_env | open, address }`. `address` (the
+  remote's reservation on that network) is required. `ssid_env` must be `WIFI_..._SSID` and `password_env`
+  `WIFI_..._PASSWORD` (e.g. `WIFI_IOT_SSID` / `WIFI_IOT_PASSWORD`, already in `~/.secrets`).
   A password value is not a config key at all. Without `password_env` the setup page asks for it once.
 - **Setup page**, Status > **Remote Wi-Fi** (shown only when fw-running is v17 or later): each network, a preview
   dialog (from, to, where the password comes from, the steps), a password field when needed, and "Move it". Then the
@@ -80,10 +83,12 @@ does not tick (no sleep, no ALS); the screen may still respond, but nothing reac
   `GET /neeo/wifimove` to that address only, once; any other request is a 404 and a log line ("refused"). The offer
   ends after 10 minutes unfetched.
 - **The password** is read from the environment when armed, or typed; it is in memory until it is sent, then dropped.
-  It is never logged (the log names the SSID and where the password came from), never in a setup-page answer (the
-  existing secret guard also checks a typed one while it is held), never in the repo or a file.
-- **The outcome** comes from where the remote shows up next: from another address = moved (the page shows the new
-  address); from the old address 30 s or more after the fetch = it went back; no word for 6 minutes = unknown. The
+  It is never logged (the log names the SSID and where the password came from), never in a setup-page answer or the
+  log view: the secret guard checks the value of every configured `password_env` and a typed one while it is held,
+  whatever the variables are called. Never in the repo or a file.
+- **The outcome** comes from where the remote shows up next: from the network's configured `address` = moved; from
+  the old address 30 s or more after the fetch = it went back; anything else (another device, no request) for 6
+  minutes = no word. The
   remote's own log upload has the `WifiMove:` lines.
 
 ## 5. Threat model
@@ -94,11 +99,13 @@ does not tick (no sleep, no ALS); the screen may still respond, but nothing reac
   spoofed mark makes the remote ask our server, which answers 404 unless a move is armed.
 - The fetch is plain HTTP on the LAN, as everything the remote does (no TLS on the remote). The password crosses the
   current network once. An observer on that network who can see the remote's traffic would see it.
-- The server answers only the remote's configured address. Someone spoofing that address on the LAN during the 10
-  minutes could take the offer (and so learn the IoT password). The remote's own fetch would then get a 404 and nothing
-  happens.
+- The server answers only the remote's configured address, with the token of the gui_xml it sent there, after it
+  sent it. Someone spoofing that address would also need the token, which travels in that gui_xml (plain HTTP): an
+  observer of the remote's traffic could get both. Daniel accepted this risk (23 Dec).
+- ROMFS: v17 and v18 keep every file; `/rom/Naneye_top_bitmap.bin.gz` (4411 B) must never be removed (without it
+  BootStagePeripherals 0x080ED64C loops at boot): both verify scripts check it.
 
-## 6. Verification (`verify_v17.py`, 39 checks)
+## 6. Verification (`verify_v17.py`, 41 checks)
 
 1. Against v16: same length and header, the ROMFS identical, everything after the stock ROMFS end identical, the slab
    set-up unchanged, the differing bytes all in the six sites, v16 back when its bytes are put back.

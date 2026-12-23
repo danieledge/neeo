@@ -12,7 +12,7 @@ normal state (+0x25 == 0).
   P41  0x080EBA2E  the StateManager's bl SetBrightness -> bl BRIGHT: in state 5 (DOCKED) with key 0x22 a number,
                    level = min + (max - min) * k / 8 (max 0 = dark), set when it differs; otherwise SetBrightness as
                    before (off the dock, lifted, woken by a key: stock).
-  P42  0x081CA2A0  READS, BRIGHT, FIND, ATOI, literals and strings, after v17's P39 in the ROMFS region's padding.
+  P42  0x081CA2BC  READS, BRIGHT, FIND, ATOI, literals and strings, after v17's P39 in the ROMFS region's padding.
   P21  "0.54.18".
 
 usage: python3 tools/fw/build_v18.py [--show]
@@ -30,7 +30,7 @@ FW = os.path.join(ROOT, 'data', 'firmware')
 OUT = os.path.join(FW, 'v18')
 BASE = 0x080E0000
 STOCK_SHA = B16.STOCK_SHA
-BASE_DIR, BASE_SHA, BASE_CRC = 'v17', 'e50252275a66fdfde350eb7485fe10644c4262fcfceb8ebc9b62d3f6af8edd89', 0x4d400565
+BASE_DIR, BASE_SHA, BASE_CRC = 'v17', '806aaff79f2efc5793376d6787f23b821e2f75458f8c7f6ec5a329c17edd6161', 0x05c163b0
 VERSION = '0.54.18'
 VSLOT = B16.VSLOT
 OLD_VERSION = b'0.54.17\0'
@@ -44,7 +44,7 @@ BL_GET = 0x08109EC0           # the backlight level now
 BL_SET = 0x08109E30           # backlight to (level, ms)
 READ_SITE = 0x080F9154        # v17's P37 (nop.w)
 BRIGHT_SITE = 0x080EBA2E      # bl 0x080F5E84 in the StateManager loop
-CODE = B17.CODE_END           # 0x081CA2A0, 4-aligned
+CODE = B17.CODE_END           # 0x081CA2BC, 4-aligned
 ROM_USED_END, SLACK_END = B17.ROM_USED_END, B17.SLACK_END
 KEY_LCD, KEY_MIN, KEY_MAX = 11, 0x21, 0x22
 RAMP_MS = 250

@@ -2,7 +2,7 @@
 
 v18 = v17 with the **docked screensaver's firmware part**: on the dock the LCD can stay on, with its brightness following
 the room light between limits the server sets (or a fixed level, or dark at night). Version **0.54.18**. It was built and
-verified offline with `tools/fw/build_v18.py` and `tools/fw/verify_v18.py`: 30 of 30 checks pass, emulation included.
+verified offline with `tools/fw/build_v18.py` and `tools/fw/verify_v18.py`: 31 of 31 checks pass, emulation included.
 It is not yet installed.
 
 v17 (the Wi-Fi move) and v18 were split. The Wi-Fi move needed no new research. The dock needed the power and backlight
@@ -29,7 +29,7 @@ state machine (below), and the server's docked screen is a new screen in `src/ui
 |---|---|---|
 | P40 | `0x080F9154` | v17's `nop.w` (the old wifiPass read) -> `bl READS`: UpdateFromGuiXml also reads appConfig `dockLcdOff` -> key 11, `dockMin` -> key 0x21, `dockMax` -> key 0x22 (0x21/0x22 memory only) |
 | P41 | `0x080EBA2E` | the StateManager's `bl SetBrightness` -> `bl BRIGHT` |
-| P42 | `0x081CA2A0..0x081CA3AC` | READS, BRIGHT, FIND, ATOI, literals and the three names, after v17's MOVE in the ROMFS padding (220 B of code) |
+| P42 | `0x081CA2BC..0x081CA3C8` | READS, BRIGHT, FIND, ATOI, literals and the three names, after v17's MOVE in the ROMFS padding (220 B of code) |
 | P21 | | "0.54.18" |
 
 **BRIGHT**: in state 5 with the backlight normal and `dockMax` a number of 1 to 3 digits:
@@ -54,7 +54,7 @@ firmware (P19 already returns 250 ms with the dock switch), but it would mean a 
 at 30 s. If the docked screen needs a live clock, the cheapest is a per-minute delay: a small change to v8's POLL (not
 in v18).
 
-## 4. Verification (`verify_v18.py`, 30 checks)
+## 4. Verification (`verify_v18.py`, 31 checks)
 
 Against v17 (ROMFS, MOVE, only the four sites differ); the StateManager call site, SetBrightness's gate and scale, k
 being a whole 0..8, the DOCKED entry's key 11 check, the registers at P40; the new code reached only from P40 and P41.
@@ -93,7 +93,7 @@ brightness above.
 
 ## 7. Risks
 
-- **Key 11 in the file.** The config writer runs after a Wi-Fi move or a settings change; it would store key 11 = 0.
+- **Key 11 in the file** (accepted by Daniel, 23 Dec). The config writer runs after a Wi-Fi move or a settings change; it would store key 11 = 0.
   The server sends `dockLcdOff` in every gui_xml (0 or 1), so it is set again at each start; on another server or the
   brain, a remote with a stored 0 would keep its screen on when docked (as if enabled) until it is set back.
 - **The screen on all night** (backlight at `min` in a dark room unless `night_off`): the remote is on its charger.

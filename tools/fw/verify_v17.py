@@ -353,6 +353,9 @@ def main():
     back[B.CODE - BASE:B.CODE_END - BASE] = b'\0' * (B.CODE_END - B.CODE)
     check('v17: v16\'s bytes put back at the sites give v16 exactly (header aside)', bytes(back[8:]) == v16[8:])
 
+    nan = b.romfs().files().get('/Naneye_top_bitmap.bin.gz')
+    check('v17: /rom/Naneye_top_bitmap.bin.gz is there (4411 B; without it BootStagePeripherals 0x080ED64C loops at boot)',
+          nan is not None and len(nan) == 4411)
     print('2. the sites')
     try:
         B.check_table(stock, v16)
@@ -442,8 +445,8 @@ def main():
         NEWN, NEWP = b'Edge-IoT', b'n3w-p4ss-word'
         HEAD = [('busy', True, 1)]
         TAIL = [('checkconn', True, 0x080F074E), ('busy', True, 0)]
-        REQ = [('assign', None, 0), ('wstatus',), ('str', b'neeo/wifimove'), ('str', b''), ('getkey', 7),
-               ('http', True, b'172.24.1.50', b'neeo/wifimove', b'', b''), ('dtor', 0x30), ('dtor', 0x20), ('dtor', 0x10)]
+        REQ = [('getkey', 0x20), ('assign', None, 0), ('wstatus',), ('str', b'neeo/wifimove'), ('getkey', 7),
+               ('http', True, b'172.24.1.50', b'neeo/wifimove', b'tok', b''), ('dtor', 0x30), ('dtor', 0x20), ('dtor', 0x10)]
 
         def norm(calls):
             return [('assign', None, c[2]) if c[0] == 'assign' else c for c in calls]
@@ -458,10 +461,16 @@ def main():
         check('v17 emulated, no move offered (no key 0x20, or it is empty): the sleep counter, CheckConnection(WiFiService) '
               'returning into 0x080F074E, the counter back: as v16, nothing else called or written', all(quiet))
 
-        W, ok, own, other = run(new, mark=b'tok123', up=1)
-        check('v17 emulated, an offer while Wi-Fi is down: the mark cleared (one try per offer), no request, no change, '
-              'CheckConnection as before', ok and own and same(W, HEAD + [('assign', None, 0), ('wstatus',)] + TAIL)
+        W, ok, own, other = run(new, mark=b'tok', up=1)
+        check('v17 emulated, an offer while Wi-Fi is down: the token copied, the mark cleared (one try per offer), no '
+              'request, the copy freed, no change, CheckConnection as before',
+              ok and own and same(W, HEAD + [('getkey', 0x20), ('assign', None, 0), ('wstatus',), ('dtor', 0x20)] + TAIL)
               and W.key(B.MARK_KEY) == b'' and W.key(0) == OLD[0], f'{W.calls} {other}')
+        W, ok, own, other = run(new, mark=b'x' * 33)
+        W2, ok2, own2, o2 = run(new, mark=b'y' * 32, http=1)
+        check('v17 emulated, a mark longer than 32 bytes: cleared, no request; 32 bytes: sent as the query',
+              ok and own and same(W, HEAD + [('assign', None, 0)] + TAIL) and W.key(B.MARK_KEY) == b''
+              and ok2 and own2 and [c for c in W2.calls if c[0] == 'http'][0][4] == b'y' * 32, f'{W.calls} {W2.calls}')
 
         res = []
         for rc, ans in ((1, False), (9, True), (4, False)):
@@ -469,7 +478,7 @@ def main():
             res.append(ok and own and same(W, HEAD + REQ + ([('free',)] if ans else []) + TAIL) and W.freed == int(ans)
                        and W.key(0) == OLD[0] and W.key(1) == OLD[1] and not W.files)
         check('v17 emulated, the server refuses (HTTP not 200, a timeout with or without an answer, no socket): one request '
-              '(GET neeo/wifimove at key 7\'s address, no query; the mark already cleared when it goes), an answer freed '
+              '(GET neeo/wifimove?<the token> at key 7\'s address; the mark already cleared when it goes), an answer freed '
               'if there is one, no change, no join', all(res))
 
         bad = [('the wrong magic', body(NEWN, NEWP, magic=b'NEEOWIFX')), ('no magic', NEWN + b'\0' + NEWP + b'\0'),

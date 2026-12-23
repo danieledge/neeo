@@ -141,6 +141,9 @@ def main():
     back[B.CODE - BASE:B.CODE_END - BASE] = b'\0' * (B.CODE_END - B.CODE)
     check('v18: v17\'s bytes put back give v17', bytes(back[8:]) == v17[8:])
 
+    nan = b.romfs().files().get('/Naneye_top_bitmap.bin.gz')
+    check('v18: /rom/Naneye_top_bitmap.bin.gz is there (4411 B; without it BootStagePeripherals 0x080ED64C loops at boot)',
+          nan is not None and len(nan) == 4411)
     print('2. the sites')
     try:
         B.check_table(stock, v17); tab = True
