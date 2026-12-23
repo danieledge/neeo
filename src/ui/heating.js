@@ -9,7 +9,8 @@
 //    page (CH+ / CH-, or DOWN past the last row, as the music lists): thermometer, name, what it is doing and the
 //    room's temperature, the target large, - / +, an amber bar at the left while it calls for heat.
 // OK: the zone's next mode (heat -> auto -> off, of those it supports). A step shows at once (a native value in the list;
-// the dial's picture in the cards, its neighbours one step up and down sent ahead by ahead()); the call to Home
+// in the cards the target's own small picture over the dial, the numbers up to five steps either way sent ahead by
+// ahead(), and the dial itself once the step is sent: see "the target's own picture"); the call to Home
 // Assistant goes 1.2 s after the last step of a zone, so a held arrow is one call (evohome and the like are cloud
 // services with rate limits). What it draws with is ui.js's, handed in by heatingScreen(k), as Home's (src/ui/home.js).
 // The icon of heating everywhere (Home's row, the cards, the list): a thermometer. Natively it is the stock
@@ -98,6 +99,47 @@ export function heatingScreen(k) {
   const dialAt = (r) => { const d = Math.min(232, r.h - 70); return { d, x: r.x + Math.round((r.w - d) / 2), y: r.y + 60 + Math.round((r.h - 60 - d - 10) / 2) }; };
   const dial = (v, r, click) => { const g = dialAt(r); return ib(g.x, g.y, g.d, g.d, dialOps(v, g.d), click, { page: true, edge: false }); };
 
+  // ── the target's own picture over the dial (24 Dec, "the widget flickers when controlling the temp") ─────────────────
+  // Any guidata variable that changes makes the firmware redraw the WHOLE screen (Scope::Set marks the scope changed,
+  // 0x0811A8E4; the render 0x081195A0 sees HasChanged and sets the full-redraw global 0x20002280), and a picture the
+  // remote does not have yet costs two such answers (the preload's kp. variable, then the switch) and a decode. The
+  // dial is 232 x 232 (107 648 B decoded); ahead() sent only one step up and down, and only once the keys had rested
+  // 1.5 s, so a held or repeated arrow fetched, decoded and swapped the whole dial on every step (prod log 23 Dec
+  // 21:03:40: one new 232 x 232 picture every 250 ms, two answers each).
+  // Now a step changes only the number: a small picture (`numAt`, ~168 x 48 at the full size, the 32 768 B class,
+  // 500 slots) that lies wholly inside the ring, cut from the very same drawing as the dial (the same ops, moved by a
+  // multiple of 4 so the `dither` pattern lines up), so on the remote it is pixel for pixel the dial's own number. The
+  // dial itself keeps the view it had when the arrows were first pressed (`frozen`) until the step is sent (1.2 s after
+  // the last one): then the ring's dot and the state line follow, once. ahead() sends the numbers NUM_AHEAD steps up and
+  // down while the remote is idle, nearest first, so a run of steps is a switch to a picture the remote already has:
+  // one answer, nothing to fetch or decode, no new layout.
+  /** The number's box inside a dial of size d (dial coordinates): around the target's ink (Bricolage 600 at zn: its top
+   *  0.69 zn above the baseline, nothing below it; "88.8°" is 1.21 zn either side of the middle), inside the ring and
+   *  its dot. Its top left corner is on a multiple of 4 (the dither's grid); 232: 168 x 46 at (32, 92), 136: 90 x 31. */
+  const numBox = (d) => {
+    const s = d / 232, sw = Math.max(8, Math.round(14 * s)), R = d / 2 - sw / 2 - Math.round(6 * s), m = d / 2;
+    const zn = Math.round(58 * s), base = m + Math.round((d >= 170 ? 20 : 16) * s);
+    const y0 = Math.floor((base - Math.ceil(zn * 0.72) - 1) / 4) * 4, y1 = base + 2;
+    // the inner edge of the ring less the target's dot (radius sw * 0.78 and its ring), a pixel to spare
+    const inner = R - sw * 0.78 - Math.max(2, Math.round(3 * s)) - 1, dy = Math.max(m - y0, y1 - m);
+    const half = Math.sqrt(Math.max(0, inner * inner - dy * dy)), x0 = Math.ceil((m - half) / 4) * 4;
+    return { x: x0, y: y0, w: Math.floor(m + half) - x0, h: y1 - y0 };
+  };
+  /** The target's picture for a card r: the dial of `base` (its colours, glow and scale) showing `target`, drawn whole
+   *  and cut to numBox (cards.js `cut`: the same pixels as the dial there). */
+  const numPic = (base, target, r, click) => {
+    const g = dialAt(r), b = numBox(g.d);
+    // on a card its native background is the card's colour, so before its picture is there (a first visit) the place
+    // shows the dial's middle, not the plain screen colour of a button without one
+    const bg = overText() ? T().surface : undefined;
+    return ib(g.x + b.x, g.y + b.y, b.w, b.h, dialOps({ ...base, target }, g.d), click, { page: true, edge: false, cut: { x: b.x, y: b.y, w: g.d, h: g.d }, ...(bg ? { bg, abg: bg, r: 0 } : {}) });
+  };
+  /** zone id -> the view the dial shows while its arrows are in use (until the step is sent) */
+  const frozen = new Map();
+  const NUM_AHEAD = 5;
+  /** The view a card's dial shows: the frozen one, unless the mode or what can be set has changed since. */
+  const dialView = (v) => { const f = frozen.get(v.id); return f && f.mode === v.mode && f.canTarget === v.canTarget && f.ok === v.ok ? f : v; };
+
   // ── a card (1 to 3 zones) ─────────────────────────────────────────────────────────────────────────────────────────
   function cardEls(v, r, i) {
     const c = T(), ok = TA(`zzht.ok.${i}`), ov = overText(), off = isOff(v), g = dialAt(r), cy = g.y + g.d / 2;
@@ -108,8 +150,12 @@ export function heatingScreen(k) {
       text(r.x + r.w - 150, r.y + 22, 134, 24, !v.ok ? 'Unavailable' : `Mode: ${C.MODE_WORD[v.mode] ?? v.mode ?? '-'}`, hf('small'), c.ink2, 'Right'));
     // calling for heat: an amber bar at the card's left edge, set in place
     els.push(vmark(r.x + 6, Math.round(cy - 40), 80, v.ok && !off && v.heating, ov ? c.surface : undefined));
-    els.push(dial(v, r, ok));
-    if (v.canTarget && !off) els.push(stepBtn(r.x + 8, g.y, g.d, 'minus', TA(`zzht.sd.${i}`)), stepBtn(r.x + r.w - 92, g.y, g.d, 'plus', TA(`zzht.su.${i}`)));
+    // the dial, and over it (later in the layout, so drawn on top) the target alone: a step changes only that
+    const dv = dialView(v);
+    els.push(dial(dv, r, ok));
+    if (v.canTarget && !off) els.push(numPic(dv, v.target, r, ok));
+    // the - / + stand on the card: their boxes take its colour (`overtext`), not the plain screen colour
+    if (v.canTarget && !off) els.push(stepBtn(r.x + 8, g.y, g.d, 'minus', TA(`zzht.sd.${i}`), ov ? c.surface : undefined), stepBtn(r.x + r.w - 92, g.y, g.d, 'plus', TA(`zzht.su.${i}`), ov ? c.surface : undefined));
     return els;
   }
 
@@ -126,7 +172,7 @@ export function heatingScreen(k) {
         nt(r.x + 54, r.y + 22, 158, 28, v.name, 'geist22', off ? c.ink2 : c.ink0),
         nt(r.x + 54, r.y + 56, 158, 22, line, 'geist15', c.ink1),
         nt(r.x + 212, r.y + 34, 64, 34, big, 'brico28', off ? c.ink2 : c.ink0, 'Center')];
-      if (v.canTarget && !off) els.push(stepBtn(r.x + 276, r.y, r.h, 'minus', TA(`zzht.sd.${i}`)), stepBtn(r.x + 360, r.y, r.h, 'plus', TA(`zzht.su.${i}`)));
+      if (v.canTarget && !off) els.push(stepBtn(r.x + 276, r.y, r.h, 'minus', TA(`zzht.sd.${i}`), ov ? c.surface : undefined), stepBtn(r.x + 360, r.y, r.h, 'plus', TA(`zzht.su.${i}`), ov ? c.surface : undefined));
       return els;
     }
     // without `native`: the row's words are one picture (thermometer, flame while heating, name, line, the target with
@@ -157,26 +203,36 @@ export function heatingScreen(k) {
     }
   };
 
-  /** The cards' dials one step up and down (image buttons; ui.js sends their pictures ahead), so a step is complete in
-   *  the first answer after the key. The list needs none: its target is a native value. */
+  /** What the cards' next steps will show (image buttons; ui.js sends their pictures ahead, three an answer, while the
+   *  remote is idle), nearest first: the target's picture 1 to NUM_AHEAD steps up and down for each card, then the dials
+   *  one step up and down (a single press: the dial's own change after it is then on the remote too). The list needs
+   *  none: its target is a native value. */
   function ahead() {
     if (!HEAT_CARDS || !ha.connected) return [];
-    const out = [];
-    page().rows.forEach((v, i) => {
-      if (!v.canTarget || isOff(v)) return;
-      for (const dir of [1, -1]) {
-        const t = Math.min(v.max, Math.max(v.min, Math.round((Math.round(v.target / v.step) + dir) * v.step * 100) / 100));
-        if (t !== v.target) out.push(dial({ ...v, target: t }, ROWS[i], TA(`zzht.ok.${i}`)));
-      }
-    });
-    return out;
+    const nums = [], dials = [];
+    const at = (v, n) => Math.min(v.max, Math.max(v.min, Math.round((Math.round(v.target / v.step) + n) * v.step * 100) / 100));
+    const rows = page().rows;
+    for (let n = 1; n <= NUM_AHEAD; n++) {
+      rows.forEach((v, i) => {
+        if (!v.canTarget || isOff(v)) return;
+        const dv = dialView(v);
+        for (const dir of [1, -1]) {
+          const t = at(v, dir * n);
+          if (t === at(v, dir * (n - 1))) continue; // at the edge already
+          nums.push(numPic(dv, t, ROWS[i], TA(`zzht.ok.${i}`)));
+          if (n === 1) dials.push(dial({ ...v, target: t }, ROWS[i], TA(`zzht.ok.${i}`)));
+        }
+      });
+    }
+    return [...nums.slice(0, 2 * rows.length), ...dials, ...nums.slice(2 * rows.length)];
   }
 
   // a step is shown at once and sent once the arrows rest (one call for a held key)
+  // (and then the dial, frozen while the arrows are in use, shows it too: its dot and its line move once)
   const pending = new Map(); // id -> timer
   function sendSoon(id, t) {
     clearTimeout(pending.get(id));
-    const timer = setTimeout(() => { pending.delete(id); exec(`climate.temp:${id}:${t}`); }, SEND_AFTER_MS);
+    const timer = setTimeout(() => { pending.delete(id); frozen.delete(id); exec(`climate.temp:${id}:${t}`); }, SEND_AFTER_MS);
     timer.unref?.();
     pending.set(id, timer);
   }
@@ -197,6 +253,8 @@ export function heatingScreen(k) {
       if (!throttle(`ht.${v.id}`, 250)) return true;
       const t = C.stepTarget(v.id, verb === 'su' ? 1 : -1);
       if (t == null) { if (v.canTarget) say(`${v.name}: ${verb === 'su' ? 'highest' : 'lowest'} already`); return true; }
+      // the first step of a run: the dial keeps what it showed until the step is sent (only the number moves)
+      if (HEAT_CARDS && !frozen.has(v.id)) frozen.set(v.id, v);
       sendSoon(v.id, t);
       return true;
     }
@@ -204,5 +262,5 @@ export function heatingScreen(k) {
     return true;
   }
 
-  return { screen, action, ahead, count: () => C.zones().length, climate: C };
+  return { screen, action, ahead, count: () => C.zones().length, climate: C, numBox };
 }

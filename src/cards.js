@@ -119,7 +119,7 @@ export function render(hash) {
       const { svg, missing } = await svgFor(c);
       // 21 Dec: the card is drawn to raw pixels, not to a PNG that to4zl / toJpeg decoded again straight away (and
       // that was kept in memory beside the picture the remote gets). Same pixels; a PNG only on request (cardPng).
-      const { data: px, info } = await sharp(Buffer.from(svg)).raw().toBuffer({ resolveWithObject: true });
+      const { data: px, info } = await drawn(c, svg).raw().toBuffer({ resolveWithObject: true });
       const raw = { width: info.width, height: info.height, channels: info.channels };
       // a picture that could not be fetched: serve the card without it, but try again soon instead of keeping it
       if (missing) setTimeout(() => out.delete(hash), 5000);
@@ -183,14 +183,19 @@ export function render(hash) {
 /** A card's raw RGBA pixels ({ data, width, height }, transparent where nothing is drawn): live.js lays one over each
  *  live camera frame (the name band, the LIVE badge, the edge). Drawn each call, not kept. */
 export async function cardRaw(c) {
-  const { data, info } = await sharp(Buffer.from((await svgFor(c)).svg)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await drawn(c, (await svgFor(c)).svg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height };
 }
 /** A card as a PNG (this machine's ?png, to look at one): drawn again, not kept. */
 export async function cardPng(hash) {
   const c = specs.get(hash);
-  return c ? sharp(Buffer.from((await svgFor(c)).svg)).png().toBuffer() : null;
+  return c ? drawn(c, (await svgFor(c)).svg).png().toBuffer() : null;
 }
+/** A card's drawing. `cut` (24 Dec, Heating's number over its dial): the ops are drawn at the size cut.w x cut.h and the
+ *  card is the part of it at (cut.x, cut.y), w x h: so its pixels are exactly that part of the picture drawn from the
+ *  same ops (a gradient drawn moved by a few pixels came out a level apart here and there, which the cut to 16 bits can
+ *  turn into a whole step). */
+const drawn = (c, svg) => (c.cut ? sharp(Buffer.from(svg)).extract({ left: c.cut.x, top: c.cut.y, width: c.w, height: c.h }) : sharp(Buffer.from(svg)));
 
 // ── picture sources ───────────────────────────────────────────────────
 function allowed(u) {
@@ -368,5 +373,6 @@ async function svgFor(c) {
       body.push(`<image clip-path="url(#${id})" x="${op.x}" y="${op.y}" width="${op.w}" height="${op.h}"${op.op != null ? ` opacity="${op.op}"` : ''} href="data:image/png;base64,${png.toString('base64')}"/>`);
     }
   }
-  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${c.w}" height="${c.h}" viewBox="0 0 ${c.w} ${c.h}"><defs>${defs.join('')}</defs>${body.join('')}</svg>`, missing };
+  const W = c.cut?.w ?? c.w, H = c.cut?.h ?? c.h;
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs.join('')}</defs>${body.join('')}</svg>`, missing };
 }

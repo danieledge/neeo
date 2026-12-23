@@ -512,27 +512,55 @@ const checks = {
   },
   // 23 Dec, the Heating screen: a step shows at once (the next answer has the new target) and a held arrow becomes one
   // call once the arrows rest; OK steps the mode; a page past the last is the last (the example house has 3 zones)
-  // 24 Dec: 1 to 3 zones are room cards: the target is drawn in the first card's dial (a picture), read from its spec
+  // 24 Dec: 1 to 3 zones are room cards: the dial (a picture) and over it the target's own small picture, cut from the
+  // same drawing. A step changes only the number's picture; the dial follows once the step is sent.
   async heat() {
-    const { cardSpec } = await H.mod('cards.js'), runs = [];
-    const dialTarget = (x) => { for (const [, h] of x.matchAll(/neeo\/c\/([0-9a-f]{16})/g)) { const t = cardSpec(h)?.ops?.find((o) => o.o === 't' && o.f === 'b'); if (t) return String(t.s).replace('°', ''); } return null; };
+    const { cardSpec, cardRaw } = await H.mod('cards.js'), runs = [];
+    const big = (h) => cardSpec(h)?.ops?.find((o) => o.o === 't' && o.f === 'b');
+    // the first card's pictures with a target in them: [dial, number] (the dial is the larger)
+    const pics = (x) => [...x.matchAll(/neeo\/c\/([0-9a-f]{16})/g)].map((m) => m[1]).filter((h, i, a) => big(h) && a.indexOf(h) === i).slice(0, 2).sort((a, b) => cardSpec(b).w - cardSpec(a).w);
+    const target = (h) => (h ? String(big(h).s).replace('°', '') : null);
+    // (a peek is the screen's whole content: the pictures' places are its image="" attributes, the variables of the
+    // template the remote gets)
+    const imgs = (x) => [...x.matchAll(/ image="([^"]*)"/g)].map((m) => m[1]);
+    const layout = (x) => x.replace(/ image="[^"]*"/g, ' image=""');
     ui.setDryHook((a) => { runs.push(a); });
     ui.uiAction('zzon.heat.0');
-    // the dials one step up and down go ahead as preloads (aheadPics), so a step finds its picture on the remote
-    let ahead = []; for (let i = 0; i < 4; i++) { advance(900); ahead.push(...[...ui.uiGuidata().matchAll(/<element key="kn\d+" type="image">neeo\/c\/([0-9a-f]{16})</g)].map((m) => m[1])); }
-    ahead = [...new Set(ahead.map((h) => cardSpec(h)?.ops?.find((o) => o.o === 't' && o.f === 'b')?.s).filter(Boolean))].sort();
-    const before = ui.uiGuidata({ peek: 'heat' });
+    // the numbers (nearest first) and the dials one step up and down go ahead as preloads (aheadPics)
+    let ahead = []; for (let i = 0; i < 16; i++) { advance(900); ahead.push(...[...ui.uiGuidata().matchAll(/<element key="kn\d+" type="image">neeo\/c\/([0-9a-f]{16})</g)].map((m) => m[1])); }
+    const aheadNums = [...new Set(ahead.filter((h) => cardSpec(h)?.w > cardSpec(h)?.h && big(h)).map((h) => big(h).s))];
+    const aheadDials = [...new Set(ahead.filter((h) => cardSpec(h)?.w === cardSpec(h)?.h && big(h)).map((h) => big(h).s))].sort();
+    const before = ui.uiGuidata({ peek: 'heat' }), [dial0, num0] = pics(before);
+    // the number's picture is the dial's own pixels where it lies (the ops moved by a multiple of 4)
+    const D = await cardRaw(cardSpec(dial0)), N = await cardRaw(cardSpec(num0));
+    const at = (h) => { const b = new RegExp(`<button image="neeo/c/${h}"[^>]* x="(\\d+)" y="(\\d+)" width="(\\d+)" height="(\\d+)"`).exec(before); return b && { x: +b[1], y: +b[2], w: +b[3], h: +b[4] }; };
+    const gd = at(dial0), gn = at(num0);
+    let differ = 0; const where = [];
+    for (let y = 0; y < N.height; y++) for (let x = 0; x < N.width; x++) for (let c = 0; c < 3; c++) {
+      if (N.data[(y * N.width + x) * 4 + c] !== D.data[((y + gn.y - gd.y) * D.width + x + gn.x - gd.x) * 4 + c]) { differ++; if (where.length < 6) where.push([x, y, c, N.data[(y * N.width + x) * 4 + c], D.data[((y + gn.y - gd.y) * D.width + x + gn.x - gd.x) * 4 + c]]); }
+    }
+    // the number's ink lies wholly in its picture: the dial drawn without it differs from the dial only inside the box
+    const spec = cardSpec(dial0), bare = await cardRaw({ ...spec, ops: spec.ops.filter((o) => o !== big(dial0)) });
+    let outside = 0;
+    for (let y = 0; y < D.height; y++) for (let x = 0; x < D.width; x++) {
+      const i = (y * D.width + x) * 4, inBox = x >= gn.x - gd.x && x < gn.x - gd.x + gn.w && y >= gn.y - gd.y && y < gn.y - gd.y + gn.h;
+      if (!inBox && (D.data[i] !== bare.data[i] || D.data[i + 1] !== bare.data[i + 1] || D.data[i + 2] !== bare.data[i + 2])) outside++;
+    }
+    const inside = gn.x >= gd.x && gn.y >= gd.y && gn.x + gn.w <= gd.x + gd.w && gn.y + gn.h <= gd.y + gd.h;
+    const aligned = (gn.x - gd.x) % 4 === 0 && (gn.y - gd.y) % 4 === 0;
     for (let i = 0; i < 3; i++) { ui.uiAction('zzht.su.0'); advance(300); await new Promise((r) => setTimeout(r, 300)); } // (the clock is frozen: moved on by hand)
-    const shown = ui.uiGuidata({ peek: 'heat' });
+    const shown = ui.uiGuidata({ peek: 'heat' }), [dial1, num1] = pics(shown);
+    const changed = imgs(shown).map((u, i) => (u !== imgs(before)[i] ? i : -1)).filter((i) => i >= 0);
     const early = runs.length;
     await new Promise((r) => setTimeout(r, 1400));
     const afterRest = [...runs];
+    const rested = ui.uiGuidata({ peek: 'heat' }), [dial2, num2] = pics(rested);
     ui.uiAction('zzht.ok.0'); advance(400);
     ui.uiAction('zzht.pgn'); advance(400); ui.uiAction('zzht.pgn');
     const paged = ui.uiGuidata({ peek: 'heat' });
     ui.setDryHook(null);
-    const first = (x) => dialTarget(x);
-    return { ahead, before: first(before), shown: first(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
+    return { aheadNums, aheadDials, before: [target(dial0), target(num0)], shown: [target(dial1), target(num1)], rested: [target(dial2), target(num2)],
+      numSize: [gn.w, gn.h], inside, aligned, differ, where, outside, changed, sameLayout: layout(before) === layout(shown), early, afterRest, runs, cur: ui.uiCurrent(), pagedHasLounge: /text="Lounge"/.test(paged) };
   },
   // 23 Dec: BACK on the Apple TV screen with the TV off leaves the screen (a jump to the one below it) and sends no
   // Menu to the Apple TV; with the TV on it is the Apple TV's Menu and the remote stays
