@@ -456,3 +456,32 @@ test('admin: a save that does nothing here comes back with warnings (option word
     assert.equal((await a.req('/admin/api/status')).json.mqtt.on, false);
   } finally { a.close(); }
 });
+
+test('admin: round 3 (items 5, 6, 8, 10, 13, 14): brain-ip, pair, switches', async () => {
+  const a = await start({ fwRunning: () => 0 });
+  try {
+    await a.login();
+    // 13: a string only
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: ['192.0.2.31'] } })).status, 400, 'an array is not an address');
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: 31 } })).status, 400);
+    // 5: the environment wins over the file: say so
+    process.env.NEEO_BRAIN_IP = '192.0.2.99';
+    try {
+      const r = await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' } });
+      assert.equal(r.status, 200);
+      assert.match(r.json.warning, /NEEO_BRAIN_IP is set/);
+    } finally { delete process.env.NEEO_BRAIN_IP; }
+    // 6: the status carries what the file says now
+    assert.equal((await a.req('/admin/api/status')).json.savedBrainIp, '192.0.2.31');
+    // 10: no loopback server address to the brain
+    assert.equal((await a.req('/admin/api/pair', { body: { brainIp: '192.0.2.31', serverIp: '127.0.0.1' } })).status, 400);
+    assert.equal(a.calls.fetch.length, 0, 'nothing was sent to the brain');
+    // 8: on stock firmware a switch cannot be turned on (the page greys it), off is fine
+    assert.equal((await a.req('/admin/api/switch', { body: { radio: true } })).status, 409);
+    assert.equal((await a.req('/admin/api/switch', { body: { dock: true } })).status, 409);
+    assert.equal((await a.req('/admin/api/switch', { body: { radio: false } })).status, 200);
+    assert.deepEqual(a.calls.radio, [false]);
+  } finally { a.close(); }
+  const b = await start({ fwRunning: () => 18 });
+  try { await b.login(); assert.equal((await b.req('/admin/api/switch', { body: { radio: true } })).status, 200, 'v18 has the switch'); } finally { b.close(); }
+});

@@ -101,7 +101,7 @@ export const TV_ROUTES = S.tv.routes;
 export const IR = {
   devices: S.ir.devices,
   provider: S.providers.ir,
-  brain: { host: S.ir.neeo_brain.host ?? process.env.NEEO_BRAIN_IP ?? S.brain.ip ?? '', port: S.ir.neeo_brain.port }
+  brain: { host: S.ir.neeo_brain.host || process.env.NEEO_BRAIN_IP || S.brain.ip || '', port: S.ir.neeo_brain.port }
 };
 
 // Apps that never push fresh Now Playing data: their title/artwork are stale leftovers (ha-dash $lib/tvApps.ts).
@@ -208,7 +208,7 @@ export const HA_SENSORS = { enabled: S.ha_sensors.enabled, prefix: S.ha_sensors.
 /** Day / night: the sun entity, and an optional house-mode entity for while the sun is unknown. */
 export const THEME = { sun: S.theme.sun, nightMode: S.theme.night_mode };
 export const TIMEZONE = S.server.timezone ?? undefined; // undefined = the system's
-export const BRAIN = { ip: process.env.NEEO_BRAIN_IP ?? S.brain.ip ?? '', homeScreen: S.brain.home_screen ?? '' };
+export const BRAIN = { ip: process.env.NEEO_BRAIN_IP || S.brain.ip || '', homeScreen: S.brain.home_screen ?? '' };
 export const REMOTE = { ip: S.remote.ip ?? '', address: process.env.NEEO_REMOTE_IP ?? S.remote.address ?? '', wifi: S.remote.wifi ?? [], dockScreen: S.remote.dock_screen ?? null };
 
 export const PORT = Number(process.env.NEEO_PORT ?? S.server.port);

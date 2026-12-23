@@ -162,7 +162,7 @@ async function viewStatus(main) {
         h('p', { class: 'muted', style: 'font-size:13px;margin:0 0 8px' }, 'Relay: the brain\'s own screens. Our screens: ours, still through the brain. Standalone: ours, no brain at all (needs the brain\'s interface captured first: pair, run once in "our screens", then standalone).'),
         h('div', { class: 'row wrap' }, ...[['relay', 'Relay'], ['ours', 'Our screens'], ['standalone', 'Standalone']].map(([m, label]) =>
           h('button', { class: (b.standalone ? 'standalone' : b.mode === 'ours' ? 'ours' : b.mode) === m ? 'ab primary' : 'ab', disabled: (b.standalone ? 'standalone' : b.mode) === m,
-            onclick: async () => { const r = await api('/admin/api/switch', { mode: m }); toast(r.ok ? `Mode: ${label}. The remote reloads at its next poll.` : r.error, !r.ok); draw(); } }, label)))),
+            onclick: async () => { const r = await api('/admin/api/switch', { mode: m }); toast(r.ok ? `Mode: ${label}. The remote reloads at its next poll.` : (!b.brainIp && s.savedBrainIp ? `brain.ip is saved (${s.savedBrainIp}) but the server has not restarted: restart it to use it` : r.error), !r.ok); draw(); } }, label)))),
       h('section', { class: pollFresh ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote'),
         h('p', { class: pollFresh ? 'big amber' : 'big' }, b.lastPoll ? `Polled ${ago(b.lastPoll)}` : 'Not seen yet'),
         h('dl', { class: 'kv' },
@@ -189,10 +189,10 @@ async function viewStatus(main) {
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Services'),
         h('div', { class: 'row' }, h('span', {}, 'Home Assistant'), h('span', { class: `pill ${s.ha.connected ? 'good' : 'bad'}` }, s.ha.connected ? 'Connected' : 'Not connected')),
         h('div', { class: 'row' }, h('span', {}, 'Music Assistant'), s.ma.used ? h('span', { class: `pill ${s.ma.connected ? 'good' : 'bad'}` }, s.ma.connected ? 'Connected' : 'Not connected') : h('span', { class: 'pill plain' }, 'Not used')),
-        s.live?.missing ? h('div', { class: 'row wrap' }, h('span', {}, 'Live camera'), h('span', { class: 'pill plain' }, `Off: ${s.live.missing}`)) : null,
-        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill ${s.mqtt.on && s.mqtt.connected ? 'good' : 'plain'}`, title: s.mqtt.why }, !s.mqtt.on ? `Off: ${s.mqtt.why}` : s.mqtt.connected ? 'Publishing' : `Not connected to the broker${s.mqtt.error ? `: ${s.mqtt.error}` : ' (yet)'}`)) : null),
+        s.live?.missing ? h('div', { class: 'row wrap' }, h('span', {}, 'Live camera'), h('span', { class: 'pill wrap plain' }, `Off: ${s.live.missing}`)) : null,
+        s.mqtt ? h('div', { class: 'row wrap' }, h('span', {}, 'MQTT / Home Assistant device'), h('span', { class: `pill wrap ${s.mqtt.on && s.mqtt.connected ? 'good' : 'plain'}`, title: s.mqtt.why }, !s.mqtt.on ? `Off: ${s.mqtt.why}` : s.mqtt.connected ? 'Publishing' : `Not connected to the broker${s.mqtt.error ? `: ${s.mqtt.error}` : ' (yet)'}`)) : null),
       h('section', { class: 'card' }, h('p', { class: 'eyebrow' }, 'Remote switches'),
-        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7). Leave it on while the hardware brain is still in use.', 'radio', s.switches.radio, 7),
+        sw('Brain radio', 'The JN radio link to the hardware brain (firmware v7 and later). Stock firmware has no such switch: its radio is always on, and this cannot be turned on there.', 'radio', s.switches.radio, 7),
         sw('Stay awake on the dock', 'Polls about once a second while docked (firmware v8).', 'dock', s.switches.dock, 8),
         sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true, 10),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
@@ -215,7 +215,7 @@ function wifiCard(w, draw, f = {}) {
       : `Armed ${ago(o.at)}: the remote picks it up at its next reload.`) : null,
     o && !o.served ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/wifi-cancel', {}); toast(r.ok ? 'Move cancelled' : r.error, !r.ok); draw(); } }, ico('x', 18), 'Cancel the move') : null,
     l ? h('p', { style: 'font-size:13px;margin:0' }, h('strong', {}, `${l.ssid}: `), `${l.result} (${ago(l.at)})`, l.newIp ? ` Its new address is ${l.newIp}: set remote.address to it (Config) so the live picture keeps working.` : '') : null,
-    w.blocked ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Not now: ${w.blocked}.`) : null,
+    w.blocked && !off ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Not now: ${w.blocked}.`) : null,
     w.networks.length ? w.networks.map((n) => h('div', { class: 'row wrap' },
       h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, n.name), h('br'),
         h('span', { class: 'muted', style: 'font-size:13px' }, `${n.ssid || `(${n.ssidFrom} not set)`} · ${n.password === 'open' ? 'open' : n.password === 'env' ? `password from ${n.passwordEnv}${n.envSet ? '' : ' (not set)'}` : 'password asked once'}`)),
@@ -522,7 +522,7 @@ function dictBody(node, p, obj = {}) {
 // ── Pairing ──────────────────────────────────────────────────────────
 async function viewPair(main) {
   const st = await api('/admin/api/status');
-  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp ?? '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
+  const brain = h('input', { type: 'text', id: 'brainip', value: st.brain?.brainIp || st.savedBrainIp || '', placeholder: '192.168.1.30', inputmode: 'decimal', spellcheck: 'false' });
   const server = h('input', { type: 'text', id: 'serverip', value: st.publicHost ?? '', placeholder: '192.168.1.20', inputmode: 'decimal', spellcheck: 'false' });
   const result = h('p', { class: 'result', role: 'status' });
   const send = h('button', { class: 'ab primary', onclick: async () => {
@@ -537,12 +537,13 @@ async function viewPair(main) {
   const showSave = () => {
     const typed = brain.value.trim();
     if (!typed || typed === (st.brain?.brainIp ?? '')) { saveRow.replaceChildren(); return; }
+    if (typed === st.savedBrainIp) { saveRow.replaceChildren(h('p', { class: 'result good' }, 'Saved as brain.ip. Restart the server to use it.'), st.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : null); return; }
     saveRow.replaceChildren(h('p', { class: 'result bad' }, st.brain?.brainIp ? `This server's config says the brain is ${st.brain.brainIp}, not ${typed}.` : 'This server does not know the brain\'s address yet (config brain.ip): until it does, the remote gets 503 from it.'),
       h('button', { class: 'ab primary', onclick: async () => {
         const r = await api('/admin/api/brain-ip', { ip: typed });
         if (!r.ok) { toast(r.error ?? 'not saved', true); return; }
-        st.brain = { ...(st.brain ?? {}), brainIp: typed };
-        saveRow.replaceChildren(h('p', { class: 'result good' }, r.supervised ? 'Saved as brain.ip. The server must restart to use it.' : 'Saved as brain.ip. Restart the server to use it.'),
+        st.savedBrainIp = typed;
+        saveRow.replaceChildren(h('p', { class: 'result good' }, r.supervised ? 'Saved as brain.ip. The server must restart to use it.' : 'Saved as brain.ip. Restart the server to use it.'), r.warning ? h('p', { class: 'result bad' }, r.warning) : null,
           r.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : null);
       } }, 'Save as brain.ip'));
   };

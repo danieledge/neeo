@@ -99,6 +99,8 @@ export function createAdmin(deps) {
   const schema = describeSchema();
   let restCache = { at: 0, states: null };
   let lastPair = 0;
+  // round 3, item 6: brain.ip as the file has it now (the running one is read at start)
+  const savedBrainIp = () => { try { const v = readConfig(deps.configFile).raw?.brain?.ip; return typeof v === 'string' ? v : null; } catch { return null; } };
   let pendingApply = false; // a config was saved since start: a restart applies it
 
   const secretValues = () => (deps.secrets?.() ?? []).filter((s) => typeof s === 'string' && s.length >= 8);
@@ -136,7 +138,7 @@ export function createAdmin(deps) {
     const states = deps.haStates?.();
     if (states && raw.doorbell) {
       const ids = new Set(states.map((x) => x.entity_id));
-      for (const k of ['ring', 'camera', 'person']) if (raw.doorbell[k] && !ids.has(raw.doorbell[k])) out.push(`doorbell.${k}: ${raw.doorbell[k]} is not an entity in Home Assistant.`);
+      for (const k of ['ring', 'camera', 'person', 'lcd_text', 'lcd_select']) if (raw.doorbell[k] && !ids.has(raw.doorbell[k])) out.push(`doorbell.${k}: ${raw.doorbell[k]} is not an entity in Home Assistant.`);
     }
     const m = deps.mqtt?.();
     const ev = eventNames(raw);
@@ -200,8 +202,11 @@ export function createAdmin(deps) {
     rows: ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating']
   };
   const routes = {
-    'GET /admin/api/status': () => ({ ...deps.status(), mqtt: deps.mqtt?.() ?? null, pendingApply, supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
+    'GET /admin/api/status': () => ({ ...deps.status(), mqtt: deps.mqtt?.() ?? null, pendingApply, savedBrainIp: savedBrainIp(), supervised: !!deps.supervised, publicHost: deps.publicHost ?? null }),
     'POST /admin/api/switch': (b) => {
+      // round 3, item 8: as the page greys them, a switch cannot be turned ON for firmware it does not have (off is always allowed)
+      const run = deps.fwRunning ? Number(deps.fwRunning()) || 0 : Infinity, NEED = { radio: 7, dock: 8, fwauto: 10 };
+      for (const k of Object.keys(NEED)) if (b[k] === true && run < NEED[k]) throw new HttpError(409, `${k === 'radio' ? 'Brain radio' : k === 'dock' ? 'Stay awake on the dock' : 'Install firmware by itself'} needs firmware v${NEED[k]}; the remote runs ${run ? `v${run}` : 'stock or an unknown build'}`);
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
       else if (typeof b.fwauto === 'boolean' && deps.setFwAuto) deps.setFwAuto(b.fwauto);
@@ -290,6 +295,8 @@ export function createAdmin(deps) {
       const serverIp = b.serverIp ?? deps.publicHost;
       if (!IPV4.test(String(b.brainIp ?? ''))) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.30');
       if (!IPV4.test(String(serverIp ?? ''))) throw new HttpError(400, 'this server\'s address must be an IPv4 address');
+      // round 3, item 10: the remote would be pointed at itself
+      if (/^127\.|^0\.0\.0\.0$/.test(String(serverIp))) throw new HttpError(400, `this server's address ${serverIp} is a loopback address: use the address the remote reaches this machine by (e.g. 192.168.1.20)`);
       if (Date.now() - lastPair < 3000) throw new HttpError(429, 'one at a time: wait a few seconds');
       lastPair = Date.now();
       const r = await sendOverride({ brainIp: b.brainIp, serverIp, fetch: deps.fetch });
@@ -299,7 +306,8 @@ export function createAdmin(deps) {
     // review round 2, item 5: the pairing page saves the brain's address as brain.ip (read at start: a restart applies it)
     'POST /admin/api/brain-ip': (b) => {
       baseOk(b);
-      const ip = String(b.ip ?? '').trim();
+      if (typeof b.ip !== 'string') throw new HttpError(400, 'ip: a string, e.g. "192.168.1.30"');
+      const ip = b.ip.trim();
       if (!IPV4.test(ip)) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.30');
       const bad = brainProblem(ip);
       if (bad) throw new HttpError(400, `${bad}: it must be the hardware brain, not this server`);
@@ -311,7 +319,9 @@ export function createAdmin(deps) {
       const w = writeConfig(deps.configFile, { raw: next, text: null });
       pendingApply = true;
       deps.log?.(`admin: brain.ip saved (${ip}), the old config kept as ${w.backup}`);
-      return { ok: true, ip, backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
+      const envSet = !!process.env.NEEO_BRAIN_IP; // round 3, item 5: the environment beats the file when it is not empty
+      return { ok: true, ip, backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand',
+        ...(envSet ? { warning: `NEEO_BRAIN_IP is set in the server's environment (${process.env.NEEO_BRAIN_IP}) and wins over brain.ip: change or unset it too` } : {}) };
     },
     'POST /admin/api/wifi-preview': (b) => {
       if (!deps.wifi) throw new HttpError(404, 'not found');
