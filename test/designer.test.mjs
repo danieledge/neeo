@@ -240,7 +240,7 @@ test('designer API: the preview is a dry run in a scratch tree: no device call, 
     assert.match(r.json.acts['zzk.home.menu.long'].join(' '), /event menu_held/);
     assert.ok(!r.text.includes('made-up-ha-token'));
     const dk = await a.req('/admin/api/designer/preview', { body: { config: c, screen: 'dock' } });
-    assert.equal(dk.json.screen, 'dock'); assert.match(dk.json.content, /zdock_live/); assert.match(dk.json.content, /\d{1,2}:\d\d [ap]m/);
+    assert.equal(dk.json.screen, 'dock'); assert.match(dk.json.content, /zdock_live/); assert.match(dk.json.content, /image="neeo\/c\/[0-9a-f]{16}"[^>]*height="140"/, 'the clock: a picture'); assert.match(dk.json.content, /text="\w+day \d{1,2} \w+"/);
     assert.equal(a.calls.fetch, 0, 'the server made no call');
     assert.equal(readFileSync(a.file, 'utf8'), before, 'the config is untouched');
     assert.deepEqual(readdirSync(path.join(a.dir, 'brain')), brain, 'the brain folder is untouched');

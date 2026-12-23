@@ -35,7 +35,7 @@ import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOG
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
-import { dockedScreen, dockDue, WOKE_GAP } from './ui/docked.js';
+import { dockedScreen, dockDue, WOKE_GAP, q565 } from './ui/docked.js';
 import { inNight } from './dock.js';
 
 const W = 480, H = 700, P = 16, G = 12;
@@ -1806,9 +1806,15 @@ const HOUSE_ROWS = grid(ROOMS.length, 1, P, 8, 448, ROOMS.length <= 6 ? 72 : 60,
 if (HAS.heating) SCREENS.heat = HEAT.screen;
 // 23 Dec, firmware v18 (config remote.dock_screen): the docked screen (src/ui/docked.js, dockCheck below)
 // the docked screen's camera: a still (planStills refreshes it at the dock polls), drawn as the camera screens draw theirs
-const dockStill = (x, y, w, h, click) => stillPic('dock', DOCK_CAM, (src) => (src ? ib(x, y, w, h, [{ o: 'r', x: 0, y: 0, w, h, r: 18, c: T().surface }, { o: 'im', ...src.op, x: 0, y: 0, w, h, r: 18, cr: CAM_CROP }], click, { bg: T().surface, r: 18, p: true })
-  : block(x, y, w, h, 'camera', ha.connected ? 'Getting a picture' : 'Home Assistant is offline', '', click, { r: 18 })));
-if (REMOTE.dockScreen?.enabled) SCREENS.dock = dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, foot, withNative, npState, tvNow, VOLKEYS, ntSee, still: DOCK_CAM ? dockStill : null }).screen;
+// (fade: the docked screen's camera as its backdrop: square corners, and its foot fading into the page)
+const dockStill = (x, y, w, h, click, { fade = false } = {}) => {
+  const r = fade ? 0 : 18, bg = fade ? q565(T().gradTop) : T().surface;
+  const scrim = fade ? [{ o: 'sc', x: 0, y: Math.round(h * 0.45), w, h: h - Math.round(h * 0.45), r: 0, c: bg, a0: 0, a1: 1 }] : [];
+  return stillPic('dock', DOCK_CAM, (src) => (src ? ib(x, y, w, h, [{ o: 'r', x: 0, y: 0, w, h, r, c: bg }, { o: 'im', ...src.op, x: 0, y: 0, w, h, r, cr: CAM_CROP }, ...scrim], click, { bg, r, p: true, edge: !fade })
+    : block(x, y, w, h, 'camera', ha.connected ? 'Getting a picture' : 'Home Assistant is offline', '', click, { r: 18 })));
+};
+const DOCKED = REMOTE.dockScreen?.enabled ? dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, mix, withNative, npState, tvNow, VOLKEYS, still: DOCK_CAM ? dockStill : null }) : null;
+if (DOCKED) SCREENS.dock = DOCKED.screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
   stops: HOUSE_ROWS.map((r, i) => ({ ...r, ok: `${TA(`zzrm.ok.${i}`)};${GO('zhome', -1)}` })),
@@ -2263,11 +2269,13 @@ export function uiGuiXml({ keepTheme = false } = {}) {
       // under the status bar instead of under a 70 px header (the firmware: content top = status bar + header height,
       // 0x08117f14), so the content areas, the focus frames and the twins' overlays sit 70 px lower in the screen: the
       // same place on the display.
-      const hdT = hdTemplate(d, c), top = hdT ? HD_H : 0, extra = d.header ? d.header(c) : '';
+      const hdT = d.bare ? null : hdTemplate(d, c), top = hdT ? HD_H : 0, extra = d.header ? d.header(c) : '';
       const headIn = (d.title && !d.titleVar ? `<textView x="100" y="0" height="70" width="280" alignment="Center" font="${hf('normal')}" textColor="${A(d.alert ? c.amber : c.ink0)}" text="${esc(asc(d.title))}"/>` : '')
         + (back ? `<button x="0" y="0" height="70" width="100" onClick="${esc(back)}" frameColor="#00000000" icoFont="smallsymbol" icoChar="#e034" icoColor="${A(c.ink0)}" activeIcoColor="${A(c.ink2)}" />` : '')
         + (hdT && HD_VAR.test(extra) ? '' : extra);
-      const head = hdT ? headIn : `<header height="70">${headIn}</header>`;
+      // 23 Dec, `bare` (the docked screen): no header at all, no title and no back arrow; its one live area starts under
+      // the status bar and runs to the foot (H + 70 high)
+      const head = d.bare ? '' : hdT ? headIn : `<header height="70">${headIn}</header>`;
       const variants = stops ? stops.map((_, k) => k) : [null];
       // the start stop first: it holds the live area, which the Clones of the other variants need to exist already
       variants.sort((a, b) => (b === (d.start ?? 0)) - (a === (d.start ?? 0)));
@@ -2306,7 +2314,7 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         for (const e of twins) for (const f of ['p', 'r']) for (const m of (keys[e.key]?.[f] ?? '').matchAll(/TriggerAction\('([^']+)'\)/g)) INSTANT_ACTS.set(m[1], { name, k, tag: e.tag, toggle: !!e.toggle });
         // the live area(s): the real ones in the first variant, Clones of them in the others. A long screen is split in
         // two areas (def.split), so a change in one half only resends that half.
-        const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
+        const areas = (real) => [...(hdT ? [['h', -HD_H, HD_H]] : []), ...(d.bare ? [['', 0, H + HD_H]] : d.split ? [['', 0, d.split], ['2', d.split, H - d.split]] : [['', 0, H]])].map(([suffix, ay, ah]) => real ? `<screen id="z${name}_live${suffix}" type="Custom" x="0" y="${ay + top}" width="${W}" height="${ah}" layer="1"></screen>` : `<screen type="Clone" x="0" y="${ay + top}" width="${W}" height="${ah}" source="z${name}_live${suffix}"></screen>`).join('');
         // focus frame: four 3 px bars in the gutter around the stop, 3 px clear of it (progress bars: drawn, never touched).
         // Item 4 (21 Dec): progressBarColor only. The draw (0x0812886C) fills the box in backgroundColor, outlines it in
         // frameColor (inside the box, 0x08120C36), then fills value% of the width in progressBarColor; every fill is a
@@ -2576,6 +2584,8 @@ const MUSIC_TILE = HL.row('music')?.wide ? null : HL.row('music');
 function aheadPics() {
   // 24 Dec: the Heating cards' dials one step up and down (src/ui/heating.js)
   if (S.cur === 'heat') return HEAT.ahead().map(urlIn).filter(Boolean);
+  // 23 Dec: the docked screen's clock one minute on (src/ui/docked.js)
+  if (S.cur === 'dock') return (DOCKED?.ahead() ?? []).map(urlIn).filter(Boolean);
   // Home's music cards only while music is Home's hero (not the TV)
   const nx = npNext(), np = npState(), c = T(), home = S.cur === 'home' && !tvNow().on;
   if (!np.ok || np.tv || !['np', 'home', 'queue'].includes(S.cur)) return [];
@@ -3124,6 +3134,12 @@ export function uiGuidata({ peek } = {}) {
     try { if (warmStep(w, t, parts) && t - S.lastUser < WARM_AWAKE) waiting = true; } catch (e) { w.done = true; logger(`warmup failed and stopped: ${e.message}`); }
   } else if (quiet && !w?.curs?.length && t - S.lastUser > 1500 && t - S.lastUser < 120_000) {
     try { if (ahead(t, parts)) waiting = true; } catch (e) { logger(`ahead failed: ${e.message}`); }
+  } else if (quiet && S.cur === 'dock' && DOCKED && !uiOptions().has('noahead')) {
+    // 23 Dec: on the docked screen (a poll every ~31 s) the clock's picture for the next minute goes ahead, so at the
+    // minute it is set at once (the remote has it) instead of a preload and a switch one poll later. One small
+    // picture a minute; offer() sends each one once.
+    let kn = 0;
+    for (const u of aheadPics()) if (offer(u, t)) parts.push(`<element key="kn${kn++}" type="image">${u}</element>`);
   } else if (quiet && !w?.curs?.length && pickupOn() && dockedNow(t) && !uiOptions().has('nodockahead')) {
     // 21 Dec: on the dock (v8 polls about once a second) the screen a pick-up will open is kept current, at most every
     // 3 s and one picture at a time, so lifting the remote shows it as it is (no picture to fetch then)
