@@ -181,11 +181,53 @@ async function viewStatus(main) {
         sw('Install firmware by itself', 'A new firmware build installs while the remote sleeps on its dock (from v10).', 'fwauto', s.switches.fwauto ?? true),
         h('div', { class: 'row wrap' }, h('span', { class: 'muted', style: 'font-size:13px' }, 'Asks the remote to reload its screens at its next poll, as Settings > Reload does.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/reload', {}); toast(r.ok ? 'The remote reloads at its next poll' : r.error, !r.ok); } }, ico('refresh-cw', 18), 'Reload the remote'))),
+      ...(s.wifi?.available ? [wifiCard(s.wifi, draw)] : []),
       ...(s.pendingApply ? [applyCard(s)] : [])
     );
   };
   await draw();
   S.timers.push(setInterval(() => draw().catch(() => {}), 5000));
+}
+// ── Remote Wi-Fi (firmware v17): preview, then confirm in a dialog; the password is never shown or sent back ──
+function wifiCard(w, draw) {
+  const o = w.offer, l = w.last;
+  return h('section', { class: o ? 'card lit' : 'card' }, h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'),
+    o ? h('p', { class: 'big amber' }, o.served ? `Trying ${o.ssid}` : `Moving to ${o.ssid}`) : null,
+    o ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, o.served
+      ? `The remote fetched the network ${ago(o.servedAt)}. It keeps it only if it reaches this server there, otherwise it goes back by itself (up to about 4 minutes).`
+      : `Armed ${ago(o.at)}: the remote picks it up at its next reload.`) : null,
+    o && !o.served ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/wifi-cancel', {}); toast(r.ok ? 'Move cancelled' : r.error, !r.ok); draw(); } }, ico('x', 18), 'Cancel the move') : null,
+    l ? h('p', { style: 'font-size:13px;margin:0' }, h('strong', {}, `${l.ssid}: `), `${l.result} (${ago(l.at)})`, l.newIp ? ` Its new address is ${l.newIp}: set remote.address to it (Config) so the live picture keeps working.` : '') : null,
+    w.blocked ? h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, `Not now: ${w.blocked}.`) : null,
+    w.networks.length ? w.networks.map((n) => h('div', { class: 'row wrap' },
+      h('span', {}, h('span', { style: 'color:var(--ink0);font-weight:600' }, n.name), h('br'),
+        h('span', { class: 'muted', style: 'font-size:13px' }, `${n.ssid || `(${n.ssidFrom} not set)`} · ${n.password === 'open' ? 'open' : n.password === 'env' ? `password from ${n.passwordEnv}${n.envSet ? '' : ' (not set)'}` : 'password asked once'}`)),
+      h('button', { class: 'ab', disabled: !!o || !!w.blocked, onclick: () => wifiDialog(n.name, draw) }, ico('wifi', 18), 'Move the remote…')))
+      : h('p', { class: 'muted', style: 'font-size:13px;margin:0' }, 'No networks yet: add them under remote.wifi in the config (the password stays in the environment).'));
+}
+async function wifiDialog(name, draw) {
+  const p = await api('/admin/api/wifi-preview', { name });
+  if (!p.network) return toast(p.error ?? 'no preview', true);
+  const n = p.network;
+  const pw = n.password === 'ask' ? h('input', { type: 'password', autocomplete: 'off', placeholder: `The password of ${n.ssid}`, 'aria-label': 'Wi-Fi password' }) : null;
+  const dlg = h('dialog', { class: 'card', style: 'max-width:520px;color:var(--ink1)' },
+    h('p', { class: 'eyebrow' }, 'Remote Wi-Fi'), h('h2', {}, `Move the remote to ${n.ssid}?`),
+    h('dl', { class: 'kv' }, h('dt', {}, 'Now at'), h('dd', { class: 'mono' }, p.from || '-'), h('dt', {}, 'Then at'), h('dd', { class: 'mono' }, p.to ?? 'its address there (DHCP)'),
+      h('dt', {}, 'Password'), h('dd', {}, n.password === 'open' ? 'none (open network)' : n.password === 'env' ? `from ${n.passwordEnv} in the server's environment` : 'typed here, kept in memory only until the remote has it')),
+    h('ol', { style: 'font-size:14px;margin:0;padding-left:20px' }, p.steps.map((x) => h('li', {}, x))),
+    p.ok ? null : h('p', { class: 'bad' }, `Not possible now: ${p.error}`),
+    pw,
+    h('div', { class: 'row' },
+      h('button', { class: 'ab ghost', onclick: () => { dlg.close(); } }, 'Not now'),
+      h('button', { class: 'ab primary', disabled: !p.ok, onclick: async () => {
+        const r = await api('/admin/api/wifi-move', { name, confirm: true, ...(pw ? { password: pw.value } : {}) });
+        if (pw) pw.value = '';
+        dlg.close();
+        toast(r.ok ? `Moving to ${r.ssid}: the remote picks it up at its next reload` : r.error, !r.ok); draw();
+      } }, ico('wifi', 18), 'Move it')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 function applyCard(s) {
   return h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'Config'), h('p', { class: 'big amber' }, 'Saved, not applied'),

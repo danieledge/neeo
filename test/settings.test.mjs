@@ -170,3 +170,19 @@ test('Phase 3: bad rooms, rows and music are named by their path', () => {
   step.house_scenes = [{ key: 'film', name: 'Film', steps: [{ do: 'music.resume' }] }];
   assert.ok(problems(step).some((p) => /^house_scenes\[0\]\.steps\[0\]: "music\.resume" needs/.test(p)));
 });
+
+test('remote.wifi (firmware v17): a name and ssid or ssid_env; passwords only by a WIFI_ variable, never a value', () => {
+  const ok = example();
+  ok.remote.wifi = [{ name: 'IoT', ssid_env: 'WIFI_TEST_SSID', password_env: 'WIFI_TEST_PASSWORD', address: '192.0.2.31' }, { name: 'Open', ssid: 'Made-Up-Open', open: true }];
+  const s = validate(ok);
+  assert.equal(s.remote.wifi[0].ssid, null); assert.equal(s.remote.wifi[1].open, true); assert.equal(s.remote.wifi[1].password_env, null);
+  assert.equal(validate(example()).remote.wifi, null);
+  const bad = (w) => { const r = example(); r.remote.wifi = [w]; return problems(r).join('\n'); };
+  assert.match(bad({ name: 'X' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', ssid: 'a', ssid_env: 'WIFI_A' }), /give ssid or ssid_env/);
+  assert.match(bad({ name: 'X', ssid: 'a', password: 'made-up-pw-123' }), /password: unknown key/);
+  assert.match(bad({ name: 'X', ssid: 'a', password_env: 'HA_TOKEN' }), /starting WIFI_/);
+  assert.match(bad({ name: 'X', ssid: 'a', open: true, password_env: 'WIFI_A' }), /open network has no password_env/);
+  assert.match(bad({ name: 'X', ssid: 'S'.repeat(33) }), /1 to 32/);
+  assert.match(bad({ name: 'X', ssid: 'a', address: '300.1.1.1' }), /IPv4/);
+});

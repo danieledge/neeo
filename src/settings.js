@@ -155,6 +155,8 @@ const ROOM = obj('a room', {
   lights: optional(LIGHTS, null), scenes: optional(SCENES, null), scene_light: optional(SCENE_LIGHT, null),
   all_off: optional(ALL_OFF, null), home_scene_row: optional(HOME_SCENE_ROW, null)
 });
+const IPV4_RE = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+const WIFI_ENV = /^WIFI_[A-Z0-9_]{1,40}$/;
 export const SCHEMA = obj('the config', {
   server: optional(obj('this server', {
     public_host: optional(str('the address the remote uses to reach this server (env NEEO_PUBLIC_HOST wins)'), null),
@@ -167,7 +169,20 @@ export const SCHEMA = obj('the config', {
   }), {}),
   remote: optional(obj('the remote itself', {
     ip: optional(str('the remote\'s IP, for the Firmware screen\'s Wi-Fi ping before it has fetched firmware'), null),
-    address: optional(str('the remote\'s fixed address (a DHCP reservation): the only address the live camera picture (firmware v15) goes to; left out: no live picture, stills (env NEEO_REMOTE_IP wins)', { pattern: /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/, hint: 'an IPv4 address' }), null)
+    address: optional(str('the remote\'s fixed address (a DHCP reservation): the only address the live camera picture (firmware v15) goes to; left out: no live picture, stills (env NEEO_REMOTE_IP wins)', { pattern: IPV4_RE, hint: 'an IPv4 address' }), null),
+    // firmware v17 (docs/FIRMWARE-V17.md): the networks the setup page may move the remote to. The password is never
+    // in this file: an environment variable names it (WIFI_...), or the setup page asks for it once (memory only)
+    wifi: optional(list('Wi-Fi networks the setup page may move the remote to (firmware v17)', obj('a network', {
+      name: str('its name on the setup page', { pattern: /^[\w .()-]{1,40}$/, hint: 'up to 40 letters, digits, spaces and . ( ) - _' }),
+      ssid: optional(str('the network name (SSID), 1 to 32 bytes; or ssid_env', { pattern: /^[^\0]{1,32}$/, hint: 'a network name of 1 to 32 characters' }), null),
+      ssid_env: optional(str('the environment variable that holds the network name (e.g. WIFI_IOT_SSID)', { pattern: WIFI_ENV, hint: 'an environment variable name starting WIFI_' }), null),
+      password_env: optional(str('the environment variable that holds its password (e.g. WIFI_IOT_PASSWORD); left out: the setup page asks for it once and keeps it in memory only', { pattern: WIFI_ENV, hint: 'an environment variable name starting WIFI_' }), null),
+      open: optional(bool('an open network (no password)'), false),
+      address: optional(str('the remote\'s fixed address on that network (its DHCP reservation there): after the move, remote.address must name it', { pattern: IPV4_RE, hint: 'an IPv4 address' }), null)
+    }, { check: (v, p, e) => {
+      if (!v.ssid === !v.ssid_env) e.push(`${p}: give ssid or ssid_env (one of them)`);
+      if (v.open && v.password_env) e.push(`${p}: an open network has no password_env`);
+    } }), { max: 8 }), null)
   }), {}),
   providers: optional(obj('which service serves each role (src/providers/)', {
     music: optional(oneOf('the music role: music_assistant (library, queue, speakers) or ha (a media_player: now playing only)', ['music_assistant', 'ha']), 'music_assistant'),

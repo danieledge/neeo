@@ -320,3 +320,7 @@ textarea.raw { min-height: 62vh; tab-size: 2; }
 .fwpending p { margin: 0; font-size: 14px; color: var(--ink1, var(--ink0)); line-height: 1.45; }
 .fwpending strong { color: var(--amber, #f5b15c); }
 .fwpending .ab { justify-self: start; }
+/* Remote Wi-Fi (firmware v17): the confirm dialog */
+dialog.card { border: 0; margin: auto; }
+dialog.card::backdrop { background: rgb(0 0 0 / .6); }
+dialog.card p.bad { color: var(--bad); margin: 0; }

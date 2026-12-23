@@ -328,3 +328,26 @@ test('admin: "I\'ve installed it" records the downloaded firmware as running; no
     assert.equal((await a.req('/admin/api/firmware-installed', { body: {} })).status, 409);
   } finally { a.close(); }
 });
+
+test('admin: Remote Wi-Fi (firmware v17): preview, then a confirmed move; the password never in an answer; login and Origin', async () => {
+  const { createWifiMove } = await import('../src/wifimove.js');
+  const TYPED = 'typed-made-up-pw-7';
+  const wifi = createWifiMove({ networks: () => [{ name: 'Guest', ssid: 'Made-Up-Guest', open: false }], remote: () => '192.0.2.31', fw: () => 17, env: {} });
+  const a = await start({ wifi, secrets: () => [HA_TOKEN, TOKEN, ...wifi.secrets()] });
+  try {
+    assert.equal((await a.req('/admin/api/wifi-preview', { body: { name: 'Guest' } })).status, 401);
+    await a.login();
+    assert.equal((await a.req('/admin/api/wifi-move', { body: { name: 'Guest', confirm: true, password: TYPED }, origin: 'http://evil.example' })).status, 403);
+    const p = await a.req('/admin/api/wifi-preview', { body: { name: 'Guest' } });
+    assert.equal(p.status, 200); assert.equal(p.json.network.ssid, 'Made-Up-Guest'); assert.equal(p.json.network.password, 'ask');
+    assert.equal((await a.req('/admin/api/wifi-preview', { body: { name: 'Nope' } })).status, 400);
+    assert.equal((await a.req('/admin/api/wifi-move', { body: { name: 'Guest', password: TYPED } })).status, 409, 'needs confirm');
+    assert.equal((await a.req('/admin/api/wifi-move', { body: { name: 'Guest', confirm: true, password: 5 } })).status, 400);
+    const m = await a.req('/admin/api/wifi-move', { body: { name: 'Guest', confirm: true, password: TYPED } });
+    assert.equal(m.status, 200); assert.ok(!m.text.includes(TYPED));
+    assert.equal((await a.req('/admin/api/wifi-move', { body: { name: 'Guest', confirm: true, password: TYPED } })).status, 409, 'one at a time');
+    assert.equal((await a.req('/admin/api/wifi-cancel', { body: {} })).status, 200);
+    assert.equal((await a.req('/admin/api/wifi-cancel', { body: {} })).status, 409);
+    assert.ok(a.calls.log.every((l) => !l.includes(TYPED)));
+  } finally { a.close(); }
+});

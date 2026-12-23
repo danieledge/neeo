@@ -16,7 +16,7 @@ import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX } from './config.js';
 import { bus, run, startMusic, startHa, door, music } from './controller.js';
 import { build, popup } from './screens.js';
 import { handleImage } from './images.js';
-import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, log as brainLog } from './brain.js';
+import { startBrain, brainStatus, fwAuto, fwAutoOn, fwAutoSet, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, uiOptions } from './ui.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
@@ -46,8 +46,9 @@ async function body(req) {
 const DATA = fileURLToPath(new URL('../data/', import.meta.url)), BRAIN_DIR = join(DATA, 'brain');
 const readText = (f) => { try { return readFileSync(f, 'utf8').trim(); } catch { return null; } };
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
-/** Values that must never appear in an admin answer: the tokens in the environment, and the picture key. */
-const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PASSWORD|PASS|SECRET|_KEY|APIKEY|CREDENTIALS)$/i.test(k)).map(([, v]) => v), readText(join(DATA, 'img-key'))].filter((v) => v && v.length >= 8);
+/** Values that must never appear in an admin answer: the tokens in the environment, the picture key, and a Wi-Fi
+ *  password typed on the setup page while it is in memory (src/wifimove.js). */
+const SECRETS = () => [...Object.entries(process.env).filter(([k]) => /(TOKEN|PASSWORD|PASS|SECRET|_KEY|APIKEY|CREDENTIALS)$/i.test(k)).map(([, v]) => v), readText(join(DATA, 'img-key')), ...wifi.secrets()].filter((v) => v && v.length >= 8);
 /** Firmware for the setup page: what is offered, what runs (data/brain/fw-running: from the version the remote
  *  reports for v10 on, else said by a person), the last download, and `pending`: the offered build when it is not the
  *  running one. `auto`: whether it installs by itself (its version differs from the running one), and if not yet, why. */
@@ -74,10 +75,11 @@ const admin = createAdmin({
       ha: { connected: ha.connected }, ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
       switches: { radio: radioOn(), dock: dockAwake(), fwauto: fwAutoOn() },
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
+      wifi: wifi.status(),
       config: basename(configPath())
     };
   },
-  setRadio: radioSet, setDock: dockSet, setFwAuto: fwAutoSet, reloadRemote: () => touchReload(BRAIN_DIR),
+  setRadio: radioSet, setDock: dockSet, setFwAuto: fwAutoSet, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
     const { pending } = fwStatus();

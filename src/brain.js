@@ -25,6 +25,8 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN, REMOTE } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
 import { createFwAuto, withTr2version } from './fwauto.js';
+import { createWifiMove, WIFI_PATH } from './wifimove.js';
+import { fwRunning } from './live.js';
 import { setSinkLog } from './providers/sink.js';
 import { createCloseLag } from './closelag.js';
 import { fwFontStyles, fwTestScreen, fwGlyph } from './fwfont.js';
@@ -375,6 +377,13 @@ setUiHold(() => fwAuto.hold(offered().want));
 // Not the address of its last start: the serial that start shows travels in plain HTTP, so anyone who has seen it could
 // claim to be the remote (22 Dec security review). None configured: stills and 204.
 setLiveRemote(() => REMOTE.address || null);
+// firmware v17's Wi-Fi move (src/wifimove.js): offered only to the remote's fixed address, and only while this process
+// builds the remote's gui_xml itself (our screens, no upstream), so the mark and the network come from the same place
+export const wifi = createWifiMove({
+  networks: () => REMOTE.wifi, remote: () => REMOTE.address, fw: () => fwRunning(), log: (l) => log(l),
+  ready: () => (mode() !== 'ours' ? `the server is in ${mode()} mode: the move needs our screens (mode ours)` : upstream() ? `the remote is passed on to ${upstream()}: arm the move there` : null),
+  reload: () => { try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`wifi: reload-now not written (${e.message})`); } }
+});
 setSinkLog((l) => log(l));
 export const fwAutoOn = () => { try { return readFileSync(FW_AUTO_SWITCH, 'utf8').trim() !== 'off'; } catch { return true; } };
 export function fwAutoSet(on) { writeAtomic(FW_AUTO_SWITCH, on ? 'on\n' : 'off\n'); }
@@ -659,6 +668,7 @@ async function serveOurs(req, res, url) {
       catch (e) { log(`firmware: the small install gui_xml did not build (${e.message}); serving ours${instMode ? ' (install mode offers nothing until it builds)' : ''}`); }
     }
     if (instMode && plain) res.once('finish', () => fwAuto.installGui());
+    if (!plain && !local(req)) xml = wifi.guiXml(xml, who);
     if (plain) sendRemote(res, 'text/xml; charset=utf-8', Buffer.from(xml));
     else sendRemote(res, 'text/xml; charset=utf-8', gzipOnce(xml), ['Vary', 'Accept-Encoding', 'Content-Encoding', 'gzip']);
     log(`ours ${who} ${req.method} ${req.url} -> ${what} ${xml.length}B ${Date.now() - t0}ms`);
@@ -959,7 +969,13 @@ export async function handle(req, res, noUpstream = false) {
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, 'Bad Request', ['Content-Length', '0']).end(); return; }
   // the container's health check (deploy/compose.yml): this process answers on the remote's port
   if (url.pathname === '/healthz') { res.writeHead(200, 'OK', ['Content-Type', 'text/plain', 'Content-Length', '2']).end('ok'); return; }
-  if (!local(req)) noteSeen(req.socket.remoteAddress, url.pathname);
+  if (!local(req)) { noteSeen(req.socket.remoteAddress, url.pathname); wifi.seen(req.socket.remoteAddress); }
+  // firmware v17: the Wi-Fi move's network, once, to the remote's fixed address while a move is armed (never logged)
+  if (req.method === 'GET' && url.pathname === WIFI_PATH) {
+    const b = wifi.take(req.socket.remoteAddress);
+    if (b) sendRemote(res, 'application/octet-stream', b); else notFound(res);
+    return;
+  }
   const up = upstream();
   if (up !== upLogged) { upLogged = up; log(up ? `upstream: passing the remote on to ${up}` : 'upstream: none, serving the remote here'); }
   // 21 Dec (reliability review): with the dev box away (stopped, rebooting) every answer was a 502 and the remote was

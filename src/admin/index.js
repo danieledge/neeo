@@ -16,6 +16,9 @@
 //   GET  /admin/api/players      Music Assistant players (ids and names)
 //   POST /admin/api/pair         { brainIp, serverIp } -> overrideBrainHost on the brain (the only call to a brain)
 //   GET  /admin/api/logs?lines=  the end of data/brain/remote.log, cleaned (src/admin/logs.js)
+//   POST /admin/api/wifi-preview { name } -> what a move of the remote to that network would do (firmware v17)
+//   POST /admin/api/wifi-move    { name, confirm: true, password? } -> the move armed (src/wifimove.js)
+//   POST /admin/api/wifi-cancel  ends an armed move the remote has not fetched yet
 // Security: KNOWLEDGE §13. Every answer is JSON or a fixed file; no request names a file; every JSON answer is
 // checked against the known secret values before it leaves (a match is a 500, never the secret).
 import { readFile } from 'node:fs/promises';
@@ -32,7 +35,7 @@ import { lucideSet } from '../icons.js';
 
 const WWW = fileURLToPath(new URL('../../admin/', import.meta.url));
 const FILES = { '/admin/': ['index.html', 'text/html; charset=utf-8'], '/admin/admin.css': ['admin.css', 'text/css; charset=utf-8'], '/admin/admin.js': ['admin.js', 'text/javascript; charset=utf-8'] };
-const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio'];
+const CHROME = ['settings-2', 'shield-check', 'radio-tower', 'link-2', 'file-text', 'save', 'rotate-ccw', 'log-out', 'triangle-alert', 'circle-check', 'wifi-off', 'wifi', 'x', 'arrow-up', 'arrow-down', 'eye', 'eye-off', 'trash-2', 'plus', 'refresh-cw', 'power', 'house', 'tv', 'lightbulb', 'sparkles', 'speaker', 'video', 'bell', 'layout-grid', 'music', 'code-xml', 'moon', 'sun', 'radio'];
 const HEADERS = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
   // inline styles only (the simulator's drawing sets sizes in style attributes); no inline script, nothing from elsewhere
@@ -184,6 +187,25 @@ export function createAdmin(deps) {
       lastPair = Date.now();
       const r = await sendOverride({ brainIp: b.brainIp, serverIp, fetch: deps.fetch });
       deps.log?.(`admin: overrideBrainHost/${serverIp} sent to the brain at ${b.brainIp}: ${r.ok ? 'taken' : `not taken (${r.status} ${r.answer})`}`);
+      return r;
+    },
+    'POST /admin/api/wifi-preview': (b) => {
+      if (!deps.wifi) throw new HttpError(404, 'not found');
+      const r = deps.wifi.preview(String(b.name ?? ''));
+      if (!r.ok && !r.network) throw new HttpError(400, r.error);
+      return r;
+    },
+    'POST /admin/api/wifi-move': (b) => {
+      if (!deps.wifi) throw new HttpError(404, 'not found');
+      if (b.password !== undefined && typeof b.password !== 'string') throw new HttpError(400, 'password: a string');
+      const r = deps.wifi.arm({ name: String(b.name ?? ''), password: b.password, confirm: b.confirm });
+      if (!r.ok) throw new HttpError(409, r.error);
+      return r;
+    },
+    'POST /admin/api/wifi-cancel': () => {
+      if (!deps.wifi) throw new HttpError(404, 'not found');
+      const r = deps.wifi.cancel();
+      if (!r.ok) throw new HttpError(409, r.error);
       return r;
     },
     'GET /admin/api/logs': (b, url) => {

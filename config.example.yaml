@@ -24,6 +24,14 @@ remote:
   # address: 192.168.1.31     # (optional) the remote's FIXED address (give it a DHCP reservation): the only address the
                               #   live camera picture (firmware v15) is served to. Left out: no live picture, stills.
                               #   Env NEEO_REMOTE_IP wins.
+  # wifi:                     # (optional, firmware v17) networks the setup page (Status > Remote Wi-Fi) may move the
+  #                           #   remote to. It fetches the name and password from this server, tries the network and
+  #                           #   keeps it only if it reaches this server there; otherwise it goes back to the old one.
+  #   - name: IoT
+  #     ssid_env: WIFI_IOT_SSID          # or ssid: My-IoT (the network name; not a secret)
+  #     password_env: WIFI_IOT_PASSWORD  # the password stays in the environment, never in this file. Left out: the
+  #                                      #   setup page asks for it once and keeps it in memory only. open: true = none
+  #     address: 192.168.20.31           # (optional) the remote's DHCP reservation there: set remote.address to it after
 
 # ── providers: which service serves each role (src/providers/) ──────────────────────────────────────────────────────
 # All optional; the defaults are shown. Home Assistant is the integration layer; the rest are extras.
