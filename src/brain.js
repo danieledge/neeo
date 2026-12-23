@@ -177,6 +177,10 @@ export function setMode(m) {
     if (m === 'ours' && brainUnusable()) throw new Error(`${brainUnusable()}: set it first, our screens are built from the brain's`);
     switchWrite(STANDALONE, 'off\n'); switchWrite(MODE, `${m}\n`);
   }
+  // round 2, item 4: the remote has the other mode's interface loaded: ask it to reload (served by the next guidata answer,
+  // in relay mode as in ours), and a crash-guard recovery that was waiting must not put our screens back over this choice
+  try { writeFileSync(RELOAD_NOW, ''); } catch (e) { log(`admin: reload-now not written (${e.message})`); }
+  reloadPending = true; guardTrip = 0;
   log(`admin: mode ${m}`);
 }
 const local = (req) => /^(::ffff:)?127\.|^::1$/.test(req.socket.remoteAddress ?? '');
@@ -203,7 +207,7 @@ function fetchBrain(path, timeout = 20_000) {
   if (standalone()) return Promise.reject(new Error('standalone: no brain'));
   { const bad = brainUnusable(); if (bad) return Promise.reject(new Error(`no brain to ask: ${bad}`)); }
   return new Promise((ok, fail) => {
-    const r = http.get({ host: REAL_BRAIN, port: 3000, path, headers: { 'accept-encoding': 'gzip' }, timeout }, (u) => {
+    const r = http.get({ host: REAL_BRAIN, port: 3000, path, headers: { 'accept-encoding': 'gzip', [HOP_HEADER]: '1' }, timeout }, (u) => {
       const parts = [];
       u.on('data', (c) => parts.push(c));
       u.on('end', () => {
@@ -694,6 +698,8 @@ export function guidataBody(brain, reload, ours) {
 }
 
 async function serveOurs(req, res, url) {
+  // round 2, item 17: a request this server sent itself (fetchBrain carries the header) is never answered with our screens
+  if (req.headers[HOP_HEADER]) throw new Error('the request came from this server itself');
   const t0 = Date.now(), who = req.socket.remoteAddress;
   if (url.pathname === '/projects/home/tr2/gui_xml') {
     // the brain's file is fetched live (its projectId changes when it re-pairs); if the brain is away, its last one
@@ -1071,6 +1077,19 @@ export async function handle(req, res, noUpstream = false) {
     if (!preview && url.pathname.endsWith('/neeo.xml') && !local(req)) { relayHttp(req, res, (buf, r) => { if (r.statusCode !== 200) throw new FwRefused(`manifest: brain answered ${r.statusCode}`); return manifestNow(buf, '0.53.8', req.socket.remoteAddress); }); return; }
   }
   let m = mode();
+  // round 2, item 4: reload-now (a mode switch on the setup page, the Status button) also works while relaying: one
+  // ReloadGUI() goes into the brain's own guidata answer (asked for uncompressed, so it can be changed)
+  if (m !== 'ours' && m !== 'test' && !standalone() && !local(req) && req.method === 'GET' && url.pathname === '/projects/home/tr2/guidata_xml' && existsSync(RELOAD_NOW)) {
+    relayHttp(req, res, (buf) => {
+      const x = buf.toString('utf8');
+      if (!/<\/update>\s*$/.test(x)) throw new Error('brain guidata_xml not as expected');
+      try { unlinkSync(RELOAD_NOW); } catch { /* gone */ }
+      reloadPending = false;
+      log('reload-now: ReloadGUI() sent to the remote (relay)');
+      return Buffer.from(x.replace(/<\/update>\s*$/, `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" /></update>`));
+    }, REAL_BRAIN, { 'accept-encoding': 'identity' });
+    return;
+  }
   // auto-recovery: a boot while relaying after a trip restarts the 3 quiet minutes
   if (guardTrip && req.method === 'GET' && url.pathname === '/projects/home/tr2/gui_xml' && !url.search && !local(req)) lastBoot = Date.now();
   // from this machine only: ?zzmode=relay|test|ours answers one request in that mode, to check a mode before the
@@ -1083,13 +1102,13 @@ export async function handle(req, res, noUpstream = false) {
   if (m === 'ours' || m === 'test') {
     // anything that goes wrong building our answer: the brain's own, so the remote always gets a working interface
     try { if (await (m === 'ours' ? serveOurs : serveTest)(req, res, url)) return; }
-    catch (e) { log(`ours ${req.url} failed ${e.message}; ${standalone() ? 'standalone: there is no brain to relay to, so it is answered 404' : 'relaying instead'}`); }
+    catch (e) { if (warnOncePerMinute(Date.now(), `ours ${e.message}`)) log(`ours ${req.url} failed ${e.message}; ${standalone() ? 'standalone: there is no brain to relay to, so it is answered 404' : 'relaying instead'}`); }
     if (res.headersSent) return;
   }
   // the remote is being given a gui_xml that is not ours (relay, test, or ours failed and fell back)
   if (standalone()) {
     keepGuilog(req);
-    if (!localAnswer(req, res, url)) { notFound(res); log(`local ${req.socket.remoteAddress} ${req.method} ${req.url} -> 404 (standalone)`); }
+    if (!localAnswer(req, res, url)) { notFound(res); if (warnOncePerMinute(Date.now(), `404 ${url.pathname}`)) log(`local ${req.socket.remoteAddress} ${req.method} ${req.url} -> 404 (standalone)`); }
     return;
   }
   if (!local(req) && url.pathname === '/projects/home/tr2/gui_xml' && m !== 'test') setLoaded(false, `gui_xml in mode ${m}`);

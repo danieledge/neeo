@@ -624,9 +624,25 @@ async function viewPair(main) {
     send.disabled = true; result.className = 'result'; result.textContent = 'Asking the brain…';
     const r = await api('/admin/api/pair', { brainIp: brain.value.trim(), serverIp: server.value.trim() });
     send.disabled = false;
-    if (r.ok) { result.className = 'result good'; result.textContent = `The brain took it (${r.answer}). It now gives this server's address to the remote when the remote pairs.`; }
+    if (r.ok) { result.className = 'result good'; result.textContent = `The brain took it (${r.answer}). It now gives this server's address to the remote when the remote pairs.`; showSave(); }
     else { result.className = 'result bad'; result.textContent = r.error ?? `The brain did not take it (${r.status || 'no answer'}: ${r.answer}). Just after the brain starts it answers 502 for about 45 s: wait and send again.`; }
   } }, ico('radio-tower', 18), 'Send to the brain');
+  // review round 2, item 5: this server reads brain.ip at start; without it (or with another address) the remote gets 503
+  const saveRow = h('div', { class: 'saverow', 'aria-live': 'polite' });
+  const showSave = () => {
+    const typed = brain.value.trim();
+    if (!typed || typed === (st.brain?.brainIp ?? '')) { saveRow.replaceChildren(); return; }
+    saveRow.replaceChildren(h('p', { class: 'result bad' }, st.brain?.brainIp ? `This server's config says the brain is ${st.brain.brainIp}, not ${typed}.` : 'This server does not know the brain\'s address yet (config brain.ip): until it does, the remote gets 503 from it.'),
+      h('button', { class: 'ab primary', onclick: async () => {
+        const r = await api('/admin/api/brain-ip', { ip: typed });
+        if (!r.ok) { toast(r.error ?? 'not saved', true); return; }
+        st.brain = { ...(st.brain ?? {}), brainIp: typed };
+        saveRow.replaceChildren(h('p', { class: 'result good' }, r.supervised ? 'Saved as brain.ip. The server must restart to use it.' : 'Saved as brain.ip. Restart the server to use it.'),
+          r.supervised ? h('button', { class: 'ab primary', onclick: restart }, ico('rotate-ccw', 18), 'Restart to apply') : null);
+      } }, 'Save as brain.ip'));
+  };
+  brain.addEventListener('input', showSave);
+  setTimeout(showSave, 0);
   const seen = h('div', { class: 'seen', 'aria-live': 'polite' });
   const step = (title, ...body) => h('section', { class: 'card step' }, h('h3', {}, title), ...body);
   main.replaceChildren(head('Pair a remote', 'The remote learns its server\'s address only when it pairs with a brain over the radio. These steps point it at this server. The button in step 2 is the only thing on this page that contacts a brain, and only when you press it.'),
@@ -639,7 +655,7 @@ async function viewPair(main) {
         h('div', { class: 'inline' },
           h('label', { class: 'f', for: 'brainip' }, h('span', {}, 'The brain\'s IP address'), brain),
           h('label', { class: 'f', for: 'serverip' }, h('span', {}, 'This server\'s IP address'), server), send),
-        result,
+        result, saveRow,
         h('p', { class: 'muted', style: 'font-size:13px' }, 'It sends overrideBrainHost to the brain; the brain answers WITH_GREAT_POWER_COMES_GREAT_RESPONSIBILITY. To undo it later, send the brain its own address.')),
       step('Make the remote pair again', h('ol', {},
         h('li', {}, 'Stop any other server that answers this remote, or unplug the brain, and press keys on the remote until it says it is reconnecting.'),

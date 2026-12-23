@@ -15,12 +15,13 @@ export function brainProblem(ip, ifaces = networkInterfaces()) {
 }
 
 /** The sentence for the log and the Status page when there is no usable brain and standalone is off. */
-export const BRAIN_FIX = 'the remote cannot be served: set brain.ip to the hardware brain (not this server), or switch standalone on (README, "Modes")';
+export const BRAIN_FIX = 'the remote cannot be served: set brain.ip to the hardware brain (not this server), or, once the interface of the brain has been captured (data/brain/last-brain-*.xml, needs brain.ip), switch standalone on (README, "Modes")';
 
-let lastWarn = 0;
-/** True once a minute: lets a loop of requests be logged without flooding the log. */
-export function warnOncePerMinute(now = Date.now()) {
-  if (now - lastWarn < 60_000) return false;
-  lastWarn = now; return true;
+const lastWarn = new Map();
+/** True once a minute per key: lets a loop of requests be logged without flooding the log. */
+export function warnOncePerMinute(now = Date.now(), key = '') {
+  if (now - (lastWarn.get(key) ?? 0) < 60_000) return false;
+  if (lastWarn.size > 200) lastWarn.clear();
+  lastWarn.set(key, now); return true;
 }
-export const _resetWarn = () => { lastWarn = 0; };
+export const _resetWarn = () => { lastWarn.clear(); };

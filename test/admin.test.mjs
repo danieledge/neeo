@@ -236,6 +236,21 @@ test('admin: the pairing button builds the brain\'s overrideBrainHost URL (sent 
   } finally { a.close(); }
 });
 
+test('admin: the pairing page saves the brain\'s address as brain.ip (round 2, item 5)', async () => {
+  const a = await start();
+  try {
+    await a.login();
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: 'brain.example' } })).status, 400);
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: '127.0.0.1' } })).status, 400, 'this machine is no brain');
+    const r = await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+    assert.match(readFileSync(a.file, 'utf8'), /ip: ['"]?192\.0\.2\.31/);
+    assert.equal((await a.req('/admin/api/status')).json.pendingApply, true, 'a restart applies it');
+    assert.equal((await a.req('/admin/api/brain-ip', { body: { ip: '192.0.2.31' }, origin: 'http://evil.example' })).status, 403, 'the page\'s Origin is needed');
+  } finally { a.close(); }
+});
+
 test('admin: the log hides airkeys, tokens and auth headers, and leaves XML lines out', async () => {
   assert.equal(cleanLine('GET /projects/checkAirkey?airkey=0123abcd -> 200'), 'GET /projects/checkAirkey?airkey=… -> 200');
   assert.equal(cleanLine('req {"host":"x","authorization":"Bearer abc"}'), 'req {"host":"x","authorization":"…"}');

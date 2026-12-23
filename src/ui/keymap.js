@@ -15,6 +15,8 @@ export function applyKeyMap(screen, map, keys, { TA, GO }) {
       if (k === 'power') cur.r = cb('short');
       else { cur.p = cb('short'); delete cur.r; }
       delete cur.lr;
+      // round 2, item 10: a key that keeps a long press of its own (smart MUTE) must send only one of the two
+      if (!v.long && cur.lp != null && cur.p != null && cur.r == null) { cur.r = cur.p; delete cur.p; }
     }
     if (v.long) {
       // a key with both: the short one on release, so the firmware sends only one of them (as OK with a held action)

@@ -39,6 +39,7 @@ import { createAuth, createLimiter } from './auth.js';
 import { checkConfig, compactConfig, effectiveOf, parseText, readConfig, writeConfig } from './configfile.js';
 import { runPreview } from './preview.js';
 import { sendOverride, IPV4 } from './pair.js';
+import { brainProblem } from '../brainguard.js';
 import { tailLog } from './logs.js';
 import { describeSchema, BUILTINS, GO_SCREENS, HW_KEYS, HA_STEP_SERVICES, LIB_KINDS, NP_BUTTONS, DOCK_PARTS, SEARCH_TYPES } from '../settings.js';
 import { runDesignerPreview } from './designer-preview.js';
@@ -282,6 +283,23 @@ export function createAdmin(deps) {
       const r = await sendOverride({ brainIp: b.brainIp, serverIp, fetch: deps.fetch });
       deps.log?.(`admin: overrideBrainHost/${serverIp} sent to the brain at ${b.brainIp}: ${r.ok ? 'taken' : `not taken (${r.status} ${r.answer})`}`);
       return r;
+    },
+    // review round 2, item 5: the pairing page saves the brain's address as brain.ip (read at start: a restart applies it)
+    'POST /admin/api/brain-ip': (b) => {
+      baseOk(b);
+      const ip = String(b.ip ?? '').trim();
+      if (!IPV4.test(ip)) throw new HttpError(400, 'the brain\'s address must be an IPv4 address, e.g. 192.168.1.30');
+      const bad = brainProblem(ip);
+      if (bad) throw new HttpError(400, `${bad}: it must be the hardware brain, not this server`);
+      const cur = readConfig(deps.configFile);
+      if (!cur.raw) throw new HttpError(409, 'the config does not parse: fix it in the Config page first');
+      const next = compactConfig({ ...cur.raw, brain: { ...(cur.raw.brain ?? {}), ip } });
+      const problems = checkConfig(next);
+      if (problems.length) throw new HttpError(400, 'the config has problems: nothing was saved', { problems });
+      const w = writeConfig(deps.configFile, { raw: next, text: null });
+      pendingApply = true;
+      deps.log?.(`admin: brain.ip saved (${ip}), the old config kept as ${w.backup}`);
+      return { ok: true, ip, backup: w.backup, supervised: !!deps.supervised, apply: deps.supervised ? 'restart' : 'by hand' };
     },
     'POST /admin/api/wifi-preview': (b) => {
       if (!deps.wifi) throw new HttpError(404, 'not found');
