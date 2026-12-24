@@ -427,7 +427,10 @@ export async function run(a) {
       const sent = lastStep.get(id);
       const cur = sent && Date.now() - sent.at < 3000 ? sent.pct : ha.state(id) !== 'on' ? 0 : Math.round(((ha.attr(id, 'brightness') ?? 255) / 255) * 100);
       // nearest level at or beyond the current one in the direction of travel
-      const i = dir > 0 ? levels.findIndex((v) => v > cur + 2) : levels.findLastIndex((v) => v < cur - 2);
+      // (a level within 2 of the current one counts as reached, except the ends: 99% still goes up to 100, 1% down to Off;
+      // the owner 24 Dec could not take a light from 99 to 100)
+      let i = dir > 0 ? levels.findIndex((v) => v > cur + 2) : levels.findLastIndex((v) => v < cur - 2);
+      if (i < 0 && (dir > 0 ? cur < levels.at(-1) : cur > levels[0])) i = dir > 0 ? levels.length - 1 : 0;
       if (i < 0) return { ok: true, note: dir > 0 ? 'already full' : 'already off' };
       const pct = levels[i];
       lastStep.set(id, { pct, at: Date.now() });
