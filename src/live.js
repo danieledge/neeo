@@ -69,7 +69,7 @@ const CAMS_TTL = 600_000; // Protect's camera list (names, RTSP aliases) is fetc
 // livetiny) takes that preset whole; livefps=<n>, livedetail=<d>, livesize=<s>, livepoke=<n> change one knob.
 // A change of size or detail starts a new session (a new address: the remote's loop stops at another byte size);
 // fps and poke apply at once.
-export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble)
+export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s312: [312, 232], s304: [304, 228], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble); s304, s312: the two sides of the remote's slab class step (docs/FIRMWARE-V20.md on branch fw-v20), a test on v19
 export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
 export const LIVE_PRESETS = {
   // 23 Dec, measured on the device: the whole-screen wobble follows the frame's area (the copy over the shown picture),
