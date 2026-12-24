@@ -2367,7 +2367,9 @@ export function uiGuiXml({ keepTheme = false } = {}) {
           // each corner a stack of short bars, one per pixel row, following a 3 px thick quarter ring (rows with the same
           // span merged). Solid colour, no blending, and nothing that takes a touch.
           if (roundFocus) {
-            const R = 12, T = 3, w = x1 - x0, h = y1 - y0, rows = [];
+            // R 22: the frame is 6 px outside the card, so it follows a card of radius 14 to 18 at an even distance (12 left a
+            // wider gap at the banner's rounder corners, the owner 24 Dec); small places get a smaller one
+            const w = x1 - x0, h = y1 - y0, R = Math.min(22, Math.floor(Math.min(w, h) / 2) - 1), T = 3, rows = [];
             for (let dy = 0; dy < R; dy++) {
               const yc = R - dy - 0.5, xo = Math.round(R - Math.sqrt(Math.max(0, R * R - yc * yc)));
               const xi = dy < T ? R : Math.round(R - Math.sqrt(Math.max(0, (R - T) * (R - T) - yc * yc)));
@@ -3692,7 +3694,8 @@ export function uiAction(id, { held = false } = {}) {
       else if (verb === 'set' && (l.onOff ? [0, 100] : LIGHT_LEVELS).includes(Number(a2))) { setLight(l, Number(a2)); exec(`light:${l.id}:${Number(a2)}`); }
       else if ((verb === 'su' || verb === 'sd') && throttle(`ls.${l.id}`, 350)) {
         const levels = l.onOff ? [0, 100] : LIGHT_LEVELS, cur = lightPct(l);
-        const next = verb === 'su' ? levels.find((v) => v > cur + 2) : levels.findLast((v) => v < cur - 2);
+        // the ends are always reachable: 99% goes up to 100, 1% down to Off (the owner 24 Dec, the dining table at 99)
+        const next = verb === 'su' ? levels.find((v) => v > cur + 2) ?? (cur < levels.at(-1) ? levels.at(-1) : null) : levels.findLast((v) => v < cur - 2) ?? (cur > levels[0] ? levels[0] : null);
         if (next != null) { setLight(l, next); exec(`light:${l.id}:${next}`); }
       }
       return true;
