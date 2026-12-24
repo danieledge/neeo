@@ -2364,7 +2364,11 @@ export function uiGuiXml({ keepTheme = false } = {}) {
           // see-through buttons (v4: #00000001) whose 1 px frames, drawn with edgeRadius, make a 3 px rounded ring. Radii
           // 18 / 17 / 16 (radii of 14 and 18 draw true; only half the size misdraws, KNOWLEDGE 15 Dec). Unknown yet: whether
           // the see-through button takes the touch meant for the item under it.
-          if (roundFocus) return [0, 1, 2].map((i) => `<button x="${x0 + i}" y="${y0 + i + top}" width="${x1 - x0 - 2 * i}" height="${y1 - y0 - 2 * i}" backgroundColor="#00000001" activeBackgroundColor="#00000001" frameColor="${A(col)}" edgeRadius="${18 - i}"/>`).join('');
+          // The corners came out grey (the owner, 24 Dec): each 1 px arc is antialiased, so its pixels are only part white.
+          // Each ring is now drawn twice at its own radius and once at one less (a slightly shifted arc that fills the
+          // part-covered pixels between the rings), so the corners build up to the full colour of the straight sides.
+          const ring = (i, r) => `<button x="${x0 + i}" y="${y0 + i + top}" width="${x1 - x0 - 2 * i}" height="${y1 - y0 - 2 * i}" backgroundColor="#00000001" activeBackgroundColor="#00000001" frameColor="${A(col)}" edgeRadius="${r}"/>`;
+          if (roundFocus) return [0, 1, 2].map((i) => ring(i, 18 - i) + ring(i, 18 - i) + ring(i, 17 - i)).join('');
           return pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
         };
         const kx = (kk) => Object.entries(VOLBAR ? volbarKeys(kk) : kk).map(([i, v]) => keyXml(i, v)).join('\n');
