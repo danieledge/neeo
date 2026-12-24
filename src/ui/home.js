@@ -7,7 +7,8 @@
 import { ha } from '../ha.js';
 import { door, music, tvExtra } from '../controller.js';
 import { npState } from '../nowplaying.js';
-import { isNight, TYPE } from '../theme.js';
+import { isNight, TYPE, theme, themeByName } from '../theme.js';
+import { themeChoice } from '../remoteprefs.js';
 import { CAMERAS, DOORBELL, HOME_SCENE_ROW, HOUSE_SCENES, LIGHTS, ROOM, ROOMS, SCENES, TIMEZONE, TV_NAME, HOME, HAS, HEATING, cap } from '../config.js';
 import { fwDisc, fwDiscFont, fwTextWidth, fwWrap } from '../fwfont.js';
 import { ICONS } from '../icons.js';
@@ -102,8 +103,13 @@ export function homeScreen(k) {
   }
 
   /** The hero's sky: theme.js `hero` (night amber dusk, day slate), rounded like every other card (17 Dec). */
+  // 24 Dec (the owner: "in day the banner is showing the wrong colour, orange"): the page's theme is fixed when gui_xml is
+  // built, so after a night the remote keeps the night page until a reload, and its banner kept the amber dusk at 09:17.
+  // The banner is a picture, so its sky follows the sun now (Settings > Theme's day or night when fixed); the page
+  // around it still changes on the next reload.
+  const skyTheme = () => { const tc = themeChoice(); return tc !== 'auto' ? themeByName(tc) : ha.connected ? theme() : T(); };
   function skySvg() {
-    const g = T().hero;
+    const g = skyTheme().hero;
     return (g.at === 'linear'
       ? `<defs><linearGradient id="gm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></linearGradient></defs>`
       : `<defs><radialGradient id="gm" cx="0.9" cy="0.2" r="1.2"><stop offset="0" stop-color="${g.c0}"/><stop offset="1" stop-color="${g.c1}"/></radialGradient></defs>`)

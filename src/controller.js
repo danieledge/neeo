@@ -283,7 +283,7 @@ export function startHa() {
     } else if (tag === 'theme') {
       // sun.sun changes every few minutes (elevation); only a flip between day and night matters
       const n = isNight();
-      if (n !== lastNight) { lastNight = n; changed('theme'); }
+      if (n !== lastNight) { lastNight = n; changed('theme', 'home'); } // 'home': the banner's sky follows the sun (24 Dec)
     } else if (tag) changed(tag, 'home');
     if (DOORBELL.ring && id === DOORBELL.ring && ns && ns.state !== os?.state) onRing(ns.state);
     // 21 Dec: someone at the door: ui.js asks for the doorbell camera's snapshot ahead of a ring
