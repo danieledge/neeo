@@ -290,6 +290,8 @@ All dates are 2026. Newest first; each date groups that day's commits by area.
 - **Screens:** the Heating dial can update its number without a full redraw (v20, option word `varlocal`).
 - **Screens:** the live camera shows a centred "Loading..." until its first frame, in place of the firmware's "LIVE" at the left.
 - **Screens:** Home's banner sky follows the sun, so after a night the morning banner is no longer the amber dusk while the page waits for its next reload.
+- **Screens:** the white focus frame can have rounded corners (trial option word `roundfocus`, firmware v4 and later). The corners are built from the same solid bars as the sides, row by row, with a radius that keeps an even gap around the cards and the Home banner. A first try with the firmware's own rounded button frames came out grey at the corners, because those 1 px lines are antialiased.
+- **Screens:** the light arrows always reach the ends: a light at 99% now goes up to 100%, and one at 1% goes down to Off. A level within 2% counted as already reached, so 99% stopped short. This is fixed in all three places that step a light: the Lights screen, a focused light row, and the instant feedback overlay.
 
 ### 23 December
 
