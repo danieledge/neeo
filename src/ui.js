@@ -2122,7 +2122,8 @@ const lightNext = (l, verb) => {
   const cur = lightPct(l);
   if (verb === 'o') return cur > 0 ? 0 : (l.onOff ? 100 : Math.round(((ha.attr(l.id, 'brightness') ?? 255) / 255) * 100) || 100);
   const levels = l.onOff ? [0, 100] : LIGHT_LEVELS;
-  return (verb === 'u' ? levels.find((v) => v > cur + 2) : levels.findLast((v) => v < cur - 2)) ?? cur;
+  // the ends are always reachable: 99% goes up to 100, 1% down to Off (the owner 24 Dec)
+  return (verb === 'u' ? levels.find((v) => v > cur + 2) ?? (cur < levels.at(-1) ? levels.at(-1) : undefined) : levels.findLast((v) => v < cur - 2) ?? (cur > levels[0] ? levels[0] : undefined)) ?? cur;
 };
 const lightOv = (i, pct) => {
   const c = T(), l = LIGHTS[i], r = LIGHT_ROWS[i], avail = ha.connected && ha.state(l.id) != null && ha.state(l.id) !== 'unavailable', on = avail && pct > 0;
