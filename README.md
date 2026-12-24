@@ -15,9 +15,32 @@
 
 **What this project does.** It brings the TR2 remote back as a fast, good-looking living-room controller for Home Assistant, Music Assistant and an Apple TV, with no NEEO cloud, no NEEO app and no IR. This repo is the server that replaces the NEEO brain's software, plus everything learnt on the way about the remote, its protocol and its firmware.
 
-> **Status:** in daily use in the author's house. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating, and Settings with the dock modes Screen, Awake and Sleep) and, optionally, a patched firmware (v1 to v19: icons, fonts, speed, a live camera picture, a docked screen). The live camera picture's steady size is 288 × 216. The menu that holding POWER opens is configurable. A designer on the setup page edits Home, scenes, keys, the POWER-hold menu and more without touching YAML. New here? Start with [docs/SETUP.md](docs/SETUP.md).
+> **Status:** in daily use in the author's house. The remote runs our own screens (Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating, and Settings with the dock modes Screen, Awake and Sleep) and, optionally, a patched firmware (v1 to v20: icons, fonts, speed, a live camera picture, a docked screen). On v20 the live camera picture is full size (448 × 336) and steady; before v20 its steady size is 288 × 216. The menu that holding POWER opens is configurable. A designer on the setup page edits Home, scenes, keys, the POWER-hold menu and more without touching YAML. New here? Start with [docs/SETUP.md](docs/SETUP.md).
 
 Sources: [CE Pro](https://www.cepro.com/news/control4_acquires_neeo_remote_control/), [Home Theater Review](https://hometheaterreview.com/control4-acquires-remote-maker-neeo), [Startupticker.ch](https://www.startupticker.ch/en/news/february-2019/control4-acquires-neeo).
+
+## What's new
+
+By firmware build, newest first. Each build needs the server version of the same day or later; the server keeps working with older builds and with stock firmware (features a build lacks are switched off). Full detail in the [changelog](#changelog).
+
+**v20 (24 Dec)**
+- **The live camera at full size, steady.** v20 hands each new frame to the screen instead of copying it, so the 448 × 336 picture no longer makes the whole screen wobble. Full size at full detail is now the default (about 1.6 frames a second, the remote's own pace); on v19 and earlier it is cut to 288 × 216 automatically.
+- **A smoother Heating dial** (option word `varlocal`): pressing - / + changes the number without redrawing the whole screen.
+- The camera shows a centred "Loading..." until its first frame, and Home's banner sky follows the time of day even when the page's theme has not reloaded yet.
+
+**v19 (23 Dec)**
+- **Camera picture presets** (Tiny, Smooth, Balanced, Sharp) on the remote's Settings and the setup page. Device tests showed the wobble follows the picture's size: 288 × 216 is the largest steady size before v20.
+- The remote reports screen underruns to the server log, for diagnosis.
+- Server side the same day: a redesigned **Settings** screen (Reload, Dock, Brain radio, Camera picture, Theme, Firmware, Problems, About), a configurable **POWER-hold menu**, the **Heating** cards, alerts for remote problems, and the setup guide and designer.
+
+**v18 (23 Dec)**
+- **The docked screen** (dock mode Screen): on its stand the remote stays on as a bedside clock with the date, weather, music or a camera; its brightness follows the room.
+
+**v17 (23 Dec)**
+- **Move the remote to another Wi-Fi network** from the setup page (Status > Remote Wi-Fi), without the original brain.
+
+**v16 (22 Dec)**
+- **The live camera picture** (with v15) redraws only itself, so the rest of the screen stays still while it updates.
 
 ## The screens
 
@@ -80,7 +103,7 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v17 | **Wi-Fi move** from the setup page (Status > Remote Wi-Fi), without the brain |
 | v18 | The **docked screen** (`remote.dock_screen`, the dock mode **Screen**): the LCD stays on, brightness follows the room |
 | v19 | The screen **jolt** made visible (each LTDC underrun uploaded) and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`) so the panel's scan-out is not starved. Tested on the remote: the gap did not stop the live picture's wobble, a smaller picture did (see the changelog, 23 Dec) |
-| v20 | The live frame **swapped in, not copied** (no wobble at full size, to be proven) and `varLocal` (a variable change without the full redraw, option word `varlocal`). Installing 24 Dec (a 304 x 228 picture was steady on v19, 312 x 232 wobbled: where the frame sits, not the copy's length): [docs/FIRMWARE-V20.md](docs/FIRMWARE-V20.md) |
+| v20 | The live frame **swapped in, not copied**: the full-size (448 × 336) camera picture is steady (on v19 a 304 × 228 picture was steady and 312 × 232 wobbled: where the frame sits in memory, not how long the copy takes). And `varLocal`, a variable change without the full redraw (option word `varlocal`), for the Heating dial. Installed 24 Dec: [docs/FIRMWARE-V20.md](docs/FIRMWARE-V20.md) |
 
 **Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
 
@@ -237,6 +260,14 @@ the file was not changed elsewhere, keeps a backup, and can be undone. See `docs
 ## Changelog
 
 All dates are 2026. Newest first; each date groups that day's commits by area.
+
+### 24 December
+
+- **Firmware:** v20 is installed on the remote. A server-only test on v19 first: a 304 × 228 picture was steady and 312 × 232 wobbled, so the wobble comes from where the frame sits in the remote's memory, not the copy's length. On v20, which swaps the frame in instead of copying it, 320 × 240 and the full 448 × 336 are steady.
+- **Performance:** Smooth, the default camera preset, is now 448 × 336 at full detail on v20 (about 1.6 frames a second, limited by the remote's own decode and draw), and is cut to 288 × 216 on earlier builds. New test sizes `s304` and `s312`.
+- **Screens:** the Heating dial can update its number without a full redraw (v20, option word `varlocal`).
+- **Screens:** the live camera shows a centred "Loading..." until its first frame, in place of the firmware's "LIVE" at the left.
+- **Screens:** Home's banner sky follows the sun, so after a night the morning banner is no longer the amber dusk while the page waits for its next reload.
 
 ### 23 December
 
