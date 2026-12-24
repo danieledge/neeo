@@ -42,7 +42,7 @@ import { toJpeg, packOff } from './fourzl.js';
 import { cardRaw } from './cards.js';
 
 export const LIVE_W = 448, LIVE_H = 336;
-export const LIVE_RE = /^\/neeo\/live\/(\d+)\/([0-9a-f]{32})\.live$/;
+export const LIVE_RE = /^\/neeo\/live\/(\d+)\/([0-9a-f]{32})\.(?:live|swap)$/; // .swap: firmware v20 (no copy)
 const OUT_FPS = 8; // frames a second ffmpeg hands over (the remote manages fewer; more is CPU for nothing)
 const HOLD_MS = 1000; // a request waits this long for a frame newer than the last one sent
 const FIRST_MS = 6000; // the session's first request waits this long for the stream's first frame
@@ -69,7 +69,17 @@ const CAMS_TTL = 600_000; // Protect's camera list (names, RTSP aliases) is fetc
 // livetiny) takes that preset whole; livefps=<n>, livedetail=<d>, livesize=<s>, livepoke=<n> change one knob.
 // A change of size or detail starts a new session (a new address: the remote's loop stops at another byte size);
 // fps and poke apply at once.
-export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s312: [312, 232], s304: [304, 228], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble); s304, s312: the two sides of the remote's slab class step (docs/FIRMWARE-V20.md on branch fw-v20), a test on v19
+export const LIVE_SIZES = { full: [448, 336], medium: [384, 288], small: [320, 240], s312: [312, 232], s304: [304, 228], s288: [288, 216], s256: [256, 192], tiny: [224, 168] }; // s288, s256: 23 Dec, between tiny (steady) and small (the wobble); s304, s312: the two sides of the remote's slab class step (docs/FIRMWARE-V20.md)
+// 24 Dec, firmware v20 (docs/FIRMWARE-V20.md): on v15..v19 each frame is copied over the stored picture (a CPU memcpy
+// of w x h x 2 bytes), and the whole screen wobbles from 320 x 240 up; 288 x 216 and below are steady. Every one of
+// those steady frames is a Generic128k slot on the remote (w x h x 2 + 0x13 <= 139 000), every wobbling one a larger
+// class. v20 can take a frame without the copy (the stored picture is given the new frame's slot): the session's
+// address then ends in .swap. So: a size above 288 x 216 only where frames are swapped (v20 and later), unless the
+// option word livebig asks for it anyway (a test on v19); livecopy keeps v20 on the copy (to compare).
+export const LIVE_STEADY = 288 * 216; // the largest area that stays steady with the copy (23 Dec, on the device)
+const wordsHas = (words, w) => [...(words ?? [])].includes(w);
+/** How a frame reaches the stored picture: 'swap' on v20 and later (option word livecopy: 'copy'), else 'copy'. */
+export const liveMode = (words = liveWords(), fw = fwRunning()) => (fw >= 20 && !wordsHas(words, 'livecopy') ? 'swap' : 'copy');
 export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
 export const LIVE_PRESETS = {
   // 23 Dec, measured on the device: the whole-screen wobble follows the frame's area (the copy over the shown picture),
@@ -90,8 +100,9 @@ let liveStored = () => null;
 export const setLiveStored = (f) => { liveStored = f ?? (() => null); };
 const knob = (v, ok) => (v != null && ok(v) ? v : undefined);
 const okFps = (v) => Number.isFinite(v) && v >= 0 && v <= 10, okPoke = (v) => Number.isFinite(v) && v >= 0 && v <= 10;
-/** The live picture's settings now: { name, fps, detail, size, poke, w, h, n (block side), from }. */
-export function livePrefs(words = liveWords(), cfg = liveCfg, stored = liveStored()) {
+/** The live picture's settings now: { name, fps, detail, size, poke, w, h, n (block side), from, mode ('swap' |
+ *  'copy'), and capped (the size asked for) when a size above 288 x 216 was cut to s288 for a remote that copies }. */
+export function livePrefs(words = liveWords(), cfg = liveCfg, stored = liveStored(), fw = fwRunning()) {
   const ws = [...(words ?? [])];
   const pw = ws.map((w) => /^live(smooth|balanced|sharp|tiny)$/.exec(w)?.[1]).filter(Boolean).pop();
   const sp = LIVE_PRESETS[stored] ? stored : null;
@@ -109,10 +120,13 @@ export function livePrefs(words = liveWords(), cfg = liveCfg, stored = liveStore
     const ok = m[1] === 'fps' ? okFps(v) : m[1] === 'poke' ? okPoke(v) : m[1] === 'detail' ? v in LIVE_DETAILS : v in LIVE_SIZES;
     if (ok && p[m[1]] !== v) { p[m[1]] = v; if (!name.endsWith('*')) name = `${name}*`; from = 'ui-options'; }
   }
+  const mode = liveMode(ws, fw);
+  let capped = null;
+  if (mode === 'copy' && !ws.includes('livebig') && LIVE_SIZES[p.size][0] * LIVE_SIZES[p.size][1] > LIVE_STEADY) { capped = p.size; p.size = 's288'; }
   const [w, h] = LIVE_SIZES[p.size];
-  return { name, ...p, w, h, n: LIVE_DETAILS[p.detail], from };
+  return { name, ...p, w, h, n: LIVE_DETAILS[p.detail], from, mode, ...(capped ? { capped } : {}) };
 }
-const prefsLine = (p) => `${p.name} (${p.w}x${p.h}, ${p.detail} detail, ${p.fps ? `${p.fps} fps at most` : 'as fast as the remote asks'}, poke ${p.poke ? `every ${p.poke} s` : 'off'}; from ${p.from})`;
+const prefsLine = (p) => `${p.name} (${p.w}x${p.h}${p.capped ? ` (${p.capped} cut to s288: firmware v20 for more)` : ''}, ${p.mode ?? 'copy'}, ${p.detail} detail, ${p.fps ? `${p.fps} fps at most` : 'as fast as the remote asks'}, poke ${p.poke ? `every ${p.poke} s` : 'off'}; from ${p.from})`;
 // 23 Dec, firmware v19 (docs/FIRMWARE-V19.md): the jolt on each live frame is the LTDC starving for SDRAM (a FIFO
 // underrun shifts whole lines sideways). v19 uploads each underrun as an error, and takes appConfig dma2dGap: a dead
 // time of that many AHB cycles between the DMA2D's accesses (DMA2D_AMTCR), so the panel's scan-out gets its share
@@ -125,13 +139,20 @@ export function dmaGap(words = liveWords(), cfg = liveCfg) {
   if (w != null) return w;
   return okGap(cfg?.dma2d_gap) ? cfg.dma2d_gap : 0;
 }
+// 24 Dec, firmware v20 (docs/FIRMWARE-V20.md section 5): appConfig varLocal="1" lets a changed guidata variable redraw
+// nothing but what reads it (no full redraw: no flicker on each Heating step). Off unless the option word varlocal is
+// in ui-options. Elements on layer 0 that read a variable (the screen headers' [[kvol]], [[kfps]] ...) then show a new
+// value only at the next full redraw (a screen change), so never with live0 (the camera screens' areas on layer 0).
+/** Is varLocal asked for (option word varlocal, and not live0)? */
+export const varLocalOn = (words = liveWords()) => wordsHas(words, 'varlocal') && !wordsHas(words, 'live0');
 /** appConfig attributes for firmware `fw` (a number): { dma2dGap } on v19 and later (always sent, so 0 turns a gap
- *  off again: absent leaves the remote's register as it was), else null. */
-export const gapAttrs = (fw, gap = dmaGap()) => (fw >= 19 ? { dma2dGap: String(gap) } : null);
+ *  off again: absent leaves the remote's register as it was), and { varLocal } "1" / "0" on v20 and later (always sent
+ *  too: absent leaves the remote's last value), else null. */
+export const gapAttrs = (fw, gap = dmaGap(), vl = varLocalOn()) => (fw >= 19 ? { dma2dGap: String(gap), ...(fw >= 20 ? { varLocal: vl ? '1' : '0' } : {}) } : null);
 /** The picture's size for a camera's screen: the running session's, else the one a new session would have. */
 export function liveShape(entity) {
   const s = L.sess, p = livePrefs();
-  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n) return { w: s.w, h: s.h };
+  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n && s.mode === p.mode) return { w: s.w, h: s.h };
   return { w: p.w, h: p.h };
 }
 
@@ -342,7 +363,7 @@ function endSession(why) {
 export function sessionStats(s) {
   const secs = (s.lastAt - s.firstAt) / 1000, fps = s.frames > 1 && secs > 0 ? (s.frames - 1) / secs : 0;
   const g = s.allGaps, avg = g.n ? Math.round(g.sum / g.n) : 0;
-  return `preset ${s.pname} ${s.w}x${s.h} ${s.detail}, ${Math.round(s.bytes / Math.max(1, s.frames))} B a frame (${s.z ? 'livez' : 'JPEG'}), ${fps.toFixed(2)} fps, remote ${avg} ms average / ${g.max} ms most from an answer to its next request, held ${g.n ? Math.round(s.held / g.n) : 0} ms a request for the rate`;
+  return `preset ${s.pname} ${s.w}x${s.h} ${s.detail} ${s.mode ?? 'copy'}, ${Math.round(s.bytes / Math.max(1, s.frames))} B a frame (${s.z ? 'livez' : 'JPEG'}), ${fps.toFixed(2)} fps, remote ${avg} ms average / ${g.max} ms most from an answer to its next request, held ${g.n ? Math.round(s.held / g.n) : 0} ms a request for the rate`;
 }
 /** The address of the live picture of a camera for the screen being built, or null (stills): not v15, Protect not
  *  configured, or a failure in the last FAIL_MS. overlay = { name, ops, r, c0, c1 }: the card ops to lay over each
@@ -355,7 +376,7 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
   if (!awake) return s && s.entity === entity && !(L.failAt && t - L.failAt < FAIL_MS) ? s.url : null;
   if (L.failAt && t - L.failAt < FAIL_MS) return null;
   const p = livePrefs();
-  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n) { s.overlay = overlay; return s.url; }
+  if (s && !s.over && s.entity === entity && s.w === p.w && s.blk === p.n && s.mode === p.mode) { s.overlay = overlay; return s.url; }
   if (s && !s.over) endSession(s.entity === entity ? `live preset changed to ${p.name}` : 'another camera');
   if (!L.src || L.src.dead || L.src.entity !== entity) {
     L.src?.stop();
@@ -364,9 +385,10 @@ export function liveUrl(entity, overlay, { awake = true, t = Date.now() } = {}) 
   const n = ++L.n, id = randomBytes(16).toString('hex'); // not guessable (22 Dec security review)
   // the form is fixed for the session (the remote's loop stops at the first frame of another byte size)
   const z = fwLivez();
-  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.live`, overlay, z, w: p.w, h: p.h, blk: p.n, detail: p.detail, pname: p.name, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], allGaps: { n: 0, sum: 0, max: 0 }, held: 0, over: null, stats: t };
+  // v20: the address's last four letters tell the remote's loop to swap the frame in instead of copying it (P46)
+  L.sess = { id, n, entity, url: `neeo/live/${n % 1000}/${id}.${p.mode === 'swap' ? 'swap' : 'live'}`, mode: p.mode, overlay, z, w: p.w, h: p.h, blk: p.n, detail: p.detail, pname: p.name, at: t, frames: 0, lastSeq: 0, firstAt: 0, lastAt: 0, sentAt: 0, bytes: 0, gaps: [], allGaps: { n: 0, sum: 0, max: 0 }, held: 0, over: null, stats: t };
   L.keepAt = t; L.keyAt = t;
-  log(`live ${entity} #${n}: session started (${z ? `livez: ${p.detail} detail, 4ZL RGB565` : 'JPEG'}), preset ${prefsLine(p)}`);
+  log(`live ${entity} #${n}: session started (${z ? `livez: ${p.detail} detail, 4ZL RGB565` : 'JPEG'}; ${p.mode === 'swap' ? 'swapped in, no copy: firmware v20' : 'copied over the stored picture'}), preset ${prefsLine(p)}`);
   return L.sess.url;
 }
 /** May a camera screen show the live picture now (v15, Protect configured, no failure in the last FAIL_MS)? */

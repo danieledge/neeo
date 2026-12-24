@@ -119,7 +119,10 @@ stops asking for frames 2 min after the last key, by design.
 - **A slower pixel clock** (PLLSAI, `0x08111348`): 20 MHz instead of 24 lowers the LTDC's demand by a sixth (49 Hz).
 - **A paced P33 copy** (chunks with a 1 ms sleep between them) for the live frame's own burst.
 
-## 7. The Heating dial: one picture per step, no full redraw (design for v20; not built)
+**24 Dec:** the wobble's step is the remote's slab class step (every steady size a Generic128k frame), and P33's copy
+is a CPU memcpy of the whole frame: v20 swaps the frame in instead (docs/FIRMWARE-V20.md).
+
+## 7. The Heating dial: one picture per step, no full redraw (built in v20 as varLocal, off by default: FIRMWARE-V20.md)
 
 **Today:** any guidata variable that changes sets the scope's changed byte (`Scope::Set` `0x0811A8E4`); the render
 (`0x081195A0`, at `0x081195B8..0x081195D8` and `0x08119708`) sees `Scope::HasChanged` (`0x0811A454`) and sets the

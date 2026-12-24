@@ -14,4 +14,5 @@ Open items not being worked on right now. Newest first.
   cause unknown. The owner is watching for it. 23 Dec: the live picture's whole-screen wobble may be the same thing
   (a panel scan-out slip under memory load); see FIRMWARE-V16.md section 7 and its presets. Later on 23 Dec: an LTDC
   FIFO underrun (our whole UI is on the top layer, redrawn every frame), FIRMWARE-V19.md: v19 uploads each underrun and
-  takes a DMA2D gap; the Home jiggle should go with the same gap.
+  takes a DMA2D gap; the Home jiggle should go with the same gap. 24 Dec: the gap did not help; the wobble's step is
+  the slab class step of the frame's copy, and v20 (built, not installed) swaps the frame in instead: FIRMWARE-V20.md.

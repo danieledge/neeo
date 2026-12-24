@@ -190,6 +190,18 @@ CODE_PATCHES.v19 = sorted([...CODE_PATCHES.v18.filter((p) => ![0x19154, 0x853d4]
   P(0x28f18, '0949074b22220320', '0649074b23220620', 'P43 checkForError: the LTDC FIFO underrun logged as ERR (level 6, uploaded), not INF'),
   P(0x853d4, '302e35332e380000', '302e35342e313900', 'P21 the app version string "0.53.8" -> "0.54.19" (8-byte slot)')
 ]);
+// v20 = v19 with the live picture swapped in, not copied, and varLocal (docs/FIRMWARE-V20.md, tools/fw/build_v20.py):
+// the picture loop's "done" goes to LIVE (P46) instead of v16's P33: an address ending in "live" is copied over the
+// stored picture as before, one ending in "swap" gives the stored picture the new frame's slot (the two ImageContents'
+// slot pointers exchanged under the ContentManager mutex: no memcpy of the frame); appConfig varLocal (key 0x24) = 1:
+// a changed guidata variable clears the scope's flag without the full redraw (layer-1 widgets are drawn every frame
+// anyway); "0.54.20".
+CODE_PATCHES.v20 = sorted([...CODE_PATCHES.v19.filter((p) => ![0x0e150, 0x19154, 0x853d4].includes(p.at)),
+  P(0x0e150, 'faf7f2ff', 'dcf064f9', 'P32 the picture loop\'s "done": LIVE (P46: copy or swap) instead of v16\'s P33'),
+  P(0x19154, 'fff7a6fa', 'd1f0e1f9', 'P40 UpdateFromGuiXml: RD20 (v19\'s GAP, then varLocal -> key 0x24; P46)'),
+  P(0x39710, '7ff459af', '70f00d8f', 'P45 the render: a changed guidata variable goes through VARLOC (varLocal 1: no full redraw)'),
+  P(0x853d4, '302e35332e380000', '302e35342e323000', 'P21 the app version string "0.53.8" -> "0.54.20" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
 /** Code a build keeps in the ROMFS region's zero padding (after its own ROMFS, before the stock ROMFS end: the bytes the
@@ -197,15 +209,17 @@ Object.freeze(CODE_PATCHES);
 const P39 = P(0xea000, '', 'f0b5a1b00446814b59689a680a44914280f0f6800878202801d01431f7e7c868002800f0ed800f46202800f2e48008a8784920222ef70afc381d7549002288f779fa41f7ddfd032840f0d18004a8724988f72cfa0ca86f4907222ef7f7fb00200290039008a8009002a80190204600210caa04ab37f786f906460ca887f714fb08a887f711fb04a887f70efb029d002e40f0a680002d00f0b380284603689b689847074628460368db68984706460c2ec0f096806a2e00f29380b81910f8010c002840f08d803846544978f777fd002840f0868007f1090078f7f0fd411e1f2900f27e8007f10a0101442091084678f7e5fd3f2800f2748020990144491cba19914240f06d8018a807f1090188f7cef91ca8209988f7caf910a83e4900222ef795fb14a83b4901222ef790fb07f1090001903e48009003203a4922223a4b2ff785fb3448002118aa2ef794fa314801211caa2ef78ffa18a887f7a6fa1ca887f7a3fa284603685b689847002541f714fd204636f741ff0646002840f01380204637f7cafb0646002840f00c8021482ef7b5fd27480090032022492222224b2ff755fb17e01b48002110aa2ef763fa1948012114aa2ef75efa01961e480090032018492222184b2ff741fb41f7e5fc204636f712ff10a887f767fa14a887f764fa002d0dd0284603685b68984708e008a887f75afa04e0381d0549002288f79af9204621b0bde8f04037f772bd1c1600201cc316080816002038a21c0848a21c0854a21c0860a21c0864a21c0870a21c0878a21c0894a21c086e65656f2f776966696d6f76650000004e45454f5749464900000000776966694d6f766500000000494e4600576966694d6f766500000000746f205b25735d0073617665643a206f6e20746865206e6577206e6574776f726b0000006661696c656420282564293a206261636b20746f20746865206f6c64206e6574776f726b00000000', 'P39 MOVE: the Wi-Fi move, its literals and strings');
 const P42 = P(0xea2bc, '', '08b5384b22460b2128462ef7edf9364b2246212128462ef7e7f9344b2246222128462ef7e1f908bd70b504460d462b4b9b7f052b27d1637923bb222000f029f800f036f8064601301dd0642e00d96426212000f01ef800f02bf8411c00d10020b04200d93046082d00d90825311a6943c90846183ff7c6fdb04203d03046fa213ff778fd70bd20462946bde870402bf79bbd134b59689a680a44914206d20b78834201d01431f8e7081d70470020704710b580b18168426869b103290bd800200a241378303b092b05d86043c01801320139f6d110bd0020013810bd741500201c160020aca31c08b8a31c08c0a31c08646f636b4c63644f66660000646f636b4d696e00646f636b4d617800', 'P42 READS, BRIGHT: the docked screensaver');
 const P44 = P(0xea3c8, '', '08b5fff777ff0f4b2246232128462ef765f92320fff7b7fffff7c4ff411c0bd0ff2800d9ff20054b1b681b0204d5010200b10131024b196008bd00bf303802404cb0024010a41c08646d61326447617000000000', 'P44 GAP: dma2dGap -> DMA2D_AMTCR, its literals and string');
+const P46 = P(0xea41c, '', '2de9ff4188464c4f4a69042a71d30b69134453f8043c464a934204d0454a934267d1012200e000220392d7f8940125f7e3ff07f2141026f74bfc002000900190384608f10c016a4626f728f92046694623f7befc0546009810b103685b689847002d46d035487cf709fcd7f8b000406800f6d00606f1240008f10c015ef76efeb16af26a114488422cd0066928465ef7a9fd029030465ef7a5fd0299884221d1039b43b1287a317a084304d168687168706069600be0706803689b689847014668680368d3f82cc00022029be047012386f8393019487cf7e7fb284603685b689847a2e715487cf7dffb284603685b689847206841461ef711febde8ff8108b5fff754ff0e4b2246242128462ef7bcf808bd2420fff70dfffff71aff012801d04ff743b828464ff7abff4ff747b800bf6c6976657377617060140020f022002060a51c087661724c6f63616c00000000', 'P46 LIVE (the live loop: copy or swap), RD20, VARLOC, literals and string');
 export const ROM_CODE = Object.freeze({
   v17: Object.freeze([P39]),
   v18: Object.freeze([P39, P42]),
-  v19: Object.freeze([P39, P42, P44])
+  v19: Object.freeze([P39, P42, P44]),
+  v20: Object.freeze([P39, P42, P44, P46])
 });
 
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16', v17: '0.54.17', v18: '0.54.18', v19: '0.54.19' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16', v17: '0.54.17', v18: '0.54.18', v19: '0.54.19', v20: '0.54.20' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -311,7 +325,7 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = [], romCo
     if (!img.subarray(p.at, p.at + nu.length).equals(nu)) refuse(`ROMFS-region code at ${p.at} is not the pinned bytes`);
   }
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py, verify_v16.py, verify_v17.py, verify_v18.py or verify_v19.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py, verify_v16.py, verify_v17.py, verify_v18.py, verify_v19.py or verify_v20.py) has not passed for this exact file');
   return crc;
 }
 
@@ -347,10 +361,12 @@ const DIR = new URL('../data/', import.meta.url);
  *  whole screen, reporting 0.54.16), `v17` = data/firmware/v17 (v16 with the Wi-Fi changed from our server, tested
  *  before it is kept, reporting 0.54.17), `v18` = data/firmware/v18 (v17 with the docked screensaver: the LCD kept on and
  *  its brightness set from appConfig on the dock, reporting 0.54.18), `v19` = data/firmware/v19 (v18 with each LTDC
- *  underrun uploaded and the DMA2D gap from appConfig dma2dGap, reporting 0.54.19). Anything
+ *  underrun uploaded and the DMA2D gap from appConfig dma2dGap, reporting 0.54.19), `v20` = data/firmware/v20 (v19
+ *  with the live frame swapped in instead of copied, for addresses ending in "swap", and appConfig varLocal, reporting
+ *  0.54.20). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16', v17: 'v17', v18: 'v18', v19: 'v19' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16', v17: 'v17', v18: 'v18', v19: 'v19', v20: 'v20' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }
