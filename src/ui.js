@@ -37,6 +37,7 @@ import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
 import { dockedScreen, dockDue, WOKE_GAP, q565 } from './ui/docked.js';
 import { inNight } from './dock.js';
+import { createUseTracker } from './fwbusy.js';
 import { settingsScreen, SETTINGS_ROWS } from './ui/settings.js';
 import { dockMode, livePresetChosen, themeChoice } from './remoteprefs.js';
 
@@ -2512,7 +2513,7 @@ const NEAR = Object.fromEntries(Object.entries({ home: ['np', 'atv', 'lights', '
 /** The remote has asked for a card. */
 export function uiFetchStart(url) {
   const now = Date.now();
-  S.heavyAt = now;
+  heavy(now, false);
   for (const st of S.vars.values()) if (st.pend?.url === url) st.pend.started = now;
   // round 11: what the remote is fetching, and whether it asks again for a picture it had
   if (S.has.has(url)) refetched(url, now);
@@ -3097,7 +3098,13 @@ export const uiWarmup = () => (S.wu ? { ...S.wu, tried: S.wu.tried.size, triedL:
 let holdFn = () => false;
 export const setUiHold = (f) => { holdFn = f; };
 const holding = () => { try { return !!holdFn(); } catch { return false; } };
-export const uiHeavyAt = () => S.heavyAt ?? 0;
+// 24 Dec: uiBusyAt: when such traffic that comes from someone using the remote last went (src/fwbusy.js): the docked
+// screen's own clock picture every minute kept uiHeavyAt fresh for ever, and the install on the dock never started.
+const USE = createUseTracker();
+const camOn = () => liveOn() || (!!S.liveCam && S.liveCam === S.cur) || S.cur === 'cam' || S.cur === 'door';
+function heavy(t, layout) { USE.heavy(t, { layout, cur: S.cur, lastUser: S.lastUser, live: camOn() }); }
+export const uiHeavyAt = () => USE.heavyAt();
+export const uiBusyAt = () => USE.useAt();
 export function uiGuidata({ peek } = {}) {
   const now = new Date(), np = npState(), parts = [];
   // 21 Dec: the header values are in each screen's header area (hdPart), sent like any other area's values; only the
@@ -3262,7 +3269,8 @@ export function uiGuidata({ peek } = {}) {
     if (Date.now() - S.pokeAt >= every) { S.pokeAt = Date.now(); S.pokeN = ++S.pokeId + Math.floor(Date.now() / 1000); }
     parts.push(`<pushAction actionID="${S.pokeN}" callback="TriggerAction('zzpoke')"/>`);
   }
-  if (parts.some((x) => x.startsWith('<screenContent') || x.includes('type="image"'))) S.heavyAt = t;
+  if (parts.some((x) => x.startsWith('<screenContent'))) heavy(t, true);
+  else if (parts.some((x) => x.includes('type="image"'))) heavy(t, false);
   return parts.join('');
 }
 

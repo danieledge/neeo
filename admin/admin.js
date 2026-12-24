@@ -180,17 +180,15 @@ async function viewStatus(main) {
           h('dt', {}, 'Offered'), h('dd', {}, `${f.offered}${f.offeredVersion ? ` (${f.offeredVersion})` : ''}`),
           h('dt', {}, 'Running'), h('dd', {}, `${f.running ?? 'not known'}${f.runningVersion ? ` (${f.runningVersion})` : ''}`),
           h('dt', {}, 'Last download'), h('dd', {}, f.served ? `${f.served.build} · ${ago(f.served.at)}${f.served.who ? ` · ${f.served.who}` : ''}` : 'none yet')),
+        // 24 Dec: the install's step in plain words (src/fwauto.js fwStep), and Install whenever it can start: it arms
+        // the remote's next boot too (turn it off and on), as well as the install on its stand
         f.pending && f.auto?.possible ? h('div', { class: 'fwpending' },
-          f.auto.confirm ? h('p', {}, h('strong', {}, `${f.pending} is ready to install.`), ' Nothing installs until you say so: press Install, then leave the remote on its dock. It installs the next time it sleeps there for a couple of minutes, and restarts by itself.') : null,
-          f.auto.confirm ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-confirm', {}); toast(r.ok ? `${r.build} will install by itself on the dock` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), `Install ${f.pending}`) : null,
-          f.auto.confirm ? null : h('p', {}, h('strong', {}, f.auto.installing ? `Installing ${f.pending} now.` : `${f.pending} installs by itself.`),
-            f.auto.installing ? ' The remote downloads it and restarts; leave it on the dock for a few minutes.'
-              : f.auto.on ? ` Next time the remote sits asleep on its dock for a couple of minutes. Now: ${f.auto.waiting ?? 'starting at its next poll'}.`
-                : ' Turned off: switch "Install firmware by itself" on below, or install by hand (hold POWER 15 s, then POWER and MUTE, then OK).')) : null,
+          f.step?.text ? h('p', {}, h('strong', { style: f.step.step === 'failed' ? 'color:#ff6b6b' : null }, f.step.text), f.step.next ? ` ${f.step.next}` : '') : null,
+          f.auto.on && !f.auto.installing ? h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-confirm', {}); toast(r.ok ? `${r.build}: leave the remote on its stand, or turn it off and on` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), `Install ${f.pending}`) : null) : null,
         f.pending && !f.auto?.possible ? h('div', { class: 'fwpending' },
           h('p', {}, h('strong', {}, `${f.pending} is not installed yet.`), ' It reports the same version as the running build, so it cannot install by itself. With the remote on its dock: restart it (it downloads the new one), hold POWER for 15 seconds until it turns off, press POWER and MUTE together, then OK (never MENU). It is back in about a minute.'),
           h('button', { class: 'ab', onclick: async () => { const r = await api('/admin/api/firmware-installed', {}); toast(r.ok ? `Recorded: the remote runs ${r.running}` : r.error, !r.ok); draw(); } }, ico('circle-check', 18), "I've installed it")) : null,
-        f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
+        f.auto?.done && !f.pending ? h('p', { class: 'muted', style: 'font-size:13px;margin:12px 0 0' }, f.step?.step === 'done' ? `Done: the remote runs ${f.auto.done.build} (installed ${ago(f.auto.done.at)}).` : `Installed ${f.auto.done.build} by itself ${ago(f.auto.done.at)}.`) : null),
       s.alerts?.length ? h('section', { class: 'card lit' }, h('p', { class: 'eyebrow' }, 'Problem with the remote'),
         ...s.alerts.map((a) => h('div', { class: 'row wrap' }, h('span', { class: 'pill bad' }, `${a.title[0].toUpperCase()}${a.title.slice(1)} · ${ago(a.since)}`), h('span', { style: 'font-size:13px;max-width:60ch' }, a.text),
           h('button', { class: 'ab small', onclick: async () => { const r = await api('/admin/api/alert-clear', { key: a.key }); toast(r.ok ? 'Cleared' : r.error, !r.ok); draw(); } }, 'Clear')))) : null,
