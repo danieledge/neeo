@@ -2355,9 +2355,15 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         // Item 4 (21 Dec): progressBarColor only. The draw (0x0812886C) fills the box in backgroundColor, outlines it in
         // frameColor (inside the box, 0x08120C36), then fills value% of the width in progressBarColor; every fill is a
         // plain write (0x081207F8), so at value 100 the last fill covers every pixel of the first two.
+        const roundFocus = uiOptions().has('roundfocus') && fwRunning() >= 4;
         const frame = (col) => {
           const s = stops[k], x0 = Math.max(0, Math.round(s.x) - 6), y0 = Math.max(0, Math.round(s.y) - 6), x1 = Math.min(W, Math.round(s.x + s.w) + 6), y1 = Math.min(H, Math.round(s.y + s.h) + 6);
           const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" x="${bx}" y="${by + top}" height="${bh}" width="${bw}" value="100"/>`;
+          // 24 Dec trial (option word roundfocus, the owner: "give the white selection box rounded corners"): three nested
+          // see-through buttons (v4: #00000001) whose 1 px frames, drawn with edgeRadius, make a 3 px rounded ring. Radii
+          // 18 / 17 / 16 (radii of 14 and 18 draw true; only half the size misdraws, KNOWLEDGE 15 Dec). Unknown yet: whether
+          // the see-through button takes the touch meant for the item under it.
+          if (roundFocus) return [0, 1, 2].map((i) => `<button x="${x0 + i}" y="${y0 + i + top}" width="${x1 - x0 - 2 * i}" height="${y1 - y0 - 2 * i}" backgroundColor="#00000001" activeBackgroundColor="#00000001" frameColor="${A(col)}" edgeRadius="${18 - i}"/>`).join('');
           return pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
         };
         const kx = (kk) => Object.entries(VOLBAR ? volbarKeys(kk) : kk).map(([i, v]) => keyXml(i, v)).join('\n');
