@@ -247,9 +247,10 @@ export function createAdmin(deps) {
       return { ok: true };
     },
     // 23 Dec: a new install asks before a build installs by itself (data/brain/fw-auto = ask): Status's "Install vN"
+    // 24 Dec: it also arms the remote's next boot (data/brain/fw-boot), so turning the remote off and on installs it
     'POST /admin/api/firmware-confirm': () => {
       const build = deps.fwConfirm?.() ?? null;
-      if (!build) throw new HttpError(409, 'no firmware build is waiting for a confirmation');
+      if (!build) throw new HttpError(409, 'no firmware build is waiting to install (none offered, it already runs, or installing by itself is switched off)');
       deps.log?.(`admin: firmware ${build} confirmed: it installs by itself`);
       return { ok: true, build };
     },

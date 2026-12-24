@@ -19,12 +19,13 @@ import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE,
 import { liveMissing, fwRunning, livePrefs } from './live.js';
 import { startMusic, startHa, music } from './controller.js';
 import { handleImage } from './images.js';
-import { alerts, startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, viewerGui, wifi, log as brainLog } from './brain.js';
+import { alerts, startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, fwServableState, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, dockModeSet, uiOptions, uiLoaded, uiCurrent, uiTheme } from './ui.js';
 import { dockMode, livePresetChosen, livePresetSet, themeChoice, themeChoiceSet } from './remoteprefs.js';
 import { dockHeld, dockRelease } from './dock.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
+import { fwStep } from './fwauto.js';
 import { configPath } from './settings.js';
 import { createAdmin, touchReload } from './admin/index.js';
 import { library as maLibrary, favourites as maFavourites } from './ma.js';
@@ -52,10 +53,14 @@ function fwStatus(served = readJson(join(BRAIN_DIR, 'fw-served.json'))) {
   const offer = fwPatchOffer(), offered = offer ? offer.build ?? 'stock' : 'none', want = offer ? buildVersion(offer.build) : null;
   const st = fwAuto.state();
   const canAuto = !!offer && want !== st.running;
+  const pending = offer && offered !== running ? offered : null;
+  const auto = { on: fwAutoOn(), confirm: canAuto ? fwAutoNeedsConfirm() : null, possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed || !!st.install || !!st.recovery, armedAt: st.armedAt, docked: st.docked, done: st.done,
+    bootLeft: canAuto ? fwAuto.bootArmed(offered) : 0 };
+  // 24 Dec: the install's step in plain words (fwauto.js fwStep): waiting for the remote / installing / done / failed
+  const step = fwStep({ pending, running, possible: canAuto, on: auto.on, confirm: auto.confirm, want, waiting: auto.waiting, state: st, bootLeft: auto.bootLeft, check: canAuto ? fwServableState(offered) : null });
   return { offered, offeredVersion: want, running, runningVersion: st.running,
     served: served && { build: served.build ?? null, at: served.at ?? null, who: String(served.who ?? '').replace(/^::ffff:/, '') },
-    pending: offer && offered !== running ? offered : null,
-    auto: { on: fwAutoOn(), confirm: canAuto ? fwAutoNeedsConfirm() : null, possible: canAuto, waiting: canAuto ? fwAuto.blocked(want, undefined, offer.build) : null, installing: st.armed, armedAt: st.armedAt, docked: st.docked, done: st.done } };
+    pending, auto, step };
 }
 let ffmpegOk = null;
 const hasFfmpeg = () => (ffmpegOk ??= spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0);

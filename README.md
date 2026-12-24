@@ -105,11 +105,32 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v19 | The screen **jolt** made visible (each LTDC underrun uploaded) and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`) so the panel's scan-out is not starved. Tested on the remote: the gap did not stop the live picture's wobble, a smaller picture did (see the changelog, 23 Dec) |
 | v20 | The live frame **swapped in, not copied**: the full-size (448 × 336) camera picture is steady (on v19 a 304 × 228 picture was steady and 312 × 232 wobbled: where the frame sits in memory, not how long the copy takes). And `varLocal`, a variable change without the full redraw (option word `varlocal`), for the Heating dial. Installed 24 Dec: [docs/FIRMWARE-V20.md](docs/FIRMWARE-V20.md) |
 
-**Installing.** The first patched build is installed by hand from stock: hold POWER 15 s, then POWER and MUTE together, then OK (never MENU), with the build named in `data/brain/fw-patch`. From v10 on, the next builds install by themselves on the dock (the Status page shows what is waiting and why). **A new install asks first:** on a fresh data dir the server writes `data/brain/fw-auto` = `ask`, and each new build named in `fw-patch` waits until you press **Install vN** on Status; then it installs on the dock by itself. Switching "Install firmware by itself" on (`fw-auto` = `on`) drops the question; off (`off`) stops self-install. An install from before 23 Dec with no `fw-auto` file keeps installing without asking, as it did. Recovery: name `stock` in `fw-patch` (it installs the same way), or use the bootloader menu above. Building the images: [tools/fw/README.md](tools/fw/README.md).
-
 **Safety:** the bootloader and recovery images are never changed or served from anywhere but the brain. Every request re-checks the version, checksums and recovery/bootloader bytes against the brain, and on any mismatch the server refuses and relays stock firmware instead (`src/fwpatch.js`, tested in `test/`). Installing is the bootloader menu's OK (hold POWER 15 s, then POWER + MUTE, then OK), which runs before the app, so stock can always be put back the same way.
 
 **No firmware is distributed here.** The build tools (`tools/fw/`) patch the stock image that your own brain serves; the images, the extracted ROMFS and the stock glyphs stay out of the repo. Use at your own risk.
+
+### How to upgrade the firmware
+
+From v10 on, a new build installs over Wi-Fi. Your first patched build goes on by hand (see Recovery below).
+
+1. Name the build in `data/brain/fw-patch` (for example `v20`). Open the setup page's **Status**.
+2. Press **Install v20**.
+3. Then do one of these:
+   - leave the remote on its stand for a few minutes, or
+   - turn it off and on: hold POWER, choose **Turn off the remote**, then press POWER to start it. This works for 30 minutes after you press Install.
+4. The remote shows **Preparing firmware upgrade**, then the NEEO logo. It restarts by itself. This takes about 2 minutes. Leave it alone until then.
+5. Status then shows **Running: v20**. It worked.
+
+Status says which step the install is at: waiting for the remote, installing, done, or failed and why.
+
+**If nothing happens:** look at Status. If it says *waiting*, put the remote on its stand and do not touch it, or turn it off and on again. If it says *failed*, read the reason, press Install again and turn the remote off and on. If it fails twice, use Recovery.
+
+**Asking first:** a new install asks before each build (`data/brain/fw-auto` = `ask`, the default for a fresh data folder). The switch "Install firmware by itself" on Status (`on`) installs new builds on the stand without asking; `off` stops it. Building the images: [tools/fw/README.md](tools/fw/README.md).
+
+### Recovery
+
+- **Go back to stock:** name `stock` in `data/brain/fw-patch` and install it the same way.
+- **The bootloader menu** (for the first patched build, or when the remote will not start): hold POWER for 15 seconds until it turns off. Then press POWER and MUTE together, then OK. The remote installs the build named in `fw-patch`. **Never press MENU there: it erases the remote (factory reset).**
 
 ## Docs
 
@@ -263,6 +284,7 @@ All dates are 2026. Newest first; each date groups that day's commits by area.
 
 ### 24 December
 
+- **Firmware:** upgrades start when they should. On the stand with the docked clock screen, the clock's picture every minute no longer counts as "the remote in use", so the install starts; keys, a live camera or a screen you open still hold it. The firmware files are checked as soon as you ask for a build, so the first restart after Install installs it (before, the check was still running and the restart went by). Install on Status now also works by turning the remote off and on, and Status says the step: waiting, installing, done or failed. The README has a short "How to upgrade the firmware" and a Recovery section.
 - **Firmware:** v20 is installed on the remote. A server-only test on v19 first: a 304 × 228 picture was steady and 312 × 232 wobbled, so the wobble comes from where the frame sits in the remote's memory, not the copy's length. On v20, which swaps the frame in instead of copying it, 320 × 240 and the full 448 × 336 are steady.
 - **Performance:** Smooth, the default camera preset, is now 448 × 336 at full detail on v20 (about 1.6 frames a second, limited by the remote's own decode and draw), and is cut to 288 × 216 on earlier builds. New test sizes `s304` and `s312`.
 - **Screens:** the Heating dial can update its number without a full redraw (v20, option word `varlocal`).

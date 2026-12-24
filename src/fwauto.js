@@ -35,7 +35,8 @@ export const PER_DAY = 3;
 // 21 Dec (v11 failed on the remote: "ReadResponse: Failed to append http chunk!", "Giving up: Out of memory", "Failed
 // to download NEEO image", the 1 MB app fetched 10 times, three restarts):
 //  - `busy(t)`: why the remote's memory is not at rest now (brain.js: a layout or a picture in the last minute), else
-//    null. An install is offered only when nothing of that kind went for a minute.
+//    null. An install is offered only when nothing of that kind went for a minute. 24 Dec: only traffic from someone
+//    using the remote counts (src/fwbusy.js): the docked screen's clock picture every minute kept it busy for ever.
 //  - `fail(why)`: the install went wrong (the remote's log says it ran out of memory, or it fetched the app a second
 //    time in one window: the first did not install). The window ends at once (the manifest says the running version
 //    again) and that build is not offered by itself again for FAIL_HOLD; said loudly in the log.
@@ -263,6 +264,12 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
       log(`firmware: BOOT INSTALL: the remote booted (runs ${running()}, ${byHand ? 'armed by data/brain/fw-boot' : 'seen on its dock before the boot'}); offering ${st.armedBuild} (${want}) before its interface: a small gui_xml, the trigger in the first guidata, nothing else until it is done`);
       return true;
     },
+    /** 24 Dec (Status): ms left while data/brain/fw-boot names `build` and arms the next boot, else 0. */
+    bootArmed(build, t = now()) {
+      const w = bootWord();
+      if (!w?.word || w.word !== (build ?? 'stock') || w.at === st.bootUsed) return 0;
+      return Math.max(0, w.at + BOOT_ARM - t);
+    },
     /** True while a boot install's window is open: brain.js serves the small gui_xml. */
     bootInstall(t = now()) { return armed(t) && !!st.boot; },
     /** Once after a failed install or a boot window that ended without one: push ReloadGUI() (brain.js). */
@@ -407,4 +414,31 @@ export function createFwAuto({ file = null, now = () => Date.now(), log = () => 
 export function withTr2version(xml, v) {
   if (!goodVersion(v)) return xml;
   return xml.replace(/(<version\b[^>]*\btr2version=")[^"]*(")/, `$1${v}$2`);
+}
+
+/** 24 Dec: the install's step for the setup page's Status, in plain words: { step, text, next }.
+ *  step: none (nothing to install) | done | manual (same version: by hand) | off | confirm | checking | waiting |
+ *  installing | failed. `f`: { pending (word or null), running (word), possible, on, confirm, want, waiting (blocked's
+ *  why), state (fwAuto.state()), bootLeft (ms, bootArmed), check (servable state: ok, why, checking) }. */
+export function fwStep({ pending = null, running = null, possible = false, on = true, confirm = null, want = null, waiting = null, state: st = {}, bootLeft = 0, check = null }, t = Date.now()) {
+  const SHOWS = 'The remote shows "Preparing firmware upgrade", then the NEEO logo, and restarts by itself: about 2 minutes. Leave it alone until then.';
+  const OFFON = 'leave the remote on its stand, or turn it off and on (hold POWER, choose Turn off, then press POWER to start it)';
+  if (st.armed || st.install || st.recovery) {
+    const b = st.install?.build ?? st.recovery?.build ?? st.armedBuild ?? pending;
+    return { step: 'installing', text: `Installing ${b}.`, next: SHOWS };
+  }
+  if (!pending) {
+    const d = st.done;
+    if (d && t - d.at < 24 * 3600_000 && (!running || d.build === running)) return { step: 'done', text: `Done: the remote runs ${d.build}.`, next: null };
+    return { step: 'none', text: null, next: null };
+  }
+  if (!possible) return { step: 'manual', text: `${pending} is not installed yet.`, next: 'It reports the same version as the running build, so it cannot install by itself: install it by hand (see Recovery in the README).' };
+  if (!on) return { step: 'off', text: `${pending} is not installed: installing firmware by itself is switched off.`, next: 'Switch "Install firmware by itself" on below.' };
+  const bad = [...(st.failed ?? [])].reverse().find((x) => x.v === want && t - x.at < FAIL_HOLD);
+  if (bad && !bootLeft) return { step: 'failed', text: `The install of ${bad.build ?? pending} failed: ${bad.why}.`, next: `Press Install ${pending} to try again, then turn the remote off and on on its stand. If it fails again, see Recovery in the README.` };
+  if (confirm) return { step: 'confirm', text: `${pending} is ready to install.`, next: `Press Install ${pending}, then ${OFFON}.` };
+  if (check && check.ok === false) return { step: 'failed', text: `${pending} cannot be served: ${check.why}.`, next: 'Nothing installs until this is fixed: check the build named in data/brain/fw-patch, or name the running build there.' };
+  if (check && check.ok === null && check.checking) return { step: 'checking', text: `Checking the ${pending} firmware files (a few seconds).`, next: null };
+  const armed = bootLeft ? ` The next boot installs it (armed for ${Math.ceil(bootLeft / 60_000)} more minutes).` : '';
+  return { step: 'waiting', text: `Waiting for the remote to install ${pending}.${armed}`, next: `To start: ${OFFON}.${waiting ? ` Now: ${waiting}.` : ''}` };
 }

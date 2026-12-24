@@ -19,13 +19,14 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs, gapAttrs } from './live.js';
-import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiHeavyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiBusyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { DOORBELL, BRAIN, REMOTE, TIMEZONE } from './config.js';
 import { fwPatchWhich, fwPatchOffer, parseManifest, fwGate, fwBody, checkStockFile, loadPatched, FW_PATH, FW_BUILDS, FW_VERSIONS, buildVersion, manifestWithVersion, FwRefused } from './fwpatch.js';
-import { createFwAuto, withTr2version } from './fwauto.js';
+import { createFwAuto, withTr2version, BOOT_ARM, INSTALL_ARM, RECOVERY_ARM } from './fwauto.js';
+import { createServable } from './fwservable.js';
 import { fwAutoModeOf, markFreshFwAuto } from './defaults.js';
 import { createWifiMove, WIFI_PATH } from './wifimove.js';
 import { dockAppConfig, watchDock, dockHold, withDockAttrs } from './dock.js';
@@ -400,6 +401,8 @@ function checkGuidata(xml) {
 // a fresh data dir (no fw-auto, fw-auto.json or fw-running); an install that has any of them and no fw-auto file goes
 // on as before (on).
 const FW_AUTO_SWITCH = new URL('../data/brain/fw-auto', import.meta.url);
+/** data/brain/<name> (fw-boot, fw-install, fw-recovery): the build word in it and when it was written, or null. */
+function fwWord(name) { try { const f = new URL(`../data/brain/${name}`, import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
 const FW_AUTO_CONFIRMED = new URL('../data/brain/fw-auto-confirmed', import.meta.url);
 /** on | off | ask (see above). */
 export const fwAutoMode = () => { let t = null; try { t = readFileSync(FW_AUTO_SWITCH, 'utf8'); } catch { /* missing: on */ } return fwAutoModeOf(t); };
@@ -408,22 +411,36 @@ const fwConfirmed = () => { try { return readFileSync(FW_AUTO_CONFIRMED, 'utf8')
 /** "ask" mode and the build fw-patch offers has not been confirmed yet: that build (its word), else null. */
 export const fwAutoNeedsConfirm = () => { const w = offeredWord(); return fwAutoMode() === 'ask' && w && fwConfirmed() !== w ? w : null; };
 /** Status's "Install vN": the offered build may now install by itself. Returns its word, or null (nothing to confirm). */
-export function fwAutoConfirm() { const w = fwAutoNeedsConfirm(); if (!w) return null; writeAtomic(FW_AUTO_CONFIRMED, `${w}\n`); log(`firmware: ${w} confirmed on the setup page, it may install by itself`); return w; }
+// 24 Dec: Status's "Install vN" also arms the boot route (data/brain/fw-boot = the word, BOOT_ARM): the person may leave
+// the remote on its stand or turn it off and on, and the next genuine boot installs it. It is shown whenever the offered
+// build is not the running one (not only in "ask"), and starts the file check at once (fwPrime) so the boot finds it done.
+export function fwAutoConfirm() {
+  const w = offeredWord(), o = offered();
+  if (!w || fwAutoMode() === 'off' || !o.want || o.want === fwAuto.running()) return null;
+  if (fwAutoNeedsConfirm()) { writeAtomic(FW_AUTO_CONFIRMED, `${w}\n`); log(`firmware: ${w} confirmed on the setup page, it may install by itself`); }
+  writeAtomic(FW_BOOT, `${w}\n`);
+  log(`firmware: ${w} armed for the remote's next boot (data/brain/fw-boot, ${BOOT_ARM / 60_000} minutes): leave it on its stand, or turn it off and on`);
+  fwPrime('Install on the setup page');
+  return w;
+}
+const FW_BOOT = new URL('../data/brain/fw-boot', import.meta.url);
 export const fwAuto = createFwAuto({
   file: new URL('../data/brain/fw-auto.json', import.meta.url), log: (l) => log(l),
   enabled: () => { const m = fwAutoMode(); return m === 'on' || (m === 'ask' && !fwAutoNeedsConfirm()); },
   servable: (build) => fwServable(build),
   // fw-auto.json lost: the build data/brain/fw-running names (v10 -> 0.54.10), never a guess of 0.53.8 for a v10 remote
   fallbackRunning: () => { try { const b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); return Object.hasOwn(FW_VERSIONS, b) ? FW_VERSIONS[b] : null; } catch { return null; } },
-  // 21 Dec (v11 ran out of memory): an install starts only after a minute with no layout and no picture to the remote
-  busy: (t) => (t - uiHeavyAt() < 60_000 ? 'waiting for a minute without layouts or pictures (the remote\'s memory at rest)' : null),
+  // 21 Dec (v11 ran out of memory): an install starts only after a minute with no layout and no picture to the remote.
+  // 24 Dec: only those that come from someone using it (src/fwbusy.js): the docked screen's clock picture every minute
+  // kept the install from ever starting on the dock
+  busy: (t) => (t - uiBusyAt() < 60_000 ? 'waiting for a minute without the remote in use (keys, a live camera, a screen loading)' : null),
   // 21 Dec: data/brain/fw-boot = a build word (e.g. v12): install it at the remote's next genuine boot (fwauto bootStart)
-  bootWord: () => { try { const f = new URL('../data/brain/fw-boot', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } },
+  bootWord: () => fwWord('fw-boot'),
   // 21 Dec 21:15: data/brain/fw-install = a build word (e.g. v12): INSTALL MODE for 30 minutes from its writing (fwauto)
-  installWord: () => { try { const f = new URL('../data/brain/fw-install', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } },
+  installWord: () => fwWord('fw-install'),
   // 21 Dec, 21:51: data/brain/fw-recovery = a build word (e.g. v13): the RECOVERY OFFER for 30 minutes from its writing
   // (fwauto): every manifest offers that build, for the bootloader menu's recovery mode
-  recoveryWord: () => { try { const f = new URL('../data/brain/fw-recovery', import.meta.url); return { word: readFileSync(f, 'utf8').trim(), at: statSync(f).mtimeMs }; } catch { return null; } }
+  recoveryWord: () => fwWord('fw-recovery')
 });
 /** The build whose manifest and files the remote is served (21 Dec 21:15): the recovery offer's, install mode's or an
  *  auto window's, else the build it runs (data/brain/fw-running), never fw-patch's: a manifest with the running version
@@ -514,17 +531,31 @@ const offered = () => { const o = fwPatchOffer(); return o ? { build: o.build, w
 // 21 Dec (reliability review): an install is started only for a build whose files pass the same checks the firmware
 // paths make, so the remote is never sent into an update that then gets a refused (404) manifest. Checked in the
 // background when an install would otherwise start (the remote asleep on its dock), kept 10 minutes.
-let servable = { build: undefined, at: 0, ok: null, why: '', busy: false };
-function fwServable(build) {
-  if (build === 'stock') build = null; // fwauto names stock so
-  if (servable.build === build && servable.ok !== null && Date.now() - servable.at < 600_000) return servable.ok ? null : servable.why;
-  if (!servable.busy) {
-    servable.busy = true;
-    fwCheckServable(build).then(() => ({ ok: true, why: '' }), (e) => ({ ok: false, why: `its firmware files do not pass the checks (${e.message})` }))
-      .then((r) => { servable = { build, at: Date.now(), busy: false, ...r }; log(`firmware: ${build ?? 'stock'} ${r.ok ? 'can be served: an install may start' : r.why}`); });
+// 24 Dec: checked as soon as a build is wanted and kept fresh while it is (src/fwservable.js, fwPrime below), so a
+// boot never finds the answer still to come.
+const servable = createServable({ check: (build) => fwCheckServable(build), log: (l) => log(l) });
+function fwServable(build) { return servable.get(build); }
+/** The builds an install may be asked for now: the offered one when it is not the running version, and the words in
+ *  fw-boot, fw-install and fw-recovery while they are armed. None while the switch is off. */
+function fwWanted(t = Date.now()) {
+  if (fwAutoMode() === 'off') return [];
+  const o = offered(), out = new Set();
+  if (o.want && o.want !== fwAuto.running()) out.add(o.build ?? 'stock');
+  for (const [name, arm] of [['fw-boot', BOOT_ARM], ['fw-install', INSTALL_ARM], ['fw-recovery', RECOVERY_ARM]]) {
+    const w = fwWord(name);
+    if (w?.word && t - w.at < arm && (w.word === 'stock' || Object.hasOwn(FW_BUILDS, w.word))) out.add(w.word);
   }
-  return 'checking the firmware files';
+  return [...out];
 }
+/** Start (or refresh) the file check of every build wanted now; the answers are kept for the boot. */
+export function fwPrime(why = '') {
+  for (const b of fwWanted()) servable.prime(b, why).catch(() => { /* kept as not servable */ });
+}
+/** Status: the file check of the offered build ({ ok, why, at, checking }). */
+export const fwServableState = (build) => servable.state(build);
+// every 5 s: a build written to fw-patch / fw-boot / fw-install / fw-recovery is checked within seconds, and a kept
+// answer is refreshed before it runs out
+setInterval(() => { try { fwPrime('a build is wanted'); } catch (e) { log(`firmware check failed: ${e.message}`); } }, 5000).unref();
 async function fwCheckServable(build) {
   if (!standalone()) {
     // with a brain, its files are checked when the remote asks (serveFw); here only that the build is ours and verified
@@ -806,6 +837,9 @@ async function serveOurs(req, res, url) {
     let xml = liveAs(req.socket.remoteAddress, () => buildGuiOrLast(brainXml, { keepTheme: reconnect })), what = 'our gui_xml', plain = false;
     // 21 Dec: a query-less fetch is the connect probe of a boot or a reconnect (fwauto tells a genuine boot by what follows)
     if (!local(req) && !url.search) fwAuto.probe(who);
+    // 24 Dec: a start that may become a boot install waits (at most BOOT_WAIT) for a file check still under way, so the
+    // boot is not passed by for want of the answer
+    if (start && !local(req)) { const o = offered(); if (o.want && o.want !== fwAuto.running() && !fwAuto.install()) await servable.wait(o.build ?? 'stock', BOOT_WAIT); }
     if (!local(req)) { uiReset(url.search ? 'reload' : 'boot or reconnect'); setLoaded(true, 'fetched gui_xml'); if (start) loadedByStart = true; if (start) { const o = offered(); if (!fwAuto.install()) fwAuto.bootStart(o.build ?? 'stock', o.want, who); } } // the remote's fresh GUI starts on Home with empty live areas
     // 21 Dec (boot install): while its window is open, the small gui_xml (no pictures, out of the 300 kB slot class)
     // 21 Dec 21:15: INSTALL MODE: every gui_xml, with a query or not, after a POWER hold or not
@@ -1242,7 +1276,9 @@ export function onUdp(msg, from, out) {
   } catch (e) { log(`udp ${from?.address} failed: ${e.message}`); }
 }
 
+export const BOOT_WAIT = 2000;
 export function startBrain() {
+  fwPrime('the server started');
   if (markFreshFwAuto(new URL('../data/brain/', import.meta.url))) log('firmware: a fresh data dir: each new build asks first (setup page, Status: Install), data/brain/fw-auto = ask');
   const srv = http.createServer(handle);
   // as the brain's nginx: an idle connection stays open 75 s (Node's 5 s would drop it between the remote's polls)
