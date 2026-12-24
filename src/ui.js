@@ -1885,7 +1885,11 @@ function liveView(ent, name, y, click, c) {
   const ops = [...camPic({ u: '' }, w, h, r, name, '').slice(1, 3), ...LIVE_BADGE(c), edge];
   const url = liveUrl(ent, { name, ops, r, c0: mix(c.gradTop, c.gradBottom, (100 + y0) / 800), c1: mix(c.gradTop, c.gradBottom, (100 + y0 + h) / 800) }, { awake: Date.now() - S.lastUser < 120_000 });
   if (!url) return null;
-  return [`<button image="${url}" placeholderText="LIVE" placeholderTextColor="${A(c.ink2)}" onClick="${esc(click)}" x="${x0}" y="${y0}" width="${w}" height="${h}" backgroundColor="${A(c.surface)}" activeBackgroundColor="${A(c.lit)}" edgeRadius="${r}"/>`,
+  // 24 Dec (the owner: "this LIVE text appears before the camera shows, replace with a nice loading"): the firmware draws
+  // placeholderText at the left, mid-height, in its own font. It must not be empty (the crash, KNOWLEDGE), so it is a
+  // "." in no colour on a clear button, and a centred "Loading..." drawn first shows through until the first frame covers it.
+  return [tx(x0, y0 + h / 2 - 13, w, 26, 'Loading...', hf('small'), c.ink2, 'Center'),
+    `<button image="${url}" placeholderText="." placeholderTextColor="#00000000" onClick="${esc(click)}" x="${x0}" y="${y0}" width="${w}" height="${h}" backgroundColor="#00000000" activeBackgroundColor="${A(c.lit)}" edgeRadius="${r}"/>`,
     tx(P, y + 344, 448, 26, 'Live', hf('small'), c.ink2, 'Center')];
 }
 export const screenNames = () => Object.keys(SCREENS);

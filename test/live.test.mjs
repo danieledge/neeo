@@ -280,7 +280,8 @@ test('liveMissing names what the live picture lacks (round 1, item 10)', () => {
 // ── 23 Dec: the wobble (docs/FIRMWARE-V16.md section 7): presets, cadence, size ─────────────────────────────────────
 test('livePrefs: smooth by default; the config picks a preset and changes knobs; option words win (a preset whole, or one knob); bad values ignored', () => {
   const W = (...w) => new Set(w);
-  assert.deepEqual(livePrefs(W(), null, null, 19), { name: 'smooth', ...LIVE_PRESETS.smooth, w: 288, h: 216, n: 1, from: 'default', mode: 'copy' });
+  assert.deepEqual(livePrefs(W(), null, null, 19), { name: 'smooth', ...LIVE_PRESETS.smooth, size: 's288', w: 288, h: 216, n: 1, from: 'default', mode: 'copy', capped: 'full' }); // 24 Dec: full, cut before v20
+  assert.deepEqual(livePrefs(W(), null, null, 20), { name: 'smooth', ...LIVE_PRESETS.smooth, w: 448, h: 336, n: 1, from: 'default', mode: 'swap' }); // v20: full size, swapped
   assert.equal(livePrefs(W(), { preset: 'balanced' }).name, 'balanced');
   const c = livePrefs(W(), { preset: 'balanced', fps: 2, size: 'tiny', detail: 'half', poke_s: 0 });
   assert.deepEqual([c.name, c.fps, c.w, c.h, c.n, c.poke, c.from], ['balanced*', 2, 224, 168, 2, 0, 'config']);
@@ -355,10 +356,10 @@ test('blockDetail: each n x n block one colour, the rounded average; n 1 is the 
 });
 
 test('smooth (the default) on v16: every frame 288 x 216 at full detail, 3 fps at most; liveShape says so', async () => {
-  const f = setup('v16', []);
+  const f = setup('v16', []); setLiveWords(() => new Set()); // no livebig: the default (full) is cut to s288 before v20
   const u = liveUrl(CAM, OV);
   assert.deepEqual(liveShape(CAM), { w: 288, h: 216 });
-  assert.match(lines.join('\n'), /session started \(livez: full detail, 4ZL RGB565; copied over the stored picture\), preset smooth \(288x216, copy, full detail, 3 fps at most, poke every 10 s; from default\)/);
+  assert.match(lines.join('\n'), /session started \(livez: full detail, 4ZL RGB565; copied over the stored picture\), preset smooth \(288x216 \(full cut to s288: firmware v20 for more\), copy, full detail, 3 fps at most, poke every 10 s; from default\)/);
   await tick();
   const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(3)), 10);
   const r = await p;
@@ -367,10 +368,10 @@ test('smooth (the default) on v16: every frame 288 x 216 at full detail, 3 fps a
 });
 
 test('quarter detail (livedetail=quarter) on v16: every frame in 4 x 4 blocks, far fewer bytes', async () => {
-  const f = setup('v16', ['livedetail=quarter']);
+  const f = setup('v16', ['livedetail=quarter']); setLiveWords(() => new Set(['livedetail=quarter'])); // no livebig
   const u = liveUrl(CAM, OV);
   assert.deepEqual(liveShape(CAM), { w: 288, h: 216 });
-  assert.match(lines.join('\n'), /session started \(livez: quarter detail, 4ZL RGB565; copied over the stored picture\), preset smooth\* \(288x216, copy, quarter detail/);
+  assert.match(lines.join('\n'), /session started \(livez: quarter detail, 4ZL RGB565; copied over the stored picture\), preset smooth\* \(288x216 \(full cut to s288: firmware v20 for more\), copy, quarter detail/);
   await tick();
   const p = get(u); setTimeout(() => f.procs[0].stdout.write(noisy(3)), 10);
   const r = await p;

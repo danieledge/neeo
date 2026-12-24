@@ -84,7 +84,7 @@ export const LIVE_DETAILS = { full: 1, half: 2, quarter: 4 };
 export const LIVE_PRESETS = {
   // 23 Dec, measured on the device: the whole-screen wobble follows the frame's area (the copy over the shown picture),
   // not its rate or detail: 224 x 168, 256 x 192 and 288 x 216 at full detail and ~3 fps are steady, 320 x 240 wobbles
-  smooth: { fps: 3, detail: 'full', size: 's288', poke: 10 }, // the default: the largest steady size, sharp
+  smooth: { fps: 3, detail: 'full', size: 'full', poke: 10 }, // the default: 448 x 336 sharp on v20 (steady swapped, ~1.6 fps there, the owner 24 Dec); cut to s288 before v20
   balanced: { fps: 1, detail: 'quarter', size: 'full', poke: 6 },
   sharp: { fps: 0, detail: 'half', size: 'full', poke: 2 }, // 22 Dec's: as fast as the remote asks (wobbles)
   tiny: { fps: 3, detail: 'full', size: 'tiny', poke: 10 } // the test of the hypothesis: a quarter of the copy
