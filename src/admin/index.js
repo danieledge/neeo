@@ -237,6 +237,7 @@ export function createAdmin(deps) {
       if ('dockMode' in b) return choice('dockMode', deps.setDockMode, 'dock mode');
       if ('livePreset' in b) return choice('livePreset', deps.setLivePreset, 'camera picture');
       if ('theme' in b) return choice('theme', deps.setTheme, 'theme');
+      if ('weather' in b) return choice('weather', deps.setWeather, 'banner weather');
       if (typeof b.radio === 'boolean') deps.setRadio(b.radio);
       else if (typeof b.dock === 'boolean') deps.setDock(b.dock);
       else if (typeof b.fwauto === 'boolean' && deps.setFwAuto) deps.setFwAuto(b.fwauto);

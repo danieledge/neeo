@@ -207,22 +207,22 @@ test('Settings: the Firmware row is status only (no action of the remote confirm
   setSettingsDeps({ fw: () => ({ running: null, ready: null, coming: null }), alerts: () => [], clearAlert: () => {} });
 });
 
-test('Settings: the screen: id settings, eight rows, starts on Dock, Reload and About act on the remote itself', () => {
+test('Settings: the screen: id settings, nine rows, starts on Dock, Reload and About act on the remote itself', () => {
   const grid = (n, cols, x0, y0, w, h, gx, gy) => Array.from({ length: n }, (_, i) => ({ x: x0, y: y0 + i * (h + gy), w, h }));
   const set = settingsScreen({ P: 16, TA: (id) => `TriggerAction('${id}')`, GO: (id, d = 1) => `ChangeScreen('${id}',${d})`, S: { stack: [{ name: 'settings', k: 2 }], theme: 'day' },
     HOME: { homeRow: (y, w, g, name, state) => [`${g}:${name}:${state}`] }, nb: () => '', foot: (t) => `foot:${t}`, withNative: () => true, VOLKEYS: {}, grid, logger: () => {}, radioOn: () => true, radioSet: () => {} });
   const d = set.screen;
-  assert.deepEqual([d.title, d.sid, d.parent[0], d.start, d.stops.length], ['Settings', 'settings', 'home', SETTINGS_START, 8]);
+  assert.deepEqual([d.title, d.sid, d.parent[0], d.start, d.stops.length], ['Settings', 'settings', 'home', SETTINGS_START, 9]);
   assert.equal(SETTINGS_ROWS[SETTINGS_START], 'dock', 'a stray OK on opening never reloads');
   assert.equal(d.stops[0].ok, 'ReloadGUI()');
-  assert.equal(d.stops[7].ok, "ChangeScreen('systeminfo',1)");
+  assert.equal(d.stops[8].ok, "ChangeScreen('systeminfo',1)");
   assert.equal(d.stops[1].ok, "TriggerAction('zzset.ok.1')");
-  const last = set.rows[7];
-  assert.ok(last.y + last.h <= 660, 'all eight rows fit above the foot');
+  const last = set.rows[8];
+  assert.ok(last.y + last.h <= 660, 'all nine rows fit above the foot');
   const els = d.live();
-  assert.equal(els.length, 9);
+  assert.equal(els.length, 10);
   assert.ok(els.includes('playing:Brain radio:On'));
-  assert.match(els[8], /^foot:The radio link to the old brain/, 'the foot explains the focused row');
+  assert.match(els[9], /^foot:The radio link to the old brain/, 'the foot explains the focused row');
 });
 
 test('Settings: the gui_xml has our Settings (header, focus copies, keys, no stock buttons)', () => {
@@ -254,7 +254,7 @@ test('Settings: buildOursGui drops the brain\'s Settings, About goes back to its
   assert.equal(r.crashed, undefined, r.crashed);
   assert.equal(r.settingsIds, 1);
   assert.equal(r.stock, false, 'no stock RELOAD / UPGRADE buttons');
-  assert.deepEqual([...new Set(r.aboutBack)].sort(), ['zhome', 'zsettings-7'], 'HOME home, BACK and the arrow to the About row');
+  assert.deepEqual([...new Set(r.aboutBack)].sort(), ['zhome', 'zsettings-8'], 'HOME home, BACK and the arrow to the About row');
   assert.equal(r.aboutLoad, "TriggerAction('zzon.sys')");
   assert.match(r.sleepApp, /powerSaveTimeout="30"/); assert.match(r.sleepApp, /dockLcdOff="1"/);
   assert.match(r.awakeApp, /powerSaveTimeout="31"/); assert.match(r.awakeApp, /dockLcdOff="1"/);

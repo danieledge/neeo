@@ -300,6 +300,7 @@ export const SCROLLING_MS = 150;
 export const withDockApp = (x, m = dockMode.mode()) => dockAppConfig(x, { mode: m, radio: radioOn(), cfg: REMOTE.dockScreen, fw: fwRunning(), tz: TIMEZONE });
 // ui: the ui.js instance whose screens are built (the viewer passes its own copy, src/viewer/session.js; default this one)
 const UI_FNS = { uiGuiXml, uiTheme, uiAboutXml, uiPopups, nativeFonts };
+export const GUI_MAX = 600_000;
 export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) {
   const { uiGuiXml, uiTheme, uiAboutXml, uiPopups, nativeFonts } = ui;
   const items = topLevel(brainXml);
@@ -354,6 +355,10 @@ export function buildOursGui(brainXml, { keepTheme = false, ui = UI_FNS } = {}) 
   for (const m of xml.matchAll(/<button\b[^>]*\simage=[^>]*>/g)) if (!/\splaceholderText="[^"]+"/.test(m[0]) || !/\splaceholderTextColor="/.test(m[0])) throw new Error('image button without placeholderText');
   for (const m of xml.matchAll(/ChangeScreen\('([^']+)'/g)) if (!ids.includes(m[1])) throw new Error(`ChangeScreen to unknown screen ${m[1]}`);
   for (const m of xml.matchAll(/source="([^"]+)"/g)) if (!ids.includes(m[1]) || xml.indexOf(`id="${m[1]}"`) > m.index) throw new Error(`Clone before its source ${m[1]}`);
+  // 25 Dec: the size the remote can build. 988 kB (the roundfocus trial: 8 512 progressBars) crashed it while building
+  // its screens, a black screen and then a boot loop; 236 kB is the normal size. Above GUI_MAX nothing is sent but the
+  // last one that passed (buildGuiOrLast), with an alert.
+  if (xml.length > GUI_MAX) throw new Error(`gui_xml is ${xml.length} bytes, over the ${GUI_MAX} the remote can safely build (a crash and boot loop at 988 kB, 25 Dec)`);
   // the remote's own build (not the viewer's): what it now carries, so Settings can say what waits for a Reload
   if (ui === UI_FNS) { dockMode.markApplied(); markRadioApplied(radioOn()); }
   return xml;
@@ -777,6 +782,7 @@ const loopNote = () => { const r = ` loop p99 ${loopMs(loopDelay.percentile(99))
 // (which is then sent again: uiLost), with a log line at most once a minute.
 const LAST_GOOD_GUI = new URL('../data/brain/last-good-gui.xml', import.meta.url);
 let lastGoodGui = readLast(LAST_GOOD_GUI), oursFailedAt = 0;
+if (lastGoodGui && lastGoodGui.length > GUI_MAX) lastGoodGui = null; // 25 Dec: never fall back to one too large
 export function buildGuiOrLast(brainXml, opts) {
   try {
     const xml = buildOursGui(brainXml, opts);
@@ -785,6 +791,7 @@ export function buildGuiOrLast(brainXml, opts) {
   } catch (e) {
     if (!lastGoodGui) throw e;
     log(`OUR GUI_XML DID NOT BUILD (${e.message}): serving the last one that did (data/brain/last-good-gui.xml). Fix the cause.`);
+    if (/over the \d+ the remote/.test(e.message)) alerts.raise('guisize', 'screens too large', `the server built screens too large for the remote (${e.message.match(/is (\d+) bytes/)?.[1]} bytes) and sent the last good ones instead. An option word or a config change made them grow.`, { forMs: 6 * 3600_000 });
     return lastGoodGui;
   }
 }

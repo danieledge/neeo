@@ -20,7 +20,7 @@
 // ui.js locks the theme when gui_xml is built, so it applies at the next reload.
 import { readFileSync, unlinkSync } from 'node:fs';
 import { writeAtomic } from './safefile.js';
-import { REMOTE } from './config.js';
+import { REMOTE, HOME } from './config.js';
 import { fwRunning } from './live.js';
 import { dockHeld, dockRelease } from './dock.js';
 
@@ -116,6 +116,17 @@ export function themeChoiceSet(c, file = THEME_FILE) {
   return c;
 }
 export const nextTheme = (c) => THEME_CHOICES[(THEME_CHOICES.indexOf(c) + 1) % THEME_CHOICES.length];
+
+// ── the banner's weather (25 Dec, the owner: "make sure it's in Settings") ───────────────────────────────────────────
+// data/brain/banner-weather = on | off, over the config's home.weather. A picture only: it applies at once.
+const WEATHER_FILE = new URL('banner-weather', BRAIN);
+export const weatherStored = (file = WEATHER_FILE) => { const w = readWord(file); return w === 'on' || w === 'off' ? w : null; };
+export const weatherOn = (file = WEATHER_FILE) => { const w = weatherStored(file); return w ? w === 'on' : HOME.weather; };
+export function weatherSet(on, file = WEATHER_FILE) {
+  if (on === null) { try { unlinkSync(file); } catch {} return weatherOn(file); }
+  writeAtomic(file, `${on ? 'on' : 'off'}\n`);
+  return !!on;
+}
 
 // ── this server's instance (data/brain, the config, the running build, the stall hold) ─────────────────────────────
 let dmLog = () => {};

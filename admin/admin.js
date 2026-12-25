@@ -227,7 +227,8 @@ function remoteCard(r, draw, runN) {
     pick('Dock', dockSub, 'dockMode', d.held ? null : d.chosen, [['screen', 'Screen', scr, runN < 18 ? 'needs firmware v18' : 'set up the docked screen first (Setup > Dock)'], ['awake', 'Awake', runN >= 8 || d.chosen === 'awake', 'needs firmware v8'], ['sleep', 'Sleep']], ' The remote reloads at its next poll.'),
     pick('Camera picture', live.from === 'ui-options' ? `Now ${live.name}: an option word in ui-options sets it and wins.` : `Now ${live.name} (${live.w} x ${live.h}). Smaller is steadier. Applies at once.`, 'livePreset', lpNow,
       [[null, 'From the config'], ['tiny', 'Tiny'], ['smooth', 'Smooth'], ['balanced', 'Balanced'], ['sharp', 'Sharp']], ''),
-    pick('Theme', `Auto follows the sun. Now ${r.theme.now}.`, 'theme', r.theme.choice, [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']], ' The remote reloads at its next poll.'));
+    pick('Theme', `Auto follows the sun. Now ${r.theme.now}.`, 'theme', r.theme.choice, [['auto', 'Auto'], ['day', 'Day'], ['night', 'Night']], ' The remote reloads at its next poll.'),
+    ...(r.weather ? [pick('Weather', `Home's banner shows the weather as a picture (clouds, rain, snow...). Now ${r.weather.on ? 'on' : 'off'}${r.weather.stored ? '' : ', from the config (home.weather)'}. Applies at once.`, 'weather', r.weather.stored, [[null, 'From the config'], ['on', 'On'], ['off', 'Off']], '')] : []));
 }
 // ── Remote Wi-Fi (firmware v17): preview, then confirm in a dialog; the password is never shown or sent back ──
 function wifiCard(w, draw, f = {}) {

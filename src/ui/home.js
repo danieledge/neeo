@@ -8,7 +8,7 @@ import { ha } from '../ha.js';
 import { door, music, tvExtra } from '../controller.js';
 import { npState } from '../nowplaying.js';
 import { isNight, TYPE, theme, themeByName } from '../theme.js';
-import { themeChoice } from '../remoteprefs.js';
+import { themeChoice, weatherOn } from '../remoteprefs.js';
 import { CAMERAS, DOORBELL, HOME_SCENE_ROW, HOUSE_SCENES, LIGHTS, ROOM, ROOMS, SCENES, TIMEZONE, TV_NAME, HOME, HAS, HEATING, cap } from '../config.js';
 import { fwDisc, fwDiscFont, fwTextWidth, fwWrap } from '../fwfont.js';
 import { ICONS } from '../icons.js';
@@ -133,7 +133,7 @@ export function homeScreen(k) {
   // the TV's picture and the words, whatever the weather. Flat shapes at an opacity, no new gradients (fades between
   // hues band on the 16-bit panel). Pictures only, no words (the owner: the time of day and the weather, not a forecast). The picture changes only when the condition does (controller.js: the weather's
   // state or its whole degrees), so a steady day costs nothing.
-  const wxNow = () => (HOME.weather && ha.connected ? weatherNow(ha.states, HOME.weatherEntity) : null);
+  const wxNow = () => (weatherOn() && ha.connected ? weatherNow(ha.states, HOME.weatherEntity) : null);
   const hourNow = () => (process.env.NEEO_GREET_HOUR ? +process.env.NEEO_GREET_HOUR : new Date().getHours());
   const isEvening = () => { const hr = hourNow(); return hr < 5 || hr >= 18; };
   function cloud(cx, cy, s, fill, op) {
@@ -234,11 +234,13 @@ export function homeScreen(k) {
    *  (Geist 15; amber while the thing is on: two texts in one place, one of them empty, so on / off is set in place),
    *  a chevron, and an amber bar at the left edge while it is on. No picture. Without `overtext` there is no card:
    *  the glyph is the button and the words stand on the page. */
-  function homeRow(y, w, glyph, name, state, on, click, fg) {
+  function homeRow(y, w, glyph, name, state, on, click, fg, rh = 72) {
+    // rh: the row's height (25 Dec: Settings' nine rows are 64 high); the contents stay centred
+    y += (rh - 72) / 2;
     const c = T(), ov = overText(), nx = ov ? 88 : 104, nw = Math.min(fwTextWidth('geist22', asc(name)) + 8, w - 150), sx = nx + nw + 12, sw = P + w - 46 - sx;
     // 23 Dec (the owner: "no flash"): a press leaves the row as it is (it was the amber-tinted lit fill round the text)
-    return [...under(P, y, w, 72, click, 14, c.surface),
-      ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.surface, r: 4 }) : gb(P, y, 72, 72, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
+    return [...under(P, y - (rh - 72) / 2, w, rh, click, 14, c.surface),
+      ov ? gb(36, y + 16, 40, 40, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, abg: c.surface, r: 4 }) : gb(P, y - (rh - 72) / 2, 72, rh, glyph, click, { fg: fg ?? c.ink1, bg: c.surface, r: 14 }),
       vmark(ov ? 26 : 94, y + 20, 32, on, ov ? c.surface : undefined),
       nt(nx, y + 22, nw, 28, name, 'geist22', c.ink0),
       nt(sx, y + 25, sw, 22, state, 'geist15', c.ink1, 'Right'), // one text in one colour, set in place (two texts in one place hid each other on the remote, 16 Dec; a colour is fixed when the area is built): "on" is the amber bar at the left

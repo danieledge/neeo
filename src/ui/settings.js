@@ -28,11 +28,11 @@ import { theme } from '../theme.js';
 import { ha } from '../ha.js';
 import { TIMEZONE } from '../config.js';
 import { dockHeld, dockRelease } from '../dock.js';
-import { dockMode, dockModeText, livePresetChosen, livePresetSet, nextLive, themeChoice, themeChoiceSet, nextTheme, radioApplied } from '../remoteprefs.js';
+import { dockMode, dockModeText, livePresetChosen, livePresetSet, nextLive, themeChoice, themeChoiceSet, nextTheme, radioApplied, weatherOn, weatherSet } from '../remoteprefs.js';
 
-export const SETTINGS_ROWS = ['reload', 'dock', 'radio', 'live', 'theme', 'fw', 'problems', 'about'];
+export const SETTINGS_ROWS = ['reload', 'dock', 'radio', 'live', 'theme', 'weather', 'fw', 'problems', 'about'];
 export const SETTINGS_START = 1;   // the Dock row: a stray OK on opening never reloads
-const ROW_H = 72, GAP = 8;
+const ROW_H = 64, GAP = 8; // 25 Dec: 64 (was 72) so nine rows fit above the foot
 const cap1 = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // What brain.js knows (the firmware on offer, the alerts): set once by brain.js, shared by the remote's ui.js and the
@@ -62,6 +62,7 @@ export function settingsState({ radioOn, themeLocked = 'night' } = {}) {
     live: { name: 'Camera picture', state: byWord ? `${cap1(liveName)} (option)` : cap1(liveName), on: false,
       hint: lp.capped ? 'Shown at 288 x 216: larger needs firmware v20' : byWord ? 'Set by an option word in ui-options: it wins' : chosen ? 'Live picture: smaller is steadier. Applies at once' : 'Live picture: smaller is steadier (from the config)' },
     theme: { name: 'Theme', state: (tc === 'auto' ? `Auto (${themeLocked === 'day' ? 'day' : 'night'})` : cap1(tc)) + pend(themePend), on: false, hint: 'Auto follows the sun' },
+    weather: { name: 'Weather', state: weatherOn() ? 'On' : 'Off', on: false, hint: 'The banner shows the weather. Applies at once' },
     fw: { name: 'Firmware', state: f.ready ? `${f.ready} ready` : f.coming ? `${f.coming} installs on the dock` : `${f.running && f.running !== 'stock' ? f.running : 'Stock'}, up to date`,
       on: !!f.ready, hint: f.ready ? `Install it from the setup page: Status, Install ${f.ready}` : f.coming ? 'It installs while the remote sleeps on its dock' : '' },
     problems: { name: 'Problems', state: al ? `${cap1(al.title)} ${at(al.since)}` : 'None', on: !!al, hint: al ? 'OK: clear it' : '' },
@@ -71,9 +72,9 @@ export function settingsState({ radioOn, themeLocked = 'night' } = {}) {
 }
 
 export function settingsScreen(k) {
-  const { P, TA, GO, S, HOME, nb, foot, withNative, VOLKEYS, grid, logger, radioOn, radioSet } = k;
+  const { P, TA, GO, S, HOME, nb, foot, withNative, VOLKEYS, grid, logger, radioOn, radioSet, homeChanged } = k;
   const ROWS = grid(SETTINGS_ROWS.length, 1, P, 8, 448, ROW_H, 0, GAP);
-  const GLYPH = { reload: 'refresh', dock: 'home', radio: 'playing', live: 'camera', theme: 'sun', fw: 'cog', problems: 'bellring', about: 'apps' };
+  const GLYPH = { reload: 'refresh', dock: 'home', radio: 'playing', live: 'camera', theme: 'sun', weather: 'cloud', fw: 'cog', problems: 'bellring', about: 'apps' };
   const click = (key) => (key === 'reload' ? 'ReloadGUI()' : key === 'about' ? GO('systeminfo', 1) : TA(`zzset.ok.${SETTINGS_ROWS.indexOf(key)}`));
   const now = () => settingsState({ radioOn, themeLocked: S.theme });
 
@@ -85,7 +86,7 @@ export function settingsScreen(k) {
       const st = now(), els = [];
       SETTINGS_ROWS.forEach((key, i) => {
         const r = ROWS[i], s = st[key];
-        if (withNative()) els.push(...HOME.homeRow(r.y, r.w, GLYPH[key], s.name, s.state, s.on, click(key)));
+        if (withNative()) els.push(...HOME.homeRow(r.y, r.w, GLYPH[key], s.name, s.state, s.on, click(key), undefined, ROW_H));
         else els.push(nb(r.x, r.y, r.w, r.h, s.state ? `${s.name}: ${s.state}` : s.name, click(key), { primary: s.on }));
       });
       // the foot explains the row the focus is on (the server knows it from the copy's onLoad)
@@ -107,6 +108,7 @@ export function settingsScreen(k) {
       return true;
     }
     if (key === 'theme') { const t = themeChoiceSet(nextTheme(themeChoice())); logger(`settings: theme ${t} (on reload)`); return true; }
+    if (key === 'weather') { const on = weatherSet(!weatherOn()); logger(`settings: banner weather ${on ? 'on' : 'off'}`); homeChanged?.(); return true; }
     if (key === 'fw') { logger('settings: Firmware is status only on the remote (its actions come over UDP): install from the setup page'); return true; }
     if (key === 'problems') {
       for (const a of DEPS.alerts()) {

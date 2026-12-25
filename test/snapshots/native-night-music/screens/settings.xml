@@ -1,51 +1,57 @@
 <screenContent id="zsettings_live">
-<button x="16" y="8" height="72" width="448" onClick="ReloadGUI()" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="24" height="40" width="40" onClick="ReloadGUI()" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11c" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="28" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="30" height="28" width="85" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Reload"/>
-<textView backgroundColor="#FF212021" x="185" y="33" height="22" width="233" alignment="Right" font="geist15" textColor="#FFC9C5BC" text=""/>
-<button x="422" y="28" height="32" width="32" onClick="ReloadGUI()" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="88" height="72" width="448" onClick="TriggerAction('zzset.ok.1')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="104" height="40" width="40" onClick="TriggerAction('zzset.ok.1')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="108" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="110" height="28" width="65" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Dock"/>
-<textView backgroundColor="#FF212021" x="165" y="113" height="22" width="253" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Awake"/>
-<button x="422" y="108" height="32" width="32" onClick="TriggerAction('zzset.ok.1')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="168" height="72" width="448" onClick="TriggerAction('zzset.ok.2')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="184" height="40" width="40" onClick="TriggerAction('zzset.ok.2')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e123" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="188" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="190" height="28" width="126" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Brain radio"/>
-<textView backgroundColor="#FF212021" x="226" y="193" height="22" width="192" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="On"/>
-<button x="422" y="188" height="32" width="32" onClick="TriggerAction('zzset.ok.2')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="248" height="72" width="448" onClick="TriggerAction('zzset.ok.3')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="264" height="40" width="40" onClick="TriggerAction('zzset.ok.3')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e10d" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="268" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="270" height="28" width="180" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Camera picture"/>
-<textView backgroundColor="#FF212021" x="280" y="273" height="22" width="138" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Smooth"/>
-<button x="422" y="268" height="32" width="32" onClick="TriggerAction('zzset.ok.3')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="328" height="72" width="448" onClick="TriggerAction('zzset.ok.4')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="344" height="40" width="40" onClick="TriggerAction('zzset.ok.4')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e121" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="348" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="350" height="28" width="82" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Theme"/>
-<textView backgroundColor="#FF212021" x="182" y="353" height="22" width="236" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Auto (night)"/>
-<button x="422" y="348" height="32" width="32" onClick="TriggerAction('zzset.ok.4')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="408" height="72" width="448" onClick="TriggerAction('zzset.ok.5')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="424" height="40" width="40" onClick="TriggerAction('zzset.ok.5')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e10b" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="428" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="430" height="28" width="111" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Firmware"/>
-<textView backgroundColor="#FF212021" x="211" y="433" height="22" width="207" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Stock, up to date"/>
-<button x="422" y="428" height="32" width="32" onClick="TriggerAction('zzset.ok.5')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="488" height="72" width="448" onClick="TriggerAction('zzset.ok.6')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="504" height="40" width="40" onClick="TriggerAction('zzset.ok.6')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e124" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="508" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="510" height="28" width="113" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Problems"/>
-<textView backgroundColor="#FF212021" x="213" y="513" height="22" width="205" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="None"/>
-<button x="422" y="508" height="32" width="32" onClick="TriggerAction('zzset.ok.6')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
-<button x="16" y="568" height="72" width="448" onClick="ChangeScreen('systeminfo',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
-<button x="36" y="584" height="40" width="40" onClick="ChangeScreen('systeminfo',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e112" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
-<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="588" height="32" width="4" value="0"/>
-<textView backgroundColor="#FF212021" x="88" y="590" height="28" width="75" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="About"/>
-<textView backgroundColor="#FF212021" x="175" y="593" height="22" width="243" alignment="Right" font="geist15" textColor="#FFC9C5BC" text=""/>
-<button x="422" y="588" height="32" width="32" onClick="ChangeScreen('systeminfo',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="8" height="64" width="448" onClick="ReloadGUI()" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="20" height="40" width="40" onClick="ReloadGUI()" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11c" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="24" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="26" height="28" width="85" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Reload"/>
+<textView backgroundColor="#FF212021" x="185" y="29" height="22" width="233" alignment="Right" font="geist15" textColor="#FFC9C5BC" text=""/>
+<button x="422" y="24" height="32" width="32" onClick="ReloadGUI()" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="80" height="64" width="448" onClick="TriggerAction('zzset.ok.1')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="92" height="40" width="40" onClick="TriggerAction('zzset.ok.1')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e115" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="96" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="98" height="28" width="65" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Dock"/>
+<textView backgroundColor="#FF212021" x="165" y="101" height="22" width="253" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Awake"/>
+<button x="422" y="96" height="32" width="32" onClick="TriggerAction('zzset.ok.1')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="152" height="64" width="448" onClick="TriggerAction('zzset.ok.2')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="164" height="40" width="40" onClick="TriggerAction('zzset.ok.2')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e123" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="168" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="170" height="28" width="126" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Brain radio"/>
+<textView backgroundColor="#FF212021" x="226" y="173" height="22" width="192" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="On"/>
+<button x="422" y="168" height="32" width="32" onClick="TriggerAction('zzset.ok.2')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="224" height="64" width="448" onClick="TriggerAction('zzset.ok.3')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="236" height="40" width="40" onClick="TriggerAction('zzset.ok.3')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e10d" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="240" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="242" height="28" width="180" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Camera picture"/>
+<textView backgroundColor="#FF212021" x="280" y="245" height="22" width="138" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Smooth"/>
+<button x="422" y="240" height="32" width="32" onClick="TriggerAction('zzset.ok.3')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="296" height="64" width="448" onClick="TriggerAction('zzset.ok.4')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="308" height="40" width="40" onClick="TriggerAction('zzset.ok.4')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e121" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="312" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="314" height="28" width="82" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Theme"/>
+<textView backgroundColor="#FF212021" x="182" y="317" height="22" width="236" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Auto (night)"/>
+<button x="422" y="312" height="32" width="32" onClick="TriggerAction('zzset.ok.4')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="368" height="64" width="448" onClick="TriggerAction('zzset.ok.5')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="380" height="40" width="40" onClick="TriggerAction('zzset.ok.5')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e121" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="384" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="386" height="28" width="103" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Weather"/>
+<textView backgroundColor="#FF212021" x="203" y="389" height="22" width="215" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Off"/>
+<button x="422" y="384" height="32" width="32" onClick="TriggerAction('zzset.ok.5')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="440" height="64" width="448" onClick="TriggerAction('zzset.ok.6')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="452" height="40" width="40" onClick="TriggerAction('zzset.ok.6')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e10b" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="456" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="458" height="28" width="111" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Firmware"/>
+<textView backgroundColor="#FF212021" x="211" y="461" height="22" width="207" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="Stock, up to date"/>
+<button x="422" y="456" height="32" width="32" onClick="TriggerAction('zzset.ok.6')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="512" height="64" width="448" onClick="TriggerAction('zzset.ok.7')" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="524" height="40" width="40" onClick="TriggerAction('zzset.ok.7')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e124" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="528" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="530" height="28" width="113" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="Problems"/>
+<textView backgroundColor="#FF212021" x="213" y="533" height="22" width="205" alignment="Right" font="geist15" textColor="#FFC9C5BC" text="None"/>
+<button x="422" y="528" height="32" width="32" onClick="TriggerAction('zzset.ok.7')" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
+<button x="16" y="584" height="64" width="448" onClick="ChangeScreen('systeminfo',1)" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="14"/>
+<button x="36" y="596" height="40" width="40" onClick="ChangeScreen('systeminfo',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e112" icoColor="#FFC9C5BC" activeIcoColor="#FFC9C5BC"/>
+<progressBar progressBarColor="#FFF4B860" backgroundColor="#FF212021" frameColor="#FF212021" x="26" y="600" height="32" width="4" value="0"/>
+<textView backgroundColor="#FF212021" x="88" y="602" height="28" width="75" alignment="Left" font="geist22" textColor="#FFF5F1E8" text="About"/>
+<textView backgroundColor="#FF212021" x="175" y="605" height="22" width="243" alignment="Right" font="geist15" textColor="#FFC9C5BC" text=""/>
+<button x="422" y="600" height="32" width="32" onClick="ChangeScreen('systeminfo',1)" frameColor="#00000000" backgroundColor="#FF212021" activeBackgroundColor="#FF212021" edgeRadius="4" icoFont="ico28" icoChar="#e11e" icoColor="#FF8A8780" activeIcoColor="#FF8A8780"/>
 <textView x="16" y="668" height="28" width="448" alignment="Center" font="geist15" textColor="#FFC9C5BC" text="Awake: dark, wakes at once. Sleep: as stock"/>
 </screenContent>

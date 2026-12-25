@@ -9,6 +9,7 @@ import { isNight } from './theme.js';
 import { createRoles, volStep, volNote } from './providers/index.js';
 import { sink } from './providers/sink.js';
 import { MUSIC, APPLE_TV, TV, TV_KEYS, TV_ROUTES, IR, LIGHTS, LIGHT_LEVELS, SCENES, LIGHT_PAUSE, ALL_OFF, DOORBELL, UNRELIABLE_NOW_PLAYING, HOUSE_SCENES, POWER_MENU, KEYS, THEME, HAS, ALL_LIGHTS, ALL_SPEAKERS, ALL_SCENES, lightById, ROOMS, ROOM_INDEX, useRoom, HEATING, HOME } from './config.js';
+import { weatherOn } from './remoteprefs.js';
 import { haPlayer } from './providers/ha_music.js';
 import { HA_STEP_SERVICES as STEP_SERVICES, SELECT_SERVICES, BUILTINS } from './settings.js';
 import { haEvents } from './hasensors.js';
@@ -274,7 +275,7 @@ export function startHa() {
   ha.on('state', (id, ns, os) => {
     const tag = HA_TAGS.get(id);
     // 25 Dec: the banner's weather (home.weather) follows the condition (a picture only: no temperature)
-    if (HOME.weather && id.startsWith('weather.') && (!HOME.weatherEntity || id === HOME.weatherEntity) && ns?.state !== os?.state) changed('home');
+    if (weatherOn() && id.startsWith('weather.') && (!HOME.weatherEntity || id === HOME.weatherEntity) && ns?.state !== os?.state) changed('home');
     if (tag === 'tv') {
       // watts change all the time; only a change of band (off / art / on) matters
       const band = tvDisplay().state;

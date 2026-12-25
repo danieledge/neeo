@@ -44,7 +44,7 @@ import { dockMode, livePresetChosen, themeChoice } from './remoteprefs.js';
 const W = 480, H = 700, P = 16, G = 12;
 // Bumped whenever focus stops, slots or screen ids change: a remote that still has an older gui_xml is then told to
 // reload (brain.js keeps which one it fetched).
-export let GUI_LAYOUT = HAS.ma ? 10 : 9; // 9: round 8 (camera stills: Refresh stops on Camera and Doorbell, BACK on the camera screens native); 10: the Search screen (20 Dec; only a house with Music Assistant has it)
+export let GUI_LAYOUT = HAS.ma ? 11 : 10; // 25 Dec: +1, Settings' Weather row (nine rows); // 9: round 8 (camera stills: Refresh stops on Camera and Doorbell, BACK on the camera screens native); 10: the Search screen (20 Dec; only a house with Music Assistant has it)
 // Touch targets: nothing tappable in the live areas is under 72 px high or wide, with 8 px or more between targets.
 const TOUCH = 72;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -1829,7 +1829,7 @@ const dockStill = (x, y, w, h, click, { fade = false } = {}) => {
 const DOCKED = REMOTE.dockScreen?.enabled ? dockedScreen({ P, T, TA, GO, nt, tx, ib, hf, mix, withNative, npState, tvNow, VOLKEYS, still: DOCK_CAM ? dockStill : null }) : null;
 if (DOCKED) SCREENS.dock = DOCKED.screen;
 // 23 Dec: Settings (src/ui/settings.js), one of our list screens; Home's gear opens it (screen id `settings`)
-const SET = settingsScreen({ P, TA, GO, S, HOME, nb, foot, withNative, VOLKEYS, grid, logger: (l) => logger(l), radioOn: () => radioOn(), radioSet: (on, o) => radioSet(on, o) });
+const SET = settingsScreen({ P, TA, GO, S, HOME, nb, foot, withNative, VOLKEYS, grid, logger: (l) => logger(l), radioOn: () => radioOn(), radioSet: (on, o) => radioSet(on, o), homeChanged: () => { import('./controller.js').then((m) => m.changed('home')).catch(() => {}); } });
 SCREENS.settings = SET.screen;
 if (HAS.rooms) SCREENS.house = {
   title: 'Rooms', parent: ['home', HL.stopOf('rooms')], start: 0,
@@ -2350,32 +2350,12 @@ export function uiGuiXml({ keepTheme = false } = {}) {
         // Item 4 (21 Dec): progressBarColor only. The draw (0x0812886C) fills the box in backgroundColor, outlines it in
         // frameColor (inside the box, 0x08120C36), then fills value% of the width in progressBarColor; every fill is a
         // plain write (0x081207F8), so at value 100 the last fill covers every pixel of the first two.
-        const roundFocus = uiOptions().has('roundfocus') && fwRunning() >= 4;
         const frame = (col) => {
           const s = stops[k], x0 = Math.max(0, Math.round(s.x) - 6), y0 = Math.max(0, Math.round(s.y) - 6), x1 = Math.min(W, Math.round(s.x + s.w) + 6), y1 = Math.min(H, Math.round(s.y + s.h) + 6);
           const pb = (bx, by, bw, bh) => `<progressBar progressBarColor="${A(col)}" x="${bx}" y="${by + top}" height="${bh}" width="${bw}" value="100"/>`;
-          // 24 Dec trial (option word roundfocus, the owner: "give the white selection box rounded corners"). First try was
-          // nested see-through buttons with 1 px rounded frames: the firmware antialiases them and the rings never merged
-          // (grey, not solid). Now the same solid bars as the square frame: the straight sides shortened by the radius, and
-          // each corner a stack of short bars, one per pixel row, following a 3 px thick quarter ring (rows with the same
-          // span merged). Solid colour, no blending, and nothing that takes a touch.
-          if (roundFocus) {
-            // R 22: the frame is 6 px outside the card, so it follows a card of radius 14 to 18 at an even distance (12 left a
-            // wider gap at the banner's rounder corners, the owner 24 Dec); small places get a smaller one
-            const w = x1 - x0, h = y1 - y0, R = Math.min(22, Math.floor(Math.min(w, h) / 2) - 1), T = 3, rows = [];
-            for (let dy = 0; dy < R; dy++) {
-              const yc = R - dy - 0.5, xo = Math.round(R - Math.sqrt(Math.max(0, R * R - yc * yc)));
-              const xi = dy < T ? R : Math.round(R - Math.sqrt(Math.max(0, (R - T) * (R - T) - yc * yc)));
-              const last = rows[rows.length - 1];
-              if (last && last.xo === xo && last.xi === xi) last.n++; else rows.push({ dy, n: 1, xo, xi: Math.max(xi, xo + 1) });
-            }
-            let out = pb(x0 + R, y0, w - 2 * R, T) + pb(x0 + R, y1 - T, w - 2 * R, T) + pb(x0, y0 + R, T, h - 2 * R) + pb(x1 - T, y0 + R, T, h - 2 * R);
-            for (const r of rows) {
-              const bw = r.xi - r.xo;
-              out += pb(x0 + r.xo, y0 + r.dy, bw, r.n) + pb(x1 - r.xi, y0 + r.dy, bw, r.n) + pb(x0 + r.xo, y1 - r.dy - r.n, bw, r.n) + pb(x1 - r.xi, y1 - r.dy - r.n, bw, r.n);
-            }
-            return out;
-          }
+          // 25 Dec: the `roundfocus` trial (24 Dec) is gone. Its corners were one bar per pixel row: 8 512 progressBars in
+          // place of 448, gui_xml 988 kB in place of 236 kB, and the remote crashed building its screens (black screen,
+          // then a boot loop, on v20 and v21 alike). Rounded corners need a cheaper way (a corner glyph in a font).
           return pb(x0, y0, x1 - x0, 3) + pb(x0, y1 - 3, x1 - x0, 3) + pb(x0, y0 + 3, 3, y1 - y0 - 6) + pb(x1 - 3, y0 + 3, 3, y1 - y0 - 6);
         };
         const kx = (kk) => Object.entries(VOLBAR ? volbarKeys(kk) : kk).map(([i, v]) => keyXml(i, v)).join('\n');

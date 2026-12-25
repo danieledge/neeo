@@ -17,12 +17,12 @@ if (Number(process.versions.node.split('.')[0]) < 22) { console.error(`[neeo] No
 import { spawnSync } from 'node:child_process';
 import { PORT, PUBLIC_HOST, HAS, ROOMS, ROOM_INDEX, HA_SENSORS, CAMERAS, REMOTE, APPLE_TV } from './config.js';
 import { liveMissing, fwRunning, livePrefs } from './live.js';
-import { startMusic, startHa, music } from './controller.js';
+import { startMusic, startHa, music, changed } from './controller.js';
 import { handleImage } from './images.js';
 import { alerts, startBrain, brainStatus, setMode, fwAuto, fwAutoOn, fwAutoSet, fwAutoNeedsConfirm, fwAutoConfirm, fwServableState, viewerGui, wifi, log as brainLog } from './brain.js';
 import { ha } from './ha.js';
 import { radioOn, dockAwake, radioSet, dockSet, dockModeSet, uiOptions, uiLoaded, uiCurrent, uiTheme } from './ui.js';
-import { dockMode, livePresetChosen, livePresetSet, themeChoice, themeChoiceSet } from './remoteprefs.js';
+import { dockMode, livePresetChosen, livePresetSet, themeChoice, themeChoiceSet, weatherOn, weatherStored, weatherSet } from './remoteprefs.js';
 import { dockHeld, dockRelease } from './dock.js';
 import { fwPatchOffer, buildVersion } from './fwpatch.js';
 import { fwStep } from './fwauto.js';
@@ -77,7 +77,7 @@ const admin = createAdmin({
       ha: { connected: ha.connected }, ma: { used: HAS.ma, connected: HAS.ma ? music.ok : null },
       switches: { radio: radioOn(), dock: dockAwake(), fwauto: fwAutoOn() },
       // 23 Dec: as the remote's Settings shows them (src/ui/settings.js, src/remoteprefs.js)
-      remote: { dock: dockMode.state(), live: { chosen: livePresetChosen(), ...livePrefs() }, theme: { choice: themeChoice(), now: uiTheme().name } },
+      remote: { dock: dockMode.state(), live: { chosen: livePresetChosen(), ...livePrefs() }, theme: { choice: themeChoice(), now: uiTheme().name }, weather: { on: weatherOn(), stored: weatherStored() } },
       room: { index: ROOM_INDEX, rooms: ROOMS.map((r) => r.name) },
       wifi: wifi.status(),
       live: { missing: liveMissing({ cameras: CAMERAS.filter((c) => c.live !== false).length, address: REMOTE.address, ffmpeg: hasFfmpeg() }) },
@@ -89,7 +89,7 @@ const admin = createAdmin({
     };
   },
   fwRunning, setRadio: radioSet, setDock: dockSet, setMode,
-  setDockMode: (m) => dockModeSet(m), setLivePreset: (p) => livePresetSet(p ?? null), setTheme: (c) => { themeChoiceSet(c); touchReload(BRAIN_DIR); },
+  setDockMode: (m) => dockModeSet(m), setLivePreset: (p) => livePresetSet(p ?? null), setTheme: (c) => { themeChoiceSet(c); touchReload(BRAIN_DIR); }, setWeather: (w) => { weatherSet(w === 'on' ? true : w === 'off' ? false : w === null ? null : (() => { throw new Error('weather: on, off or null'); })()); changed('home'); },
   clearAlert: (key) => { let n = 0; for (const a of alerts.list()) if (!key || a.key === key) { alerts.clear(a.key, 'cleared on the setup page'); if (a.key === 'stall' && dockHeld()) dockRelease(); n++; } return n; }, mqtt: haSensorsStatus, setFwAuto: fwAutoSet, fwConfirm: fwAutoConfirm, wifi, reloadRemote: () => touchReload(BRAIN_DIR),
   // "I've installed it": the downloaded build is now the running one
   fwInstalled: () => {
