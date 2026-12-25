@@ -19,7 +19,7 @@ import { NP_BUTTON, npScreen, npContent, npAction, npReset, npArt, npVisible } f
 import { to4zl, picKind } from './fourzl.js';
 import { cardPng, render, setCardLog } from './cards.js';
 import { liveFrame, LIVE_RE, setLiveLog, setLiveRemote, liveAs, gapAttrs } from './live.js';
-import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiBusyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
+import { uiDockWokeAt, nativeFonts, uiAboutXml, uiPopups, uiGuiXml, uiGuidata, uiAction, uiReset, uiTheme, uiThemeDue, uiCurrent, uiOptions, radioOn, setUiLog, uiFetchStart, uiFetched, uiWarm, uiStale, uiLost, uiBusyAt, setUiHold, GUI_LAYOUT, DOOR_SCREEN } from './ui.js';
 import { bus, door, music } from './controller.js';
 import { ha } from './ha.js';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
@@ -881,8 +881,11 @@ async function serveOurs(req, res, url) {
     // 21 Dec: after a failed firmware install (or a boot install that ended without one) the remote sits on NEEO's
     // startup interface or the small install one: once, a ReloadGUI() brings ours back (fwauto takeReload)
     const fwReload = !local(req) && fwAuto.takeReload();
-    const reload = asked || fwReload || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
-    if (reload) { reloadPending = false; if (!fwReload) log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
+    // 25 Dec: day turned to night (or back) on Auto: the whole interface reloads in the new colours once the remote is left alone
+    const themeReload = !local(req) && !asked && !fwReload && oursLoaded && !fwAuto.armed() && !fwAuto.install() && uiThemeDue();
+    if (themeReload) log(`theme: ReloadGUI() sent to the remote (the sun says ${uiTheme().name === 'day' ? 'night' : 'day'}; idle)`);
+    const reload = asked || fwReload || themeReload || (!local(req) && reloadPending && !oursLoaded) ? `<pushAction actionID="${Date.now()}" callback="ReloadGUI()" />` : '';
+    if (reload) { reloadPending = false; if (!fwReload && !asked && !themeReload) log('CRASH GUARD recovery: ReloadGUI() sent to the remote'); }
     let body; ({ body, ours } = guidataBody(brain, reload, ours));
     // round 9: a screen's layout is sent once, so an answer that never left must not count as sent
     if (!local(req) && ours) res.once('close', () => { if (!res.writableFinished) { try { uiLost(); } catch { /* only a resend */ } } });

@@ -354,6 +354,18 @@ bus.on('popup', (p) => { if (p?.id === 'doorbell' && DOORBELL.camera) shoot(DOOR
 bus.on('doorPerson', () => { if (DOORBELL.camera && throttle('door.person', 10_000)) shoot(DOORBELL.camera); });
 bus.on('toast', (t) => say(String(t))); // the controller's own messages ("Music moved", "Playing next")
 export const uiStale = (v) => { S.stale = !!v; };
+/** 25 Dec (the owner: "the remote isn't switching between night and day, it needs a reload; the banner changes but the
+ *  rest doesn't"): the native colours are locked into gui_xml, so on Auto a flip of the sun needs a ReloadGUI. brain.js
+ *  asks this on every poll: true once the theme in use is not the one the sun says and the remote has been left alone
+ *  for idleMs (a reload mid-press would lose the screen), at most once every 5 minutes (a failed fetch is not retried
+ *  in a loop). */
+let themeReloadAt = 0;
+export function uiThemeDue(idleMs = 45_000, now = Date.now()) {
+  if (themeChoice() !== 'auto' || !ha.connected || theme().name === S.theme) return false;
+  if (now - (S.lastUser ?? 0) < idleMs || now - themeReloadAt < 300_000) return false;
+  themeReloadAt = now;
+  return true;
+}
 
 // ── the way back ──────────────────────────────────────────────────────
 // Every screen (and focus stop) the remote loads is reported by its onLoad. From that the server keeps a stack:
