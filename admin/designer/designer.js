@@ -80,7 +80,7 @@ function arrSet(p, a) { setPath(D.work, p, a); }
 const moveIn = (p) => (from, to) => { const a = arr(p).slice(); a.splice(to, 0, a.splice(from, 1)[0]); arrSet(p, a); };
 const removeAt = (p, i, after) => () => { const a = arr(p).slice(); a.splice(i, 1); arrSet(p, a); after?.(); D.sel = null; changed(); };
 const dockPath = ['remote', 'dock_screen'];
-const ROW_GLYPH = { tv: 'tv', music: 'music', library: 'library', lights: 'light', cameras: 'camera', rooms: 'home', heating: 'sun' };
+const ROW_GLYPH = { tv: 'tv', music: 'music', library: 'library', lights: 'light', cameras: 'camera', rooms: 'home', heating: 'thermometer' };
 const DOCK_NAMES = { music: ['Music now playing', 'music'], atv: ['Apple TV now playing', 'tv'], clock: ['Clock and date', 'sun'], weather: ['Weather', 'sun'], camera: ['Camera still', 'camera'] };
 const LIB_NAMES = { recent: 'Recently played', favourites: 'Favourites', playlists: 'Playlists', albums: 'Albums', artists: 'Artists', radios: 'Radio' };
 const NP_NAMES = { queue: ['Queue', 'queue'], library: ['Library', 'library'], speakers: ['Speakers', 'speaker'] };
