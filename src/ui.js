@@ -607,7 +607,8 @@ function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r
   const c = T();
   // 24 Dec: the thermometer (heating) is the stock small icon font's #e032 (ico28 had none before v21; the stock one
   // is kept on every build, so heating looks the same everywhere)
-  if (name === 'thermometer' && !code) { font = THERMO.font; code = THERMO.code; }
+  // 25 Dec (the owner: "change the heating icon so it's a thermometer"): from v21 ico28's own (Lucide) thermometer
+  if (name === 'thermometer' && !code && !(fwRunning() >= 21 && font === 'ico28')) { font = THERMO.font; code = THERMO.code; }
   if (!code && font === 'ico28') name = fwGlyphFor(name, fwRunning());
   code ??= fwGlyph(name, font); fg ??= c.ink0;
   return `<button x="${x}" y="${y}" height="${h}" width="${w}"` + (click ? ` onClick="${esc(click)}"` : '')

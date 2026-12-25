@@ -49,7 +49,7 @@ export function heatingScreen(k) {
   /** The thermometer glyph as a button (native), or a picture of it. */
   function thermo(x, y, z, click, fg, bg) {
     const c = T();
-    if (withNative()) return gb(x, y, z, z, null, click, { ...THERMO, fg, afg: fg, bg, abg: bg, r: 4 });
+    if (withNative()) return gb(x, y, z, z, 'thermometer', click, { fg, afg: fg, bg, abg: bg, r: 4 }); // ico28's from v21, else the stock one (gb)
     if (withIcons()) return ico(x, y, z, z, THERMO.code, click, { font: 'smallsymbol', fg, afg: fg, bg, abg: bg, r: 4 });
     return ib(x, y, z, z, [{ o: 'i', n: 'thermometer', x: (z - 26) / 2, y: (z - 26) / 2, z: 26, c: fg }], click, { bg, abg: bg, r: 4, edge: false });
   }
