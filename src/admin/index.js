@@ -37,6 +37,7 @@
 //   GET  /admin/sim/...          the Home preview's renderer and fonts (sim/draw.js, sim/screen.css; fixed files)
 // Security: KNOWLEDGE §13. Every answer is JSON or a fixed file; no request names a file; every JSON answer is
 // checked against the known secret values before it leaves (a match is a 500, never the secret).
+import { isNight } from '../theme.js';
 import { readFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -284,7 +285,7 @@ export function createAdmin(deps) {
       const { raw } = configFrom(b);
       const problems = checkConfig(raw);
       if (problems.length) return { ok: false, problems };
-      const r = await runDesignerPreview(raw, { states: deps.haStates?.() ?? [], theme: b.theme === 'day' ? 'day' : 'night', screen: typeof b.screen === 'string' ? b.screen : 'home', dataDir: deps.brainDir ? dirname(deps.brainDir) : undefined });
+      const r = await runDesignerPreview(raw, { states: deps.haStates?.() ?? [], theme: b.theme === 'day' || b.theme === 'night' ? b.theme : isNight() ? 'night' : 'day', screen: typeof b.screen === 'string' ? b.screen : 'home', dataDir: deps.brainDir ? dirname(deps.brainDir) : undefined });
       if (!r.ok) return { ok: false, problems: (r.errors ?? []).map((m) => ({ path: '', message: String(m) })) };
       return { ok: true, gui: r.gui, content: r.content, els: r.els, pics: r.pics, acts: r.acts, theme: r.theme, screen: r.screen, screens: r.screens };
     },

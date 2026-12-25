@@ -7,7 +7,7 @@ import { loadGui, contentAreas, callbacks, screenKeys, frame, hitAt, TR2_VARS } 
 import { paint, loadFonts, fontReady } from '/admin/viewer/paint.js';
 
 let X; // the page's helpers from admin.js: { h, api, ico, toast, restart }
-const D = { cfg: null, work: null, saved: '', hash: null, screen: 'home', sel: null, room: 0, problems: [], preview: null, theme: 'night', ents: new Map(), seq: 0, timer: null, said: null, drag: null, pv: null, maItems: null };
+const D = { cfg: null, work: null, saved: '', hash: null, screen: 'home', sel: null, room: 0, problems: [], preview: null, theme: null, ents: new Map(), seq: 0, timer: null, said: null, drag: null, pv: null, maItems: null };
 const PRESS_KINDS = [['none', 'As usual'], ['builtin', 'Built-in'], ['screen', 'Go to a screen'], ['scene', 'Run a house scene'], ['event', 'Home Assistant event'], ['action', 'Home Assistant action']];
 const SCREENS = [['home', 'Home rows'], ['scenes', 'Scene row'], ['house', 'House scenes'], ['keys', 'Hardware keys'], ['power', 'POWER held'], ['dock', 'Docked screen'], ['cameras', 'Cameras'], ['speakers', 'Speakers'], ['library', 'Library and Now playing']];
 // the screen the preview shows for each part of the designer
@@ -33,7 +33,7 @@ export async function viewDesigner(main, helpers) {
       h('section', { class: 'dlist', id: 'dlist', 'aria-label': 'Widgets' }),
       h('section', { class: 'dedit', id: 'dedit', 'aria-label': 'Edit' }),
       h('aside', { class: 'dpreview', 'aria-label': 'Preview' },
-        h('div', { class: 'seg', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(D.theme === t), onclick: (ev) => { D.theme = t; for (const b of ev.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(0); } }, t === 'night' ? 'Night' : 'Day'))),
+        h('div', { class: 'seg', id: 'dz-theme', role: 'group', 'aria-label': 'Day or night' }, ['night', 'day'].map((t) => h('button', { 'aria-pressed': String(D.theme === t), onclick: (ev) => { D.theme = t; for (const b of ev.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); previewSoon(0); } }, t === 'night' ? 'Night' : 'Day'))),
         h('label', { class: 'f' }, h('span', {}, 'Preview'), h('select', { id: 'dpv', onchange: (ev) => { D.pv = ev.target.value || null; previewSoon(0); } },
           h('option', { value: '' }, 'The screen being edited'), ...[['home', 'Home'], ['np', 'Now playing'], ['lib', 'Library'], ['rooms', 'Speakers'], ['cams', 'Cameras'], ['door', 'Doorbell'], ['dock', 'Docked']].map(([v, t]) => h('option', { value: v }, t)))),
         h('canvas', { id: 'dcanvas', width: 480, height: 800, 'aria-label': 'Home as the remote draws it' }),
@@ -582,6 +582,8 @@ function previewSoon(ms = 600) {
     if (my !== D.seq) return;
     document.getElementById('dcanvas')?.classList.remove('wait');
     if (!r.ok) { saidBox([X.h('p', { class: 'muted' }, `No preview while the config has problems: ${(r.problems ?? []).map((x) => x.message).join('; ').slice(0, 300)}`)]); return; }
+    // the toggle opens on the theme of the moment (the server's sun): mark it once the first preview says which
+    if (D.theme == null && (r.theme === 'day' || r.theme === 'night')) { D.theme = r.theme; for (const b of document.getElementById('dz-theme')?.children ?? []) b.setAttribute('aria-pressed', String(b.textContent.toLowerCase() === r.theme)); }
     const gui = loadGui(r.gui);
     const images = new Map();
     await Promise.all(Object.entries(r.pics ?? {}).map(([hsh, url]) => new Promise((res) => { const im = new Image(); im.onload = () => { images.set(`neeo/c/${hsh}`, im); res(); }; im.onerror = res; im.src = url; })));

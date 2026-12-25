@@ -107,7 +107,9 @@ export function homeScreen(k) {
   // built, so after a night the remote keeps the night page until a reload, and its banner kept the amber dusk at 09:17.
   // The banner is a picture, so its sky follows the sun now (Settings > Theme's day or night when fixed); the page
   // around it still changes on the next reload.
-  const skyTheme = () => { const tc = themeChoice(); return tc !== 'auto' ? themeByName(tc) : ha.connected ? theme() : T(); };
+  // The designer's preview forces its page theme (NEEO_THEME) but passes the real sun as NEEO_SKY (25 Dec: its banner
+  // was the night amber at 11:03).
+  const skyTheme = () => { const tc = themeChoice(); return tc !== 'auto' ? themeByName(tc) : process.env.NEEO_SKY ? themeByName(process.env.NEEO_SKY) : ha.connected ? theme() : T(); };
   function skySvg() {
     const g = skyTheme().hero;
     return (g.at === 'linear'

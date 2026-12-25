@@ -3,6 +3,7 @@
 // only), and a data/ of its own holding only the config, the option words and the firmware build the remote runs.
 // Whatever ui.js or cards.js write goes there, and the folder is removed afterwards. Clean environment (no tokens),
 // a time limit, one child at a time.
+import { isNight } from '../theme.js';
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +37,7 @@ export function runDesignerPreview(raw, { states = [], theme = 'night', screen =
       writeFileSync(join(dir, 'states.json'), JSON.stringify(safeStates(states)), { mode: 0o600 });
     } catch (e) { rmSync(dir, { recursive: true, force: true }); resolve({ ok: false, errors: [`the preview could not start: ${e.message}`] }); return; }
     const env = { PATH: process.env.PATH ?? '', HOME: dir, LANG: 'C.UTF-8', TZ: process.env.TZ ?? 'UTC', NEEO_CONFIG: join(dir, 'data', 'config.yaml'),
-      NEEO_DRYRUN: '1', NEEO_THEME: theme === 'day' ? 'day' : 'night', DESIGNER_SCREEN: /^[a-z]{2,8}$/.test(screen) ? screen : 'home', DESIGNER_STATES: join(dir, 'states.json'), NEEO_HA_SENSORS: '0' };
+      NEEO_DRYRUN: '1', NEEO_THEME: theme === 'day' ? 'day' : 'night', NEEO_SKY: isNight() ? 'night' : 'day', DESIGNER_SCREEN: /^[a-z]{2,8}$/.test(screen) ? screen : 'home', DESIGNER_STATES: join(dir, 'states.json'), NEEO_HA_SENSORS: '0' };
     execFile(process.execPath, [join(dir, 'src', 'admin', 'designer-child.mjs')], { env, cwd: dir, timeout: timeoutMs, maxBuffer: 32 << 20 }, (err, stdout, stderr) => {
       rmSync(dir, { recursive: true, force: true });
       // (the modules log to stdout too, also after the answer: the answer is the line that starts {"ok")
