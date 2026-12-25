@@ -21,6 +21,64 @@ It is in daily use in my house. The remote has screens for Home, Now playing, Li
 
 New here? Read [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
+## Features
+
+Every picture below is the remote's own screen, drawn offline from the example config (`config.example.yaml`) with made-up music, rooms, cameras and weather, on firmware v21's fonts. Night theme unless marked. To draw them again: `node tools/screenshots.mjs`.
+
+### Home and the banner
+
+Home is the first screen and the one HOME goes back to. The banner at the top shows what matters now: the album that is playing, what is on the Apple TV, someone at the door, or a greeting by the time of day with how many lights are on. Its sky follows the sun, and with Settings > Weather on it also draws the weather (clouds, rain, snow, fog, thunder and so on) in the sun's corner, as a picture with no words. Under it are a row for each part of the house and a row of up to four scenes. The arrows move the focus and OK opens it; CH+ and CH- skip tracks, and MENU opens the Apple TV.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/home-night.png" alt="Home, music playing" width="180"><br><sub>Home, music playing</sub></td><td align="center"><img src="assets/screens/home-weather-night.png" alt="Home, evening, rain" width="180"><br><sub>Home, evening, rain</sub></td><td align="center"><img src="assets/screens/home-weather-day.png" alt="Home, day theme, sun and cloud" width="180"><br><sub>Home, day theme, sun and cloud</sub></td><td align="center"><img src="assets/screens/home-tv-night.png" alt="Home, the Apple TV on" width="180"><br><sub>Home, the Apple TV on</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/home-door-night.png" alt="Home, someone at the door" width="180"><br><sub>Home, someone at the door</sub></td><td align="center"><img src="assets/screens/home-day.png" alt="Home, day theme" width="180"><br><sub>Home, day theme</sub></td></tr>
+</table>
+
+### Music
+
+Now playing has the cover, the track, a progress line, previous / play-pause / next and buttons to the queue, the library and the speakers. VOL+ and VOL- work from any screen, and holding MUTE pauses everything. The Library has tiles for recently played, favourites, playlists, albums, artists and radio, each with its covers. A tile opens a list, and an item opens an album or playlist page where I can play it, shuffle it, play it next or add it to the queue, or start from one track. On a list, holding OK adds the item to the queue. The queue screen shows what is coming, with shuffle, repeat and clear. Speakers lists the Music Assistant players with their volume: LEFT and RIGHT change it, and holding OK moves the music to that speaker.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/now-playing-night.png" alt="Now playing" width="180"><br><sub>Now playing</sub></td><td align="center"><img src="assets/screens/library-night.png" alt="Library" width="180"><br><sub>Library</sub></td><td align="center"><img src="assets/screens/list-albums-night.png" alt="A list (Albums)" width="180"><br><sub>A list (Albums)</sub></td><td align="center"><img src="assets/screens/album-night.png" alt="An album" width="180"><br><sub>An album</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/queue-night.png" alt="Queue" width="180"><br><sub>Queue</sub></td><td align="center"><img src="assets/screens/speakers-night.png" alt="Speakers" width="180"><br><sub>Speakers</sub></td><td align="center"><img src="assets/screens/now-playing-day.png" alt="Now playing, day theme" width="180"><br><sub>Now playing, day theme</sub></td></tr>
+</table>
+
+**Search.** The remote has no letter keys, so Search (the button at the foot of Library) has a phone-style keypad on the screen: Space, ABC, DEF up to WXYZ, with Delete, Filter and Clear. It is multi-tap, not T9: press ABC once for A, twice for B, three times for C, and pressing the same key again within 1.6 seconds moves to the next letter. The keys can be tapped, or reached with the arrows and OK. The typed letters show in the header, and Music Assistant searches your library and its providers 300 ms after every letter, from the first one, so results appear while you type. As names are found, each key shows the letters that would continue one of them in capitals and offers them first, and up to three suggested words appear above the keypad; a tap puts a word in. Before you type, the rows show your recent search picks and then recently played. The Filter key (or MENU) cycles All, Artists, Albums, Tracks and Playlists. OK on a result plays a track or station, or opens an artist, album or playlist; holding OK adds it to the queue. BACK deletes a letter and leaves once the line is empty, and CH+ / CH- page through the results.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/search-night.png" alt="Search, before typing" width="180"><br><sub>Search, before typing</sub></td><td align="center"><img src="assets/screens/search-typed-night.png" alt="Search, after M I R" width="180"><br><sub>Search, after M I R</sub></td></tr>
+</table>
+
+### TV
+
+The Apple TV screen is a remote for the Apple TV: the arrows, OK and BACK go to it, MENU is its Home, and there are play, pause and skip buttons plus two quick app buttons of your choice. It shows the app and what is playing. Apps lists the Apple TV's apps with their logos, your favourites first, and opens one with a tap. Without an Apple TV, the TV screen can switch the TV and send its own remote's keys through Home Assistant.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/apple-tv-night.png" alt="Apple TV" width="180"><br><sub>Apple TV</sub></td><td align="center"><img src="assets/screens/apps-night.png" alt="Apps" width="180"><br><sub>Apps</sub></td></tr>
+</table>
+
+### House
+
+Lights has a row per light with its level: LEFT and RIGHT step through the levels, the buttons do the same, and lighting scenes, a pause for the lighting automations and All off sit around them. Heating shows each Home Assistant thermostat as a card with a dial, the room's temperature and what it is doing; LEFT and RIGHT change the target and OK steps through its modes. With more than three zones it becomes a list. Cameras shows a still of each camera, the first one large; a camera opens full width, and LEFT and RIGHT go to the next one. On firmware v15 and later, with UniFi Protect, the camera picture is live instead of a still. When the doorbell rings the remote jumps to the Doorbell screen: the camera, when it rang, quick replies for the doorbell's screen (Be right back, Leave parcel), and buttons to dismiss, refresh and open the camera. A house with several rooms gets a Rooms screen that moves the remote to another room, with that room's lights, scenes and speaker.
+
+<table>
+  <tr><td align="center"><img src="assets/screens/lights-night.png" alt="Lights" width="180"><br><sub>Lights</sub></td><td align="center"><img src="assets/screens/lights-day.png" alt="Lights, day theme" width="180"><br><sub>Lights, day theme</sub></td><td align="center"><img src="assets/screens/heating-night.png" alt="Heating (cards)" width="180"><br><sub>Heating (cards)</sub></td><td align="center"><img src="assets/screens/heating-list-night.png" alt="Heating (list, five zones)" width="180"><br><sub>Heating (list, five zones)</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/cameras-night.png" alt="Cameras" width="180"><br><sub>Cameras</sub></td><td align="center"><img src="assets/screens/camera-night.png" alt="A camera" width="180"><br><sub>A camera</sub></td><td align="center"><img src="assets/screens/doorbell-night.png" alt="Doorbell" width="180"><br><sub>Doorbell</sub></td><td align="center"><img src="assets/screens/rooms-night.png" alt="Rooms (a house with three rooms)" width="180"><br><sub>Rooms (a house with three rooms)</sub></td></tr>
+</table>
+
+### The remote itself
+
+Settings (the gear on Home) is on the remote: reload the screens, what it does on its dock (Screen, Awake, Sleep), the brain radio, the camera picture preset, the theme (auto, day, night), the weather on Home, firmware installs, recent problems with the remote, and About, which names the firmware it runs and the server. On its dock, on firmware v18 and later, the remote can become a bedside clock: the time, the date and the weather, or what is playing while music plays, with the brightness following the room and an optional dark period at night. Holding POWER brings up a menu I set up myself: up to three buttons for house scenes or steps of their own, above Turn off the remote and Cancel. VOL and MUTE go to whatever is playing, and picked up after a while the remote opens what matters now (Now playing, the Apple TV or Home).
+
+<table>
+  <tr><td align="center"><img src="assets/screens/settings-night.png" alt="Settings" width="180"><br><sub>Settings</sub></td><td align="center"><img src="assets/screens/about-night.png" alt="About" width="180"><br><sub>About</sub></td><td align="center"><img src="assets/screens/docked-night.png" alt="Docked, music playing" width="180"><br><sub>Docked, music playing</sub></td><td align="center"><img src="assets/screens/docked-clock-night.png" alt="Docked, clock and weather" width="180"><br><sub>Docked, clock and weather</sub></td></tr>
+  <tr><td align="center"><img src="assets/screens/power-menu-night.png" alt="POWER held (a power_menu)" width="180"><br><sub>POWER held (a power_menu)</sub></td></tr>
+</table>
+
+### Setup
+
+The server has a setup page at `http://<server>:3210/admin/`, behind an admin token. A setup guide walks through the first run and pairing. The Status page shows Home Assistant, Music Assistant and the remote, switches the mode (relay, our screens, standalone) and installs firmware over Wi-Fi from v10 on. The designer edits Home's rows, the scene row, house scenes, Home's keys, the POWER-hold menu, the docked screen, cameras, speakers and the library without touching YAML, with a preview drawn the way the remote draws it. The viewer (`/admin/viewer/`) shows the remote's screens in the browser from the same layout the remote gets, with its keys and touches as a dry run unless you switch Live on. The pictures above are drawn the same way.
+
 ## What's new
 
 By firmware build, newest first. Each build needs a server from the same day or later. The server still works with older builds and with stock firmware, and switches off what a build lacks. The full history is in [CHANGELOG.md](CHANGELOG.md).
@@ -47,16 +105,6 @@ By firmware build, newest first. Each build needs a server from the same day or 
 
 **v16 (22 Dec)**
 - The live camera picture (from v15) redraws only itself, so the rest of the screen stays still.
-
-## The screens
-
-Drawn by the setup page's viewer from the example config (`config.example.yaml`) with made-up music, rooms and cameras, offline, on firmware v19. The camera pictures are placeholders. Night theme unless marked.
-
-<table>
-  <tr><td align="center"><img src="assets/screens/home-night.png" alt="Home" width="180"><br><sub>Home</sub></td><td align="center"><img src="assets/screens/now-playing-night.png" alt="Now playing" width="180"><br><sub>Now playing</sub></td><td align="center"><img src="assets/screens/library-night.png" alt="Library" width="180"><br><sub>Library</sub></td><td align="center"><img src="assets/screens/lights-night.png" alt="Lights" width="180"><br><sub>Lights</sub></td></tr>
-  <tr><td align="center"><img src="assets/screens/heating-night.png" alt="Heating" width="180"><br><sub>Heating</sub></td><td align="center"><img src="assets/screens/cameras-night.png" alt="Cameras" width="180"><br><sub>Cameras</sub></td><td align="center"><img src="assets/screens/apple-tv-night.png" alt="Apple TV" width="180"><br><sub>Apple TV</sub></td><td align="center"><img src="assets/screens/settings-night.png" alt="Settings" width="180"><br><sub>Settings</sub></td></tr>
-  <tr><td align="center"><img src="assets/screens/power-menu-night.png" alt="POWER held, with the example power_menu" width="180"><br><sub>POWER held (example <code>power_menu</code>)</sub></td><td align="center"><img src="assets/screens/home-day.png" alt="Home, day theme" width="180"><br><sub>Home, day theme</sub></td><td align="center"><img src="assets/screens/now-playing-day.png" alt="Now playing, day" width="180"><br><sub>Now playing, day</sub></td><td align="center"><img src="assets/screens/lights-day.png" alt="Lights, day" width="180"><br><sub>Lights, day</sub></td></tr>
-</table>
 
 ## Getting started
 
