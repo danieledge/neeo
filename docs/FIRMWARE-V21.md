@@ -2,7 +2,7 @@
 
 v21 = v20 with only the font `/rom/fonts/ico28.font.gz` rebuilt (65 glyphs instead of 41) and its own version
 **0.54.21**. Built and verified offline with `tools/fw/build_v21.py` and `tools/fw/verify_v21.py` (35 of 35).
-**Not installed** and not offered: `data/brain/fw-patch` does not name it.
+**Installed 25 Dec 2026** (14:24, after a rollback to v20 that turned out to be unneeded: the crash that day was the 988 kB gui_xml of the `roundfocus` trial, not this build).
 
 ## What changed
 

@@ -17,13 +17,17 @@ Sources: [CE Pro](https://www.cepro.com/news/control4_acquires_neeo_remote_contr
 
 I still had a TR2 remote and a brain, and I wanted the remote back in my living room. This project is the result. It is a Node server that takes over the brain's software, so the remote runs its own screens for Home Assistant, Music Assistant and an Apple TV. There is no NEEO cloud, no NEEO app and no IR. The repo also holds everything I learnt about the remote, its protocol and its firmware along the way.
 
-It is in daily use in my house. The remote has screens for Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating and Settings. You can also put a patched firmware on it (builds v1 to v20) for new icons and fonts, more speed, a live camera picture and a bedside clock screen on the dock. The menu you get by holding POWER is yours to set up. A designer on the setup page edits Home, scenes, keys and that menu without touching YAML.
+It is in daily use in my house. The remote has screens for Home, Now playing, Library, Queue, Speakers, Apple TV, Apps, Lights, Cameras, Doorbell, Heating and Settings. You can also put a patched firmware on it (builds v1 to v21) for new icons and fonts, more speed, a live camera picture and a bedside clock screen on the dock. The menu you get by holding POWER is yours to set up. A designer on the setup page edits Home, scenes, keys and that menu without touching YAML.
 
 New here? Read [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
 ## What's new
 
 By firmware build, newest first. Each build needs a server from the same day or later. The server still works with older builds and with stock firmware, and switches off what a build lacks. The full history is in [CHANGELOG.md](CHANGELOG.md).
+
+**v21 (25 Dec)**
+- 24 more icons in the remote's own icon font: moon, door, lock, flame, thermometer, fan, blinds, plug, search, heart, list, cast, mic, radio, podcast, film, battery, wifi, warning, info, clock, calendar, cloud and rain. The designer offers them all; on older builds each draws as a similar old icon.
+- On the server the same day: Home's banner can show the weather as a picture (opt-in, Settings > Weather), Heating uses the new thermometer, and a fix for a crash caused by an oversized screens file (see the changelog).
 
 **v20 (24 Dec)**
 - The live camera picture at full size (448 × 336) no longer makes the screen wobble. v20 swaps each frame in instead of copying it. Full size is now the default, at about 1.6 frames a second; on v19 and earlier the server cuts it to 288 × 216.
@@ -118,6 +122,7 @@ The remote's firmware image has a checksum but no signature, and its read-only f
 | v18 | The docked screen (`remote.dock_screen`, dock mode Screen): the screen stays on and its brightness follows the room |
 | v19 | Each LTDC underrun reported, and a DMA2D gap (`remote.live.dma2d_gap`, `dmagap=`). On the remote the gap did not stop the live picture's wobble; a smaller picture did (see the [changelog](CHANGELOG.md#23-december), 23 Dec) |
 | v20 | Live frames swapped in, not copied, so the full-size 448 × 336 camera picture is steady (on v19, 304 × 228 was steady and 312 × 232 wobbled: it depends on where the frame sits in memory, not how long the copy takes). Also `varLocal`, a variable change without a full redraw (option word `varlocal`), for the Heating dial. [docs/FIRMWARE-V20.md](docs/FIRMWARE-V20.md) |
+| v21 | 24 more icons in ico28 (house, media and status sets). The ROMFS is laid out around v17 to v20's code, with one file after it ([docs/FIRMWARE-V21.md](docs/FIRMWARE-V21.md)) |
 
 **Safety.** The bootloader and recovery images are never changed, and only ever come from the brain. Every request re-checks the version, the checksums and the recovery and bootloader bytes against the brain. On any mismatch the server refuses and relays stock firmware instead (`src/fwpatch.js`, tested in `test/`). Installing by hand goes through the bootloader menu (hold POWER 15 s, then POWER + MUTE, then OK), which runs before the app, so you can always put stock back the same way.
 
