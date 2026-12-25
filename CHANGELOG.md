@@ -9,6 +9,9 @@ All dates are 2026. Newest first; each date groups that day's commits by area.
 - **Screens:** Home's banner can show the weather (opt-in, off by default): clouds, rain, snow, sleet, hail, fog, thunder or wind, drawn in the sun's corner by day and by night, with no text. It follows Home Assistant's weather entity and stays clear of the album art and titles. Switch it on with Settings > Weather on the remote, Remote settings on the setup page, or `home.weather: true`.
 - **Screens:** Heating uses the new thermometer icon on v21 (the stock one before).
 - **Screens:** Settings on the remote has a ninth row, Weather; the rows are a little shorter so all nine fit.
+- **Screens:** the remote now switches between the day and night themes by itself. Before, only Home's banner changed at sunrise and sunset, and the rest waited for a reload. On Auto, once the sun flips and the remote has been left alone for 45 seconds, the server tells it to reload in the new colours (at most once every 5 minutes).
+- **Setup page:** the designer's Heating row shows the thermometer (it still showed the sun).
+- **Docs:** the README opens with a Features section: every screen, with pictures drawn by `tools/screenshots.mjs` from the example house, and how music search works.
 - **Setup page:** the designer's preview opens on Day or Night to match the time of day, and its banner follows the sun like the remote's.
 - **Docs:** a new [getting started guide](docs/GETTING-STARTED.md). You do not need to root the brain: the standard brain accepts the takeover command. The README is shorter, with the reference sections moved to [docs/REFERENCE.md](docs/REFERENCE.md) and this changelog to its own file.
 
