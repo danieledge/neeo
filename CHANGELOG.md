@@ -2,6 +2,12 @@
 
 All dates are 2026. Newest first; each date groups that day's commits by area.
 
+## 25 December
+
+- **Firmware:** v21 is built but not installed yet. It is v20 with 24 more icons in the remote's own icon font. House: moon, door, lock, flame, thermometer, fan, blinds, plug. Media: search, heart, list, cast, mic, radio, podcast, film. Status: battery, wifi, warning, info, clock, calendar, cloud, rain. The designer offers all of them. On older firmware each new icon draws as a similar old one, never as a blank.
+- **Setup page:** the designer's preview opens on Day or Night to match the time of day, and its banner follows the sun like the remote's.
+- **Docs:** a new [getting started guide](docs/GETTING-STARTED.md). You do not need to root the brain: the standard brain accepts the takeover command. The README is shorter, with the reference sections moved to [docs/REFERENCE.md](docs/REFERENCE.md) and this changelog to its own file.
+
 ## 24 December
 
 - **Firmware:** upgrades start when they should. On the stand with the docked clock screen, the clock's picture every minute no longer counts as "the remote in use", so the install starts; keys, a live camera or a screen you open still hold it. The firmware files are checked as soon as you ask for a build, so the first restart after Install installs it (before, the check was still running and the restart went by). Install on Status now also works by turning the remote off and on, and Status says the step: waiting, installing, done or failed. The README has a short "How to upgrade the firmware" and a Recovery section.
