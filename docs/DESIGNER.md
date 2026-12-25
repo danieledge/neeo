@@ -23,6 +23,10 @@ gui_xml), `test/designer.test.mjs`.
 | Speakers | the Speakers screen's players; groups; default player per room; volume | `music.rooms`, `music.groups` (new), `rooms[i].music.player`, `music.volume_step`, `tv.routes.volume`, `apple_tv.volume_player` |
 | Library and Now playing | Library tiles; Now playing buttons; search kinds; the foot line | `music.library`, `music.now_playing`, `music.search` (new) |
 
+**Glyphs** are the names of `tools/fw/glyphs.mjs` (the picker shows all of them). `sofa`, `lbpause` and `lbrestore`
+need firmware v6. The 24 from `moon` to `rain` need v21 (docs/FIRMWARE-V21.md). On an older build the remote and the
+preview draw a stand-in (`src/fwfont.js` `GLYPH_STANDIN`), and the picker's tooltip names the build.
+
 The TV's own key map (`tv.keys.map`) and `tv.routes` stay where they are: they say where the TV's keys go while the
 TV is what is on, and the designer does not move them (phase 2 shows them).
 

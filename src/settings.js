@@ -170,7 +170,8 @@ const KEY_NAMES = ['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 
   'play_pause', 'play', 'pause', 'fwd', 'rew', 'next', 'previous', 'vol_up', 'vol_down', 'mute', 'power', 'power_on', 'power_off'];
 const KEY_STYLES = ['appletv', 'samsung', 'androidtv', 'custom'];
 // Phase 3: Home's rows (src/ui/layout.js) and the glyphs a config may name (tools/fw/glyphs.mjs, the patched firmware's
-// icon font ico28; sofa, lbpause and lbrestore need firmware v6 and show a stand-in before it)
+// icon font ico28; sofa, lbpause and lbrestore need firmware v6, moon ... rain firmware v21: each shows a stand-in
+// before it, src/fwfont.js fwGlyphFor)
 const HOME_ROWS = ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating'];
 const GLYPH_NAMES = GLYPHS.map(([n]) => n);
 const glyph = (doc) => ({ ...str(doc, { pattern: new RegExp(`^(${GLYPH_NAMES.map((n) => n.replace(/[+-]/g, '\\$&')).join('|')})$`), hint: `a glyph of tools/fw/glyphs.mjs (${GLYPH_NAMES.join(', ')})` }), kind: 'enum', values: GLYPH_NAMES });

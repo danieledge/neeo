@@ -202,10 +202,15 @@ CODE_PATCHES.v20 = sorted([...CODE_PATCHES.v19.filter((p) => ![0x0e150, 0x19154,
   P(0x39710, '7ff459af', '70f00d8f', 'P45 the render: a changed guidata variable goes through VARLOC (varLocal 1: no full redraw)'),
   P(0x853d4, '302e35332e380000', '302e35342e323000', 'P21 the app version string "0.53.8" -> "0.54.20" (8-byte slot)')
 ]);
+// v21 = v20 with 24 more glyphs in the icon font ico28 (docs/FIRMWARE-V21.md, tools/fw/build_v21.py): only the ROMFS
+// and the version string change; "0.54.21". Its code (here and in ROM_CODE) is v20's.
+CODE_PATCHES.v21 = sorted([...CODE_PATCHES.v20.filter((p) => p.at !== 0x853d4),
+  P(0x853d4, '302e35332e380000', '302e35342e323100', 'P21 the app version string "0.53.8" -> "0.54.21" (8-byte slot)')
+]);
 Object.freeze(CODE_PATCHES);
 
-/** Code a build keeps in the ROMFS region's zero padding (after its own ROMFS, before the stock ROMFS end: the bytes the
- *  gate lets differ from stock). Pinned here byte for byte, as the code patches are. */
+/** Code a build keeps in the ROMFS region's zero padding (after its own ROMFS files, or from v21 between them, before
+ *  the stock ROMFS end: the bytes the gate lets differ from stock). Pinned here byte for byte, as the code patches are. */
 const P39 = P(0xea000, '', 'f0b5a1b00446814b59689a680a44914280f0f6800878202801d01431f7e7c868002800f0ed800f46202800f2e48008a8784920222ef70afc381d7549002288f779fa41f7ddfd032840f0d18004a8724988f72cfa0ca86f4907222ef7f7fb00200290039008a8009002a80190204600210caa04ab37f786f906460ca887f714fb08a887f711fb04a887f70efb029d002e40f0a680002d00f0b380284603689b689847074628460368db68984706460c2ec0f096806a2e00f29380b81910f8010c002840f08d803846544978f777fd002840f0868007f1090078f7f0fd411e1f2900f27e8007f10a0101442091084678f7e5fd3f2800f2748020990144491cba19914240f06d8018a807f1090188f7cef91ca8209988f7caf910a83e4900222ef795fb14a83b4901222ef790fb07f1090001903e48009003203a4922223a4b2ff785fb3448002118aa2ef794fa314801211caa2ef78ffa18a887f7a6fa1ca887f7a3fa284603685b689847002541f714fd204636f741ff0646002840f01380204637f7cafb0646002840f00c8021482ef7b5fd27480090032022492222224b2ff755fb17e01b48002110aa2ef763fa1948012114aa2ef75efa01961e480090032018492222184b2ff741fb41f7e5fc204636f712ff10a887f767fa14a887f764fa002d0dd0284603685b68984708e008a887f75afa04e0381d0549002288f79af9204621b0bde8f04037f772bd1c1600201cc316080816002038a21c0848a21c0854a21c0860a21c0864a21c0870a21c0878a21c0894a21c086e65656f2f776966696d6f76650000004e45454f5749464900000000776966694d6f766500000000494e4600576966694d6f766500000000746f205b25735d0073617665643a206f6e20746865206e6577206e6574776f726b0000006661696c656420282564293a206261636b20746f20746865206f6c64206e6574776f726b00000000', 'P39 MOVE: the Wi-Fi move, its literals and strings');
 const P42 = P(0xea2bc, '', '08b5384b22460b2128462ef7edf9364b2246212128462ef7e7f9344b2246222128462ef7e1f908bd70b504460d462b4b9b7f052b27d1637923bb222000f029f800f036f8064601301dd0642e00d96426212000f01ef800f02bf8411c00d10020b04200d93046082d00d90825311a6943c90846183ff7c6fdb04203d03046fa213ff778fd70bd20462946bde870402bf79bbd134b59689a680a44914206d20b78834201d01431f8e7081d70470020704710b580b18168426869b103290bd800200a241378303b092b05d86043c01801320139f6d110bd0020013810bd741500201c160020aca31c08b8a31c08c0a31c08646f636b4c63644f66660000646f636b4d696e00646f636b4d617800', 'P42 READS, BRIGHT: the docked screensaver');
 const P44 = P(0xea3c8, '', '08b5fff777ff0f4b2246232128462ef765f92320fff7b7fffff7c4ff411c0bd0ff2800d9ff20054b1b681b0204d5010200b10131024b196008bd00bf303802404cb0024010a41c08646d61326447617000000000', 'P44 GAP: dma2dGap -> DMA2D_AMTCR, its literals and string');
@@ -214,12 +219,13 @@ export const ROM_CODE = Object.freeze({
   v17: Object.freeze([P39]),
   v18: Object.freeze([P39, P42]),
   v19: Object.freeze([P39, P42, P44]),
-  v20: Object.freeze([P39, P42, P44, P46])
+  v20: Object.freeze([P39, P42, P44, P46]),
+  v21: Object.freeze([P39, P42, P44, P46])   // v21's ROMFS lays its files round this code (one file after it)
 });
 
 
 /** The version each build reports and is offered as (its compiled string). Builds before v10 all say 0.53.8. */
-export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16', v17: '0.54.17', v18: '0.54.18', v19: '0.54.19', v20: '0.54.20' });
+export const FW_VERSIONS = Object.freeze({ v10: '0.54.10', v11: '0.54.11', v12: '0.54.12', v13: '0.54.13', v14: '0.54.14', v15: '0.54.15', v16: '0.54.16', v17: '0.54.17', v18: '0.54.18', v19: '0.54.19', v20: '0.54.20', v21: '0.54.21' });
 export const buildVersion = (build) => (build && FW_VERSIONS[build]) || STOCK.version;
 const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 /** A version the remote reads right: three numbers, each 0..127 (it keeps them as int8). */
@@ -318,14 +324,14 @@ export function checkPatchedImage(img, stockApp, verify, codePatches = [], romCo
   if (!img.subarray(4, a).equals(want.subarray(4, a))) refuse('patched image differs from stock before the ROMFS (code!)');
   if (!img.subarray(b).equals(stockApp.subarray(b))) refuse('patched image differs from stock after the ROMFS');
   if (img.equals(stockApp)) refuse('the "patched" image is the stock image');
-  // code in the ROMFS region's padding (ROM_CODE): there, byte for byte, and only after the build's own ROMFS
+  // code in the ROMFS region's padding (ROM_CODE): there, byte for byte, inside the stock ROMFS region (v21's files lie round it)
   for (const p of romCode) {
     const nu = Buffer.from(p.new, 'hex');
     if (!Number.isInteger(p.at) || p.at < a || p.at + nu.length > b || !nu.length) refuse(`bad ROMFS-region code at ${p.at}`);
     if (!img.subarray(p.at, p.at + nu.length).equals(nu)) refuse(`ROMFS-region code at ${p.at} is not the pinned bytes`);
   }
   const crc = hex8(cksum(img));
-  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py, verify_v16.py, verify_v17.py, verify_v18.py, verify_v19.py or verify_v20.py) has not passed for this exact file');
+  if (!verify || verify.passed !== true || verify.sha256 !== sha(img) || verify.crc !== crc) refuse('the offline verification (tools/fw/verify_poc.py, verify_v2.py, verify_v3.py, verify_v4.py, verify_v5.py, verify_v6.py, verify_v7.py, verify_v8.py, verify_v9.py, verify_v10.py, verify_v11.py, verify_v12.py, verify_v13.py, verify_v14.py, verify_v15.py, verify_v16.py, verify_v17.py, verify_v18.py, verify_v19.py, verify_v20.py or verify_v21.py) has not passed for this exact file');
   return crc;
 }
 
@@ -363,10 +369,10 @@ const DIR = new URL('../data/', import.meta.url);
  *  its brightness set from appConfig on the dock, reporting 0.54.18), `v19` = data/firmware/v19 (v18 with each LTDC
  *  underrun uploaded and the DMA2D gap from appConfig dma2dGap, reporting 0.54.19), `v20` = data/firmware/v20 (v19
  *  with the live frame swapped in instead of copied, for addresses ending in "swap", and appConfig varLocal, reporting
- *  0.54.20). Anything
+ *  0.54.20), `v21` = data/firmware/v21 (v20 with 24 more glyphs in ico28, reporting 0.54.21). Anything
  *  else, or no file: stock is served when the remote asks. Returns the folder under data/firmware/ to serve from, or null.
  *  What may be OFFERED for an install by itself is fwPatchOffer's: only a build word or `stock`. */
-export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16', v17: 'v17', v18: 'v18', v19: 'v19', v20: 'v20' };
+export const FW_BUILDS = { on: 'poc', v2: 'v2', v3: 'v3', v4: 'v4', v5: 'v5', v3w: 'v3w', v6: 'v6', v7: 'v7', v8: 'v8', v9: 'v9', v10: 'v10', v11: 'v11', v12: 'v12', v13: 'v13', v14: 'v14', v15: 'v15', v16: 'v16', v17: 'v17', v18: 'v18', v19: 'v19', v20: 'v20', v21: 'v21' };
 export function fwPatchWhich(file = new URL('brain/fw-patch', DIR)) {
   try { const w = readFileSync(file, 'utf8').trim(); return Object.hasOwn(FW_BUILDS, w) ? FW_BUILDS[w] : null; } catch { return null; }
 }

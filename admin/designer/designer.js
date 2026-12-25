@@ -518,7 +518,8 @@ function glyphEl(name, size = 28) {
   const f = fontReady('ico28');
   if (g && f) paint(cv.getContext('2d'), [{ k: 'glyph', font: 'ico28', cp: g.cp, c: '#f5f1e8', x: (size - 29) / 2, y: (size - 29) / 2, w: 29, h: 29 }], new Map());
   else if (name) { const ctx = cv.getContext('2d'); ctx.strokeStyle = '#8a867d'; ctx.strokeRect(3.5, 3.5, size - 7, size - 7); ctx.fillStyle = '#c9c5bc'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(name[0].toUpperCase(), size / 2, size / 2 + 5); } // no font: a box with the initial; the full name is the tooltip (round 3, item 11)
-  cv.title = name ?? 'its own glyph';
+  // a glyph of a later build than the remote runs: the remote (and the preview) draw a stand-in until it has that build
+  cv.title = name ? (g?.since > 6 ? `${name} (firmware v${g.since}; a stand-in before it)` : name) : 'its own glyph';
   return cv;
 }
 function glyphField(value, set, path) {

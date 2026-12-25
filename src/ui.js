@@ -31,7 +31,7 @@ import { liveUrl, liveKeep, fwRunning, liveShape, livePrefs, setLiveConfig, setL
 import { uiWordsWhenMissing, radioWhenMissing } from './defaults.js';
 import { applyKeyMap } from './ui/keymap.js';
 import { MUSIC, APPLE_TV, LIGHTS, LIGHT_LEVELS, SCENES, SCENE_LIGHT, LIGHT_PAUSE, CAMERAS, DOORBELL, HOUSE_SCENES, POWER_MENU, HOME_SCENE_ROW, KEYS, ROOM, ROOMS, HOME as HOME_CFG, HAS, TV_NAME, ROOM_INDEX, LIGHTS_MAX, SCENES_MAX, REMOTE, TIMEZONE, TV_ROUTES, cap } from './config.js';
-import { fwGlyph, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
+import { fwGlyph, fwGlyphFor, fwDisc, fwCut, fwWrap, fwTextWidth, fwDiscFont, fwLogo, FW_LOGOS } from './fwfont.js';
 import { homeLayout, SCREENS_ON } from './ui/layout.js';
 import { homeScreen } from './ui/home.js';
 import { heatingScreen, HEAT_PER, HEAT_CARDS, THERMO } from './ui/heating.js';
@@ -599,24 +599,16 @@ const nt = (x, y, w, h, text, font, color, align = 'Left') => tx(x, y, w, h, fwC
  *  `verticalPadding` (its default is 15), then the label's line; the three as one block, centred in the button. The
  *  label's own box is the button's height less the padding and the glyph's cell, and a label lower than its font's
  *  cell is not drawn at all: height - vp - 29 must be at least the label face's cell (17 / 20 / 24). */
-// 17 Dec: glyphs only firmware v6 has (sofa, lbpause, lbrestore) draw as a stand-in until the remote has fetched v6
-// (data/brain/fw-running), so a v5 remote never shows a blank button
-const V6_STANDIN = { sofa: 'scene', lbpause: 'pause', lbrestore: 'refresh' };
-let fwSeen = { at: 0, v6: false };
-function remoteHasV6() {
-  if (Date.now() - fwSeen.at > 10_000) {
-    // data/brain/fw-running: the build the remote RUNS (written by hand once an install is confirmed; fw-served.json
-    // only says it downloaded one, and on 17 Dec the icons went blank between the download and the bootloader step)
-    let b = ''; try { b = readFileSync(new URL('../data/brain/fw-running', import.meta.url), 'utf8').trim(); } catch { /* none yet */ }
-    fwSeen = { at: Date.now(), v6: /^v(\d+)/.test(b) && Number(/^v(\d+)/.exec(b)[1]) >= 6 };
-  }
-  return fwSeen.v6;
-}
+// 17 Dec: glyphs only firmware v6 has (sofa, lbpause, lbrestore) draw as a stand-in until the remote runs v6, so a v5
+// remote never shows a blank button. 25 Dec: the same for the 24 of v21 (moon ... rain), src/fwfont.js fwGlyphFor.
+// The build is data/brain/fw-running (src/live.js fwRunning): the build the remote RUNS (fw-served.json only says it
+// downloaded one, and on 17 Dec the icons went blank between the download and the bootloader step).
 function gb(x, y, w, h, name, click, { font = 'ico28', code, fg, afg, bg, abg, r = 18, text, tfont = 'geist15', tfg, vp = 4 } = {}) {
   const c = T();
-  if (V6_STANDIN[name] && !remoteHasV6()) name = V6_STANDIN[name];
-  // 24 Dec: the thermometer (heating) is the stock small icon font's #e032: ico28 has none
+  // 24 Dec: the thermometer (heating) is the stock small icon font's #e032 (ico28 had none before v21; the stock one
+  // is kept on every build, so heating looks the same everywhere)
   if (name === 'thermometer' && !code) { font = THERMO.font; code = THERMO.code; }
+  if (!code && font === 'ico28') name = fwGlyphFor(name, fwRunning());
   code ??= fwGlyph(name, font); fg ??= c.ink0;
   return `<button x="${x}" y="${y}" height="${h}" width="${w}"` + (click ? ` onClick="${esc(click)}"` : '')
     + (bg ? ` frameColor="#00000000" backgroundColor="${A(bg)}" activeBackgroundColor="${A(abg ?? c.lit)}" edgeRadius="${r}"` : ' frameColor="#00000000"')

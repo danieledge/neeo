@@ -51,6 +51,7 @@ import { tailLog } from './logs.js';
 import { describeSchema, BUILTINS, GO_SCREENS, HW_KEYS, HA_STEP_SERVICES, LIB_KINDS, NP_BUTTONS, DOCK_PARTS, SEARCH_TYPES } from '../settings.js';
 import { runDesignerPreview } from './designer-preview.js';
 import { GLYPHS, ICO_BASE } from '../../tools/fw/glyphs.mjs';
+import { glyphSince } from '../fwfont.js';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync as readSync } from 'node:fs';
 import { dirname, basename } from 'node:path';
@@ -220,7 +221,7 @@ export function createAdmin(deps) {
   }
   const DESIGNER = {
     builtins: Object.fromEntries(Object.entries(BUILTINS).map(([k, [words]]) => [k, words])), screens: GO_SCREENS, hwKeys: HW_KEYS,
-    haActions: HA_STEP_SERVICES, glyphs: GLYPHS.map(([n], i) => ({ name: n, cp: ICO_BASE + i })),
+    haActions: HA_STEP_SERVICES, glyphs: GLYPHS.map(([n], i) => ({ name: n, cp: ICO_BASE + i, since: glyphSince(n) })), // since: the first build whose ico28 has it
     steps: ['lights', 'lights.off', 'ha', 'event', 'builtin', 'tv', 'atv.app', 'music.resume', 'music.play', 'music.group', 'music.pause.all', 'ir', 'delay', 'frame.update'],
     libKinds: LIB_KINDS, npButtons: NP_BUTTONS, dockParts: DOCK_PARTS, searchTypes: SEARCH_TYPES,
     rows: ['tv', 'music', 'library', 'lights', 'cameras', 'rooms', 'heating']

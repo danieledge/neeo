@@ -2,7 +2,7 @@
 // Used only with the option word `fwfont` in data/brain/ui-options. On a remote WITHOUT the patched firmware an
 // unknown font style falls back to `normal` (GetFont @0x081127d8) and the icon glyphs are simply not drawn (one
 // "Requested char not available" log line each): ugly but harmless, by the disassembly; not tried.
-import { GLYPHS, ICO_BASE, ICO40_COUNT, DISC_BASE } from '../tools/fw/glyphs.mjs';
+import { GLYPHS, ICO_BASE, ICO40_COUNT, DISC_BASE, ICO28_V5_COUNT, ICO28_V20_COUNT } from '../tools/fw/glyphs.mjs';
 import { ROOM } from './config.js';
 
 // name, the TTF it was drawn from and its size: file and size are ignored by the firmware (only `name` is read)
@@ -68,6 +68,27 @@ export function fwGlyph(name, font = 'ico28') {
   if (i < 0 || (font === 'ico40' && i >= ICO40_COUNT)) throw new Error(`glyph ${name} is not in ${font}`);
   return (ICO_BASE + i).toString(16);
 }
+/** The first firmware build whose ico28 holds the glyph: 2 (the first 38, v2 to v5), 6 (sofa, lbpause, lbrestore) or
+ *  21 (the 24 of firmware v21: docs/FIRMWARE-V21.md). Throws for a name that is not a glyph. */
+export function glyphSince(name) {
+  const i = NAMES.indexOf(name);
+  if (i < 0) throw new Error(`glyph ${name} is not in ico28`);
+  return i < ICO28_V5_COUNT ? 2 : i < ICO28_V20_COUNT ? 6 : 21;
+}
+// A glyph the running build lacks would draw nothing (one "Requested char not available" line each): until the remote
+// runs the build that has it, the nearest of the older glyphs stands in. Every stand-in is one of the first 38.
+export const GLYPH_STANDIN = Object.freeze({
+  sofa: 'scene', lbpause: 'pause', lbrestore: 'refresh',
+  moon: 'scene', door: 'home', lock: 'home', flame: 'sun', thermometer: 'sun', fan: 'refresh', blinds: 'sun', plug: 'power',
+  search: 'library', heart: 'music', list: 'queue', cast: 'tv', mic: 'speaker', radio: 'music', podcast: 'speaker', film: 'tv',
+  battery: 'power', wifi: 'cog', warning: 'bell', info: 'cog', clock: 'bell', calendar: 'apps', cloud: 'sun', rain: 'sun'
+});
+/** The glyph to draw for `name` on a remote running build `fw` (a number, 0 = stock or unknown; src/live.js
+ *  fwRunning): the name itself when that build's ico28 has it (or it is not one of ours), else its stand-in. */
+export function fwGlyphFor(name, fw) {
+  if (!NAMES.includes(name) || glyphSince(name) <= 2 || (Number(fw) || 0) >= glyphSince(name)) return name;
+  return GLYPH_STANDIN[name] ?? 'scene';
+}
 /** v2: the font that holds the disc of that diameter (rows = the diameter, so a d x d button draws it). In the first
  *  build both discs are in `disc`, whose 105 rows need a button at least 105 high (DrawIco @0x0811fdac). */
 export const fwDiscFont = (d) => { if (d !== 72 && d !== 104) throw new Error('disc: 72 or 104'); return d === 104 ? 'disc104' : 'disc'; };
@@ -95,8 +116,9 @@ export function fwTestScreen(c, v2 = false) {
     x += tv(110, 22, 'geist15', 'Small 15: Artist - Album (2011)', c.ink1);
     x += tv(136, 30, 'normal', 'Stock normal 23 for comparison', c.ink2);
   }
-  // ico28: every glyph of tools/fw/glyphs.mjs, 9 a row (38 in firmware v2 to v5, 41 from v6)
-  NAMES.forEach((n, i) => { x += ic(12 + (i % 9) * 51, y0 + Math.floor(i / 9) * 46, 48, 44, 'ico28', fwGlyph(n), c.ink0); });
+  // ico28: the first 41 glyphs of tools/fw/glyphs.mjs, 9 a row (38 in firmware v2 to v5, 41 from v6; v21's 24 more
+  // would not fit above ico40's rows: Home and the designer show those)
+  NAMES.slice(0, ICO28_V20_COUNT).forEach((n, i) => { x += ic(12 + (i % 9) * 51, y0 + Math.floor(i / 9) * 46, 48, 44, 'ico28', fwGlyph(n), c.ink0); });
   // ico40: the 12 transport and action glyphs, 6 a row
   NAMES.slice(0, ICO40_COUNT).forEach((n, i) => { x += ic(12 + (i % 6) * 76, y0 + 240 + Math.floor(i / 6) * 60, 72, 56, 'ico40', fwGlyph(n, 'ico40'), c.ink0); });
   if (v2) {

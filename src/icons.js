@@ -11,6 +11,10 @@ const MAP = {
   up: 'chevron-up', down: 'chevron-down', left: 'chevron-left', right: 'chevron-right', apps: 'layout-grid',
   refresh: 'refresh-cw', bell: 'bell', home: 'house',
   sun: 'sun', thermometer: 'thermometer', flame: 'flame', focus: 'focus', x: 'x', offline: 'cloud-off', bellring: 'bell-ring', playing: 'audio-lines', radio: 'radio',
+  // the glyphs firmware v21 adds to ico28 (tools/fw/glyphs.mjs), so a config's icon draws in pictures too
+  moon: 'moon', door: 'door-open', lock: 'lock', fan: 'fan', blinds: 'blinds', plug: 'plug', search: 'search', heart: 'heart', list: 'list',
+  cast: 'cast', mic: 'mic', podcast: 'podcast', film: 'film', battery: 'battery', wifi: 'wifi', warning: 'triangle-alert', info: 'info',
+  clock: 'clock', calendar: 'calendar', cloud: 'cloud', rain: 'cloud-rain',
   // the weather (the docked screen): Home Assistant's conditions
   'wx-sunny': 'sun', 'wx-clear-night': 'moon', 'wx-partlycloudy': 'cloud-sun', 'wx-partlycloudy-night': 'cloud-moon', 'wx-cloudy': 'cloudy',
   'wx-fog': 'cloud-fog', 'wx-hail': 'cloud-hail', 'wx-lightning': 'cloud-lightning', 'wx-lightning-rainy': 'cloud-lightning', 'wx-pouring': 'cloud-rain-wind',

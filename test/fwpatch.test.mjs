@@ -151,7 +151,7 @@ test('the switch: off unless the file holds exactly the word on (first build) or
   assert.equal(fwPatchOn(f), false);                       // no file
   assert.equal(fwPatchWhich(f), null);
   for (const [txt, want] of [['on', 'poc'], ['on\n', 'poc'], [' on ', 'poc'], ['v2', 'v2'], ['v2\n', 'v2'], ['off', null], ['', null], ['ON', null], ['V2', null], ['on please', null], ['1', null], ['true', null],
-    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', 'v15'], ['v15\n', 'v15'], ['V15', null], ['v16', 'v16'], ['v16\n', 'v16'], ['V16', null], ['v17', 'v17'], ['v17\n', 'v17'], ['V17', null], ['v18', 'v18'], ['v18\n', 'v18'], ['V18', null], ['v19', 'v19'], ['v19\n', 'v19'], ['V19', null], ['v20', 'v20'], ['v20\n', 'v20'], ['V20', null], ['v21', null], ['v19 v20', null], ['v18 v19', null], ['v17 v18', null], ['v16 v17', null], ['v15 v16', null], ['v14 v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
+    ['v3', 'v3'], ['v3\n', 'v3'], ['V3', null], ['v4', 'v4'], ['v4\n', 'v4'], ['V4', null], ['v5', 'v5'], ['v5\n', 'v5'], ['V5', null], ['v3w', 'v3w'], ['V3W', null], ['v6', 'v6'], ['v6\n', 'v6'], ['V6', null], ['v7', 'v7'], ['v7\n', 'v7'], ['V7', null], ['v8', 'v8'], ['v8\n', 'v8'], ['V8', null], ['v9', 'v9'], ['v9\n', 'v9'], ['V9', null], ['v10', 'v10'], ['V10', null], ['v11', 'v11'], ['v11\n', 'v11'], ['V11', null], ['v12', 'v12'], ['v12\n', 'v12'], ['V12', null], ['v13', 'v13'], ['v13\n', 'v13'], ['V13', null], ['v14', 'v14'], ['v14\n', 'v14'], ['V14', null], ['v15', 'v15'], ['v15\n', 'v15'], ['V15', null], ['v16', 'v16'], ['v16\n', 'v16'], ['V16', null], ['v17', 'v17'], ['v17\n', 'v17'], ['V17', null], ['v18', 'v18'], ['v18\n', 'v18'], ['V18', null], ['v19', 'v19'], ['v19\n', 'v19'], ['V19', null], ['v20', 'v20'], ['v20\n', 'v20'], ['V20', null], ['v21', 'v21'], ['v21\n', 'v21'], ['V21', null], ['v22', null], ['v20 v21', null], ['v19 v20', null], ['v18 v19', null], ['v17 v18', null], ['v16 v17', null], ['v15 v16', null], ['v14 v15', null], ['v13 v14', null], ['v12 v13', null], ['v11 v12', null], ['v10 v11', null], ['v8 v9', null], ['v9 v10', null], ['v7 v8', null], ['v6 v7', null], ['v4w', null], ['v5 v6', null], ['v3 v4', null], ['v2 v3', null], ['v5 v3w', null],
     ['poc', null], ['constructor', null], ['__proto__', null], ['on v2', null]]) {
     writeFileSync(f, txt);
     assert.equal(fwPatchWhich(f), want, JSON.stringify(txt));
@@ -393,7 +393,7 @@ test('v6 REFUSED: with v3/v4 pins, with a Wi-Fi pin missing, a code byte changed
 test('v6: ico28 code points of the three new glyphs (tools/fw/glyphs.mjs, only ever appended)', async () => {
   const { fwGlyph } = await import('../src/fwfont.js');
   const { GLYPHS, ICO28_V5_COUNT } = await import('../tools/fw/glyphs.mjs');
-  assert.equal(GLYPHS.length, 41);
+  assert.equal(GLYPHS.length, 65);  // v21 appended 24 (test below)
   assert.equal(ICO28_V5_COUNT, 38);
   assert.deepEqual(['offline', 'sofa', 'lbpause', 'lbrestore'].map((n) => fwGlyph(n)), ['e125', 'e126', 'e127', 'e128']);
   assert.throws(() => fwGlyph('sofa', 'ico40'));
@@ -837,6 +837,59 @@ test('v20: v19\'s pins with P32 (LIVE), P40 (RD20), P45 (VARLOC) and "0.54.20"; 
   const fake = { ...v.verify, sha256: createHash('sha256').update(m).digest('hex'), crc: '0x' + cksum(m).toString(16).padStart(8, '0') };
   refused(() => checkPatchedImage(m, app, fake, v.codePatches, v.romCode), /ROMFS-region code/);
   refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v19, ROM_CODE.v19), /before the ROMFS/);
+});
+
+// v21 = v20 with 24 more glyphs in ico28 (docs/FIRMWARE-V21.md): the ROMFS laid round v17..v20's code, "0.54.21"
+test('v21: v20\'s pins with "0.54.21"; ROM_CODE = v20\'s; the code bytes where v20 has them; passes the gate', async () => {
+  const v = loadPatched('v21'), b = loadPatched('v20');
+  assert.equal(FW_BUILDS.v21, 'v21'); assert.equal(FW_VERSIONS.v21, '0.54.21'); assert.equal(buildVersion('v21'), '0.54.21');
+  assert.deepEqual(v.codePatches.filter((p) => p.at !== 0x853d4), b.codePatches.filter((p) => p.at !== 0x853d4));
+  assert.equal(v.codePatches.find((p) => p.at === 0x853d4).new, Buffer.from('0.54.21\0').toString('hex'));
+  assert.deepEqual(v.romCode, b.romCode);
+  for (const p of v.romCode) assert.ok(v.patchedImage.subarray(p.at, p.at + p.new.length / 2).equals(b.patchedImage.subarray(p.at, p.at + p.new.length / 2)));
+  // before the ROMFS only the header cksum and the version slot differ from v20; after the stock ROMFS end nothing
+  for (let i = 4; i < STOCK.romOff; i++) if (v.patchedImage[i] !== b.patchedImage[i]) assert.ok(i >= 0x853d4 && i < 0x853dc, `byte ${i} differs from v20 before the ROMFS`);
+  assert.ok(v.patchedImage.subarray(STOCK.romOff + STOCK.romUsed).equals(b.patchedImage.subarray(STOCK.romOff + STOCK.romUsed)));
+  const files = { [`${H}/neeo.xml`]: Buffer.from(xml, 'latin1'), [`${H}/neeo_release.bin`]: app, [`${H}/recovery_release.bin`]: rec, [`${H}/bootloader_release.bin`]: boot };
+  const g = await fwGate({ get: async (p) => files[p], manifestPath: `${H}/neeo.xml`, ...v });
+  assert.equal(g.crc, JSON.parse(rd('v21/build.json')).crc);
+  const m = Buffer.from(v.patchedImage); m[v.romCode[3].at + 4] ^= 1; reheader(m);
+  const fake = { ...v.verify, sha256: createHash('sha256').update(m).digest('hex'), crc: '0x' + cksum(m).toString(16).padStart(8, '0') };
+  refused(() => checkPatchedImage(m, app, fake, v.codePatches, v.romCode), /ROMFS-region code/);
+  refused(() => checkPatchedImage(v.patchedImage, app, v.verify, CODE_PATCHES.v20, ROM_CODE.v20), /before the ROMFS/);
+  refused(() => checkPatchedImage(v.patchedImage, app, b.verify, v.codePatches, v.romCode), /verification/);
+});
+
+test('v21: ico28 holds the 24 new glyphs at U+E129..U+E140, the first 41 as v20; the viewer\'s ROMFS reader finds every file', async () => {
+  const { fwGlyph } = await import('../src/fwfont.js');
+  const { GLYPHS, ICO28_V20_COUNT } = await import('../tools/fw/glyphs.mjs');
+  const { romfsFiles, parseFont } = await import('../src/viewer/romfs.js');
+  const { gunzipSync } = await import('node:zlib');
+  assert.equal(ICO28_V20_COUNT, 41);
+  assert.deepEqual(GLYPHS.slice(41).map((g) => g[0]), ['moon', 'door', 'lock', 'flame', 'thermometer', 'fan', 'blinds', 'plug', 'search', 'heart', 'list', 'cast', 'mic', 'radio', 'podcast', 'film',
+    'battery', 'wifi', 'warning', 'info', 'clock', 'calendar', 'cloud', 'rain']);
+  assert.deepEqual(['lbrestore', 'moon', 'rain'].map((n) => fwGlyph(n)), ['e128', 'e129', 'e140']);
+  const bj = JSON.parse(rd('v21/build.json'));
+  assert.deepEqual(bj.ico28.added.map((x) => x.code), Array.from({ length: 24 }, (_, i) => '#' + (0xe129 + i).toString(16)));
+  const f21 = romfsFiles(rd('v21/neeo_release.bin')), f20 = romfsFiles(rd('v20/neeo_release.bin'));
+  assert.deepEqual(Object.keys(f21).sort(), Object.keys(f20).sort());
+  for (const k of Object.keys(f20)) if (k !== '/fonts/ico28.font.gz') assert.ok(f21[k].equals(f20[k]), k);
+  const a = parseFont(gunzipSync(f21['/fonts/ico28.font.gz'])), o = parseFont(gunzipSync(f20['/fonts/ico28.font.gz']));
+  assert.equal(Object.keys(a.glyphs).length, 65); assert.equal(Object.keys(o.glyphs).length, 41);
+  assert.equal(a.h, 29); assert.equal(a.sp, o.sp);
+  for (let cp = 0xe129; cp <= 0xe140; cp++) assert.equal(a.glyphs[cp]?.[0], 28, cp.toString(16));
+});
+
+test('v21 glyphs only on v21: a build without one draws its stand-in (one of the first 38)', async () => {
+  const { fwGlyphFor, glyphSince, GLYPH_STANDIN, fwGlyph } = await import('../src/fwfont.js');
+  const { GLYPHS, ICO28_V5_COUNT } = await import('../tools/fw/glyphs.mjs');
+  const first = new Set(GLYPHS.slice(0, ICO28_V5_COUNT).map((g) => g[0]));
+  for (const [n] of GLYPHS.slice(ICO28_V5_COUNT)) { assert.ok(first.has(GLYPH_STANDIN[n]), n); fwGlyph(GLYPH_STANDIN[n]); }
+  assert.deepEqual(['play', 'sofa', 'moon'].map(glyphSince), [2, 6, 21]);
+  assert.equal(fwGlyphFor('moon', 20), 'scene'); assert.equal(fwGlyphFor('moon', 21), 'moon'); assert.equal(fwGlyphFor('moon', 0), 'scene');
+  assert.equal(fwGlyphFor('warning', 22), 'warning'); assert.equal(fwGlyphFor('rain', 6), 'sun');
+  assert.equal(fwGlyphFor('sofa', 5), 'scene'); assert.equal(fwGlyphFor('sofa', 6), 'sofa'); assert.equal(fwGlyphFor('sofa', 20), 'sofa');
+  assert.equal(fwGlyphFor('play', 0), 'play'); assert.equal(fwGlyphFor('not-a-glyph', 0), 'not-a-glyph');
 });
 
 test('manifestWithVersion: only <v> changes; rcrc, bcrc, paths, crc, empty <rec> and <git> stay; bad versions refused', () => {
