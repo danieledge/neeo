@@ -14,6 +14,7 @@ import { fwDisc, fwDiscFont, fwTextWidth, fwWrap } from '../fwfont.js';
 import { ICONS } from '../icons.js';
 import { ROW_KINDS } from './layout.js';
 import { createClimate } from '../climate.js';
+import { weatherNow } from './docked.js';
 // 23 Dec (the designer): Home's Cameras row names the cameras marked home (cameras[].home) when some are not: two
 // by name, more as a count
 // (all of them, the default: the count, as before)
@@ -127,6 +128,51 @@ export function homeScreen(k) {
           // a drawn sun (17 Dec): amber disc and eight rounded rays, the theme's sun glyph at hero size
           : `<circle cx="392" cy="54" r="15" fill="${c.amber}"/>` + [0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const r = (a * Math.PI) / 180, [x1, y1, x2, y2] = [392 + 23 * Math.cos(r), 54 + 23 * Math.sin(r), 392 + 32 * Math.cos(r), 54 + 32 * Math.sin(r)]; return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c.amber}" stroke-width="5" stroke-linecap="round"/>`; }).join(''));
   }
+  // ── 25 Dec (the owner): the weather on the banner (home.weather) ────────────────────────────────────────────────
+  // Drawn into the banner's picture, in the sun's corner only (x 340 to 448): the left of the banner keeps the cover,
+  // the TV's picture and the words, whatever the weather. Flat shapes at an opacity, no new gradients (fades between
+  // hues band on the 16-bit panel). Pictures only, no words (the owner: the time of day and the weather, not a forecast). The picture changes only when the condition does (controller.js: the weather's
+  // state or its whole degrees), so a steady day costs nothing.
+  const wxNow = () => (HOME.weather && ha.connected ? weatherNow(ha.states, HOME.weatherEntity) : null);
+  const hourNow = () => (process.env.NEEO_GREET_HOUR ? +process.env.NEEO_GREET_HOUR : new Date().getHours());
+  const isEvening = () => { const hr = hourNow(); return hr < 5 || hr >= 18; };
+  function cloud(cx, cy, s, fill, op) {
+    const n = (v) => v.toFixed(1);
+    return `<g fill="${fill}" opacity="${op}"><ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(30 * s)}" ry="${n(11 * s)}"/>`
+      + `<circle cx="${n(cx - 13 * s)}" cy="${n(cy - 5 * s)}" r="${n(12 * s)}"/><circle cx="${n(cx + 5 * s)}" cy="${n(cy - 11 * s)}" r="${n(17 * s)}"/>`
+      + `<circle cx="${n(cx + 20 * s)}" cy="${n(cy - 3 * s)}" r="${n(11 * s)}"/></g>`;
+  }
+  /** { back, front, sun: 1 shown / 0.35 faint / 0 hidden } for a Home Assistant weather condition. */
+  function wxLayers(cond, night) {
+    const day = !night, light = day ? '#eef2f7' : '#b9a68c', deep = day ? '#c3cedb' : '#7d6a55', dark = day ? '#8e9aab' : '#4d3f31';
+    const drop = day ? '#e4eefa' : '#e6d6bd', bolt = '#f2b84b';
+    const dim = (op) => `<rect width="448" height="${HERO_H}" rx="18" fill="${day ? '#3c4a5c' : '#120c07'}" opacity="${op}"/>`;
+    const two = (col1, col2) => cloud(410, 50, 0.85, col1, 0.9) + cloud(372, 70, 1, col2, 0.95);
+    const streaks = (n, len) => Array.from({ length: n }, (_, i) => { const x = 346 + i * (84 / Math.max(1, n - 1)), y = 86 + (i % 2) * 6; return `<line x1="${x.toFixed(1)}" y1="${y}" x2="${(x - 5).toFixed(1)}" y2="${y + len}" stroke="${drop}" stroke-width="2.5" stroke-linecap="round" opacity="0.85"/>`; }).join('');
+    const dots = (n, r) => Array.from({ length: n }, (_, i) => `<circle cx="${(348 + i * (80 / Math.max(1, n - 1))).toFixed(1)}" cy="${90 + (i % 2) * 10 + (i % 3) * 3}" r="${r}" fill="#ffffff" opacity="0.9"/>`).join('');
+    const boltSvg = `<polygon points="394,80 381,102 392,102 385,122 406,94 395,94 402,80" fill="${bolt}"/>`;
+    switch (cond) {
+      case 'partlycloudy': return { back: '', front: cloud(374, 80, 0.9, light, 0.95), sun: 1 };
+      case 'cloudy': return { back: dim(0.12), front: two(deep, light), sun: 0 };
+      case 'rainy': return { back: dim(0.18), front: two(deep, light) + streaks(6, 16), sun: 0 };
+      case 'pouring': return { back: dim(0.28), front: two(dark, deep) + streaks(9, 22), sun: 0 };
+      case 'snowy': return { back: dim(0.12), front: two(deep, light) + dots(7, 2.6), sun: 0 };
+      case 'snowy-rainy': return { back: dim(0.16), front: two(deep, light) + streaks(4, 14) + dots(4, 2.6), sun: 0 };
+      case 'hail': return { back: dim(0.2), front: two(dark, deep) + dots(6, 3.4), sun: 0 };
+      case 'fog': return { back: '', front: [40, 56, 72, 88, 104].map((y, i) => `<rect x="${346 + (i % 2) * 10}" y="${y}" width="${90 - (i % 2) * 16}" height="6" rx="3" fill="#ffffff" opacity="0.4"/>`).join(''), sun: 0.35 };
+      case 'lightning': return { back: dim(0.3), front: two(dark, deep) + boltSvg, sun: 0 };
+      case 'lightning-rainy': return { back: dim(0.32), front: two(dark, deep) + boltSvg + streaks(5, 16).replace(/opacity="0.85"/g, 'opacity="0.7"'), sun: 0 };
+      case 'windy': case 'windy-variant': return { back: '', front: [[332, 92], [346, 106], [326, 118]].map(([x, y], i) => `<path d="M${x} ${y} q24 -8 48 0 t${40 - i * 8} -4" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.7"/>`).join(''), sun: 1 };
+      default: return null; // sunny, clear-night, exceptional: the sky as it is
+    }
+  }
+  /** The banner's sky with the sun or moon, and the weather over it when home.weather is on. */
+  function skyScene(evening = isEvening()) {
+    const w = wxNow(), L = w ? wxLayers(w.cond, evening) : null;
+    if (!L) return skySvg() + celestialSvg(evening);
+    return skySvg() + L.back + (L.sun === 1 ? celestialSvg(evening) : L.sun ? `<g opacity="${L.sun}">${celestialSvg(evening)}</g>` : '') + L.front;
+  }
+
   /** The hero's state: { kind, bg ops, headline, line, button }. */
   function heroState(np, tv) {
     const c = T(), tvHero = tv.on && (np.tv || !np.playing), ctx = homeContext(tv, np);
@@ -147,7 +193,7 @@ export function homeScreen(k) {
       // 21 Dec (the owner: "why does good afternoon have a moon?"): the sun or the moon now follows the same clock as the
       // words (moon and stars from 18:00 to 05:00), not the theme: in December the sun sets near 16:00 and the banner said
       // Good afternoon under a moon. The sky's colours still follow the theme.
-      const sky = skySvg() + celestialSvg(evening);
+      const sky = skyScene(evening);
       return { kind: 'greet', bg: [{ o: 'svg', s: sky }], head, line: `${on ? `${on} light${on > 1 ? 's' : ''} on` : 'Lights off'}${sc ? ` - ${sc.name}` : ''}`, btn: null, art: false, click: GO('zlights') };
     };
     if (ctx === 'evening') return greeting();
@@ -168,7 +214,7 @@ export function homeScreen(k) {
   function heroArtCard(np, tv) {
     // 23 Dec (the owner): no round play / pause on the TV or music banner: the greeting's moon (or sun) shows there; a
     // touch on the banner does what it did (h.click, else zzh.play)
-    const h0 = heroState(np, tv), h = h0.kind === 'tv' || h0.kind === 'music' ? { ...h0, btn: null, bg: [{ o: 'svg', s: skySvg() + celestialSvg() }, ...h0.bg.slice(1)] } : h0;
+    const h0 = heroState(np, tv), h = h0.kind === 'tv' || h0.kind === 'music' ? { ...h0, btn: null, bg: [{ o: 'svg', s: skyScene() }, ...h0.bg.slice(1)] } : h0;
     const c = T(), x = h.art ? P + 132 : P + 24, w = (h.btn ? HERO_BTN.x - 14 : P + 330) - x, click = h.click ?? TA('zzh.play');
     const bg = h.kind === 'door'
       ? stillPic('home.door', DOORBELL.camera, (src) => ib(P, 8, 448, HERO_H, [...(src ? [{ o: 'im', ...src.op, x: 0, y: 0, w: 448, h: HERO_H, r: 18 }] : [{ o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: c.surface }]), { o: 'r', x: 0, y: 0, w: 448, h: HERO_H, r: 18, c: '#000000', op: 0.35 }], click, { bg: c.surface, p: true }))

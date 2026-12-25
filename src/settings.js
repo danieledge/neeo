@@ -323,7 +323,9 @@ export const SCHEMA = obj('the config', {
   home: optional(obj('Home: its rows and keys (Phase 3)', {
     rows: optional(list('Home\'s rows, in order, below the hero (default: every one the config has, tv music library lights cameras rooms heating; at most five, rooms and then heating left out first)',
       either('a row', (v) => typeof v === 'string', oneOf('a row', HOME_ROWS), obj('a row', { row: oneOf('which row', HOME_ROWS), label: optional(str('its name on Home'), null), icon: optional(glyph('its glyph'), null) })), { max: 5 }), null),
-    ch: optional(oneOf('CH+ / CH- on Home: tracks (next / previous track, or the TV\'s skip while it is on) or rooms (the next / previous room)', ['tracks', 'rooms']), 'tracks')
+    ch: optional(oneOf('CH+ / CH- on Home: tracks (next / previous track, or the TV\'s skip while it is on) or rooms (the next / previous room)', ['tracks', 'rooms']), 'tracks'),
+    // 25 Dec (the owner)
+    weather: optional(bool('the banner shows the weather now (drawn only: clouds, rain, snow, fog, thunder or wind in the sun\'s corner, no text), from remote.dock_screen.weather, else the first weather.* of Home Assistant'), false)
   }), {}),
   theme: optional(obj('day / night', {
     sun: optional(entity('the sun entity: below the horizon = night', 'sun'), 'sun.sun'),

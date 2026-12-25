@@ -35,7 +35,7 @@ export const HAS = {
   heating: !!S.heating // 23 Dec: the Heating screen (a heating section, even an empty one: heating: {})
 };
 /** Home's rows in order ({ row, label, icon }; tv music library lights cameras rooms) and what CH+ / CH- do there. */
-export const HOME = { rows: S.home.rows, ch: S.home.ch };
+export const HOME = { rows: S.home.rows, ch: S.home.ch, weather: S.home.weather === true, weatherEntity: S.remote?.dock_screen?.weather ?? null };
 
 const speaker = (r) => (S.providers.music === 'ha' ? r.music.entity : r.music.player);
 export const MUSIC = {
